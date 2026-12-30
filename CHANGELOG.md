@@ -19,11 +19,14 @@
   nothing starts. The map picker says how many bases each map has and which ones are too small for you.
 - Quick Match looks for a room whose map has a base for you.
 - The others in a room see the match's rules too, and what the host changes has a mark for a few seconds.
+- The battle's menu no longer has *Controls: Type A, B or C*, which swapped jump, fire and break crate whatever the keys chosen in the launcher.
+  What each key and button does is chosen in *Settings*, *Buttons* alone. Online: every player needs this version.
 
 ### Fixed
 - **After a battle, the others in the room see what the host picks for the next one**: map, type, limit, everything. It stayed at the battle before.
 - A map that you do not have shows with its own name while the host picks it, not with another map's. After a battle on a custom map, the host is offered only
   the maps that everyone in the match can play.
+- In the battle's menu a volume that is dragged with the mouse no longer changes the ones above and below it.
 
 ## 0.20.0-beta2 - 2026-12-30
 

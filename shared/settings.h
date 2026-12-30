@@ -32,9 +32,8 @@ struct Bindings {
 // How battles are played, as the battle's menu sets it. Online the host's are everybody's, and go to them as they are here:
 // bytes alone, the same in every build
 struct BattleOptions {
-    static constexpr int PLAYERS = 6, CONTROL_TYPES = 3;
+    static constexpr int PLAYERS = 6;
     struct Player {
-        uint8_t controls = 0;       // CONTROLS: 0 type A, 1 B, 2 C
         uint8_t vibration = 1;      // the pads shake; with Settings::vibration, which is this PC's
         uint8_t autoswitch = 1;     // in a vehicle the camera follows from behind
     } player[PLAYERS];

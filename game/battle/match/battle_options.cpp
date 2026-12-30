@@ -28,7 +28,6 @@ void put_options_in_memory(const BattleOptions& chosen) {
     for (u32 i = 0; i < players; i++) {
         const BattleOptions::Player& player = chosen.player[i];
         const u32 at = OPTIONS + six_options(i);
-        options::buttons.set(at, i, player.controls);
         options::vibration.set(at, i, player.vibration);
         options::behind_in_vehicle.set(at, i, player.autoswitch);
     }

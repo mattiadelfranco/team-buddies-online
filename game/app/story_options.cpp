@@ -21,7 +21,7 @@ constexpr size_t TITLE_BYTES = 256, DATA_BYTES = 2560, COPIES = 3;
 
 // Where each option is in the data, whose numbers have their low byte first. Four players have theirs
 namespace saved {
-constexpr size_t CONTROLS = 12, VIBRATION = 28, MUSIC = 92, EFFECTS = 94, SPEECH = 96;   // the first two: 4 bytes a player; the others 2
+constexpr size_t VIBRATION = 28, MUSIC = 92, EFFECTS = 94, SPEECH = 96;   // the first: 4 bytes a player; the others 2
 constexpr size_t AUTOSWITCH = 80;                    // a byte a player
 constexpr int PLAYERS = 4;
 }
@@ -50,7 +50,6 @@ bool story_options(const std::string& saves, BattleOptions& options) {
     if (!data) return false;
     for (int i = 0; i < saved::PLAYERS; i++) {
         BattleOptions::Player& player = options.player[i];
-        player.controls = data[saved::CONTROLS + 4 * i];   // one with buttons of his own gets type A: the launcher's page has those
         player.vibration = data[saved::VIBRATION + 4 * i];
         player.autoswitch = data[saved::AUTOSWITCH + i];
     }
