@@ -392,7 +392,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //      host compare, so that no release has to raise this number for it
 //     the host's Lobby says the bases of the map it picked; no match starts with more players than those, and a Bomb Ball map always has
 //     all its teams; between battles it says what it picks
-const u16 PROTO = 175; // 4: the frames of a load take no input (netplay_sync);
+// 176: the three layouts of the pad's buttons are gone, and with them their place in the match's options: everybody has the first
+//     a sound that repeats ends when its weapon no longer shoots, and a sound's loudness is before the player's setting
+//     a line of the room's chat has a number, so that it can be sent more than once, and accented letters
+const u16 PROTO = 176; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
