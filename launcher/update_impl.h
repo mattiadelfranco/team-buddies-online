@@ -15,6 +15,7 @@ std::string editor_package(const std::wstring& tag);
 bool maker_file(const std::string& rel);
 bool maker_program(const std::string& rel);
 extern const char* const kMakerDirs[5];
+const size_t kPackageFiles = 4096; // more files than this in a release's package: it isn't ours (0.20 has about 400)
 
 // "v0.12.3" -> {0, 12, 3}; whatever follows the numbers ("-rc1") is ignored
 std::vector<int> version_parts(const std::wstring& v);

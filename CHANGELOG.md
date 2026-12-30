@@ -8,6 +8,7 @@ This version plays online with 0.19.0, in the same rooms.
 - Every line of `teambuddies.log` starts with the time, and the log says when a mission loads, waits for *Continue* and starts.
 
 ### Fixed
+- The launcher can **update to 0.20** when its final version is out: it refused packages with more than 256 files.
 - **Weapons do all their damage in Offline Battle**: every team was given the game's five strength stars, which divide by six what hits
   its buddies. Online they stay as in 0.19.0, so that both versions play in the same rooms.
 - **Offline Battle** no longer waits for ever when the intro movies are on: only Story Mode has them, and their switch, *Intro movies*,
