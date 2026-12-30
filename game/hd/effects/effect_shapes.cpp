@@ -241,52 +241,87 @@ float ground_under(float x, float z) {
 }
 
 namespace {
-using Polygon = std::vector<SoftCorner>;           // its corners in their order, none of them inwards
+// What is left of a triangle, its corners in their order, none of them inwards. A cut leaves it one more at the most, and it is
+// cut twice, once at each end, along each of the four kinds of lines: 11 at the most, and a few more should a rounding add them
+struct Polygon {
+    static constexpr size_t MOST = 16;
+    SoftCorner corners[MOST];
+    size_t count = 0;
+    void add(const SoftCorner& corner) { if (count < MOST) corners[count++] = corner; }
+    bool is_some() const { return count > 2; }
+};
 
 SoftCorner between(const SoftCorner& a, const SoftCorner& b, float share) {
     return {a.at + (b.at - a.at) * share, {mix(a.look.colour, b.look.colour, share), lin(a.look.covers, b.look.covers, share)}};
 }
 
 // Cuts them all along the lines on which `count(place)`, in squares, is a whole number
-template <class Count> std::vector<Polygon> cut_along(const std::vector<Polygon>& polygons, const Count& count) {
-    std::vector<Polygon> pieces;
+template <class Count> void cut_along(std::vector<Polygon>& polygons, const Count& count) {
+    static thread_local std::vector<Polygon> pieces;   // kept for its memory only
+    pieces.clear();
     for (const Polygon& whole : polygons) {
-        float least = count(whole[0].at), most = least;
-        for (const SoftCorner& corner : whole) least = std::min(least, count(corner.at)), most = std::max(most, count(corner.at));
+        float least = count(whole.corners[0].at), most = least;
+        for (size_t i = 1; i < whole.count; i++) {
+            const float here = count(whole.corners[i].at);
+            least = std::min(least, here);
+            most = std::max(most, here);
+        }
         Polygon rest = whole;
-        for (float line = std::floor(least) + 1; line < most && rest.size() > 2; line++) {
+        for (float line = std::floor(least) + 1; line < most && rest.is_some(); line++) {
             Polygon before, after;
-            for (size_t i = 0; i < rest.size(); i++) {
-                const SoftCorner &here = rest[i], &next = rest[(i + 1) % rest.size()];
+            for (size_t i = 0; i < rest.count; i++) {
+                const SoftCorner &here = rest.corners[i], &next = rest.corners[(i + 1) % rest.count];
                 const float from = count(here.at) - line, to = count(next.at) - line;
-                if (from <= 0) before.push_back(here);
-                if (from >= 0) after.push_back(here);
+                if (from <= 0) before.add(here);
+                if (from >= 0) after.add(here);
                 if (from * to < 0) {
                     const SoftCorner on_line = between(here, next, from / (from - to));
-                    before.push_back(on_line);
-                    after.push_back(on_line);
+                    before.add(on_line);
+                    after.add(on_line);
                 }
             }
-            if (before.size() > 2) pieces.push_back(std::move(before));
-            rest = std::move(after);
+            if (before.is_some()) pieces.push_back(before);
+            rest = after;
         }
-        if (rest.size() > 2) pieces.push_back(std::move(rest));
+        if (rest.is_some()) pieces.push_back(rest);
     }
-    return pieces;
+    polygons.swap(pieces);
+}
+
+float column_of(V3 at) { return (at.x + (float)MAP_HX) / terrain::SQUARE; }
+float row_of(V3 at) { return (at.z + (float)MAP_HZ) / terrain::SQUARE; }
+
+// All squares from the first to the last that they lie over are as high as each other. Beyond the map it is as high as at its edge
+bool is_level_under(const std::vector<SoftCorner>& corners) {
+    float first_column = (float)MAP_W, last_column = 0, first_row = (float)MAP_H, last_row = 0;
+    for (const SoftCorner& corner : corners) {
+        first_column = std::min(first_column, column_of(corner.at));
+        last_column = std::max(last_column, column_of(corner.at));
+        first_row = std::min(first_row, row_of(corner.at));
+        last_row = std::max(last_row, row_of(corner.at));
+    }
+    const auto on_map = [](float along, u32 squares) { return std::clamp((s32)std::floor(along), 0, (s32)squares - 1); };
+    const terrain::Cell first = {on_map(first_column, MAP_W), on_map(first_row, MAP_H)}, last = {on_map(last_column, MAP_W), on_map(last_row, MAP_H)};
+    const s32 height = terrain::heights_of(first).first;
+    for (s32 row = first.row; row <= last.row; row++) for (s32 column = first.column; column <= last.column; column++) {
+        const terrain::Heights of = terrain::heights_of({column, row});
+        if (of.first != height || of.far_x != height || of.far_z != height || of.last != height) return false;
+    }
+    return true;
 }
 } // namespace
 
 std::vector<SoftCorner> cut_where_ground_bends(const std::vector<SoftCorner>& corners) {
-    const auto column = [](V3 at) { return (at.x + (float)MAP_HX) / terrain::SQUARE; };
-    const auto row = [](V3 at) { return (at.z + (float)MAP_HZ) / terrain::SQUARE; };
-    std::vector<Polygon> pieces;
-    for (size_t i = 0; i + 2 < corners.size(); i += 3) pieces.push_back({corners[i], corners[i + 1], corners[i + 2]});
-    pieces = cut_along(pieces, column);
-    pieces = cut_along(pieces, row);
-    pieces = cut_along(pieces, [&](V3 at) { return column(at) + row(at); });
-    pieces = cut_along(pieces, [&](V3 at) { return column(at) - row(at); });
+    if (corners.empty() || is_level_under(corners)) return corners;
+    static thread_local std::vector<Polygon> pieces;   // kept for its memory only
+    pieces.clear();
+    for (size_t i = 0; i + 2 < corners.size(); i += 3) pieces.push_back({{corners[i], corners[i + 1], corners[i + 2]}, 3});
+    cut_along(pieces, column_of);
+    cut_along(pieces, row_of);
+    cut_along(pieces, [](V3 at) { return column_of(at) + row_of(at); });
+    cut_along(pieces, [](V3 at) { return column_of(at) - row_of(at); });
     std::vector<SoftCorner> out;
-    for (const Polygon& piece : pieces) for (size_t i = 1; i + 1 < piece.size(); i++) out.insert(out.end(), {piece[0], piece[i], piece[i + 1]});
+    for (const Polygon& piece : pieces) for (size_t i = 1; i + 1 < piece.count; i++) out.insert(out.end(), {piece.corners[0], piece.corners[i], piece.corners[i + 1]});
     return out;
 }
 
@@ -302,6 +337,8 @@ namespace {
 struct GroundRing { float radius; Soft look; };
 void add_ground_rings(Shapes& shapes, V3 at, const std::vector<GroundRing>& rings) {
     constexpr int SIDES = 48;
+    constexpr float WHERE_IT_BENDS = 1.5f;         // how far the ground may take them from a level ring, of the radius
+    if (shapes.watcher.misses_for_long({at.x, ground_under(at.x, at.z), at.z}, rings.back().radius * WHERE_IT_BENDS)) return;
     SoftNet net(rings.size(), SIDES + 1);
     for (size_t ring = 0; ring < rings.size(); ring++) for (int side = 0; side <= SIDES; side++) {
         const float angle = (float)(side % SIDES) * TAU / SIDES, radius = rings[ring].radius;

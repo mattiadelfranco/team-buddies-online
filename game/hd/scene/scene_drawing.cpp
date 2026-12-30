@@ -133,6 +133,10 @@ template <class AnyCorner, class Each> void each_seen(const SceneCamera& camera,
     constexpr double BEGINS = NEAREST / ONE;     // in the numbers of SceneCamera
     for (size_t first = 0; first + 2 < corners.size(); first += 3) {
         const Seen whole[3] = {seen_by(camera, corners[first]), seen_by(camera, corners[first + 1]), seen_by(camera, corners[first + 2])};
+        if (whole[0].ahead >= BEGINS && whole[1].ahead >= BEGINS && whole[2].ahead >= BEGINS) {   // most of them
+            each(whole[0], whole[1], whole[2]);
+            continue;
+        }
         Seen left[4];
         u32 count = 0;
         for (u32 i = 0; i < 3; i++) {
@@ -173,6 +177,19 @@ struct Picture { float left, top, right, bottom; }; // its edges, as the camera 
 
 Picture picture_of(float ox, float oy, const GpuDrawState& state) {
     return {(float)state.clip_x1 - ox, (float)state.clip_y1 - oy, (float)(state.clip_x2 + 1) - ox, (float)(state.clip_y2 + 1) - oy};
+}
+
+// All of them lie beyond one side of the picture, and so far that what is there could not come into it, or from it, in a frame of
+// the game: the pictures in between do not look for it either (MOST_MOVED)
+bool are_out_of_sight(const std::vector<HdVertex>& corners, const Picture& picture) {
+    float left = corners[0].x, right = left, top = corners[0].y, bottom = top;
+    for (const HdVertex& corner : corners) {
+        left = std::min(left, corner.x);
+        right = std::max(right, corner.x);
+        top = std::min(top, corner.y);
+        bottom = std::max(bottom, corner.y);
+    }
+    return right < picture.left - MOST_MOVED || left > picture.right + MOST_MOVED || bottom < picture.top - MOST_MOVED || top > picture.bottom + MOST_MOVED;
 }
 
 // The planes along the picture's sides, and the one where it begins before the camera: what lies wholly behind one of them is
@@ -419,13 +436,10 @@ void Drawing::show_all_solid(float ox, float oy, const GpuDrawState& state) cons
 }
 
 void Drawing::show_whole(const Drawing& whole, float ox, float oy, const GpuDrawState& state) const {
-    const auto veil = [&](bool begins) {
-        g_renderer->hd_veil(begins, state);
-        if (g_interp_on) interp_rec_veil(begins, state);
-    };
-    veil(true);
-    whole.show_all_solid(ox, oy, state);
-    veil(false);
+    static int number = 0;                       // two that are drawn one after the other have not the same
+    GpuDrawState half = state;
+    half.hd_half = number = number % 0xFFFF + 1;
+    whole.show_all_solid(ox, oy, half);
 }
 
 void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
@@ -438,7 +452,7 @@ void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* befo
             if (before) was.push_back(plain_vertex_before(*before, *corner));
         }
     });
-    if (shown.empty()) return;
+    if (shown.empty() || are_out_of_sight(shown, picture_of(ox, oy, state))) return;
     const Blend blend = triangles.blend;
     const GpuDrawState mixed = mixed_in_way(blend == Blend::ADDED ? MIX_ADD : MIX_TAKE_AWAY, state);
     const bool is_mixed = blend == Blend::ADDED || blend == Blend::TAKEN_AWAY;
