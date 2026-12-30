@@ -23,8 +23,5 @@ void account_draw(const AccountApp& a);       // the Account page
 void account_ask(const AccountApp& a);        // the Online page, until somebody plays
 void account_dialog(const AccountApp& a);     // over the page
 bool account_modal();
-bool account_typing();
-void account_char(wchar_t c);
-void account_enter(const AccountApp& a);
 void account_leave();
 void account_shots(const std::wstring& dir, void (*frame)(), int& page); // test harness

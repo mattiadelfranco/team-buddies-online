@@ -13,7 +13,7 @@ PadLook s_look = PAD_LOOK_XBOX;
 const Uint64 kFirstRepeat = 380, kRepeat = 110; // ms
 const int kStick = 18000;                       // of 32767: how far a stick is a direction
 
-bool repeats(int press) { return press <= PAD_DOWN || press == PAD_SCROLL_UP || press == PAD_SCROLL_DOWN; }
+bool repeats(int press) { return press <= PAD_DOWN || press == PAD_SCROLL_UP || press == PAD_SCROLL_DOWN || press == PAD_ERASE; }
 
 void forget() {
     for (SDL_Gamepad* g : s_pads) SDL_CloseGamepad(g);
@@ -37,6 +37,8 @@ unsigned held_on(SDL_Gamepad* g) {
     if (button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) held |= 1u << PAD_SECTION_BEFORE;
     if (button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) held |= 1u << PAD_SECTION_AFTER;
     if (button(SDL_GAMEPAD_BUTTON_START)) held |= 1u << PAD_MAIN;
+    if (button(SDL_GAMEPAD_BUTTON_WEST)) held |= 1u << PAD_ERASE;
+    if (button(SDL_GAMEPAD_BUTTON_NORTH)) held |= 1u << PAD_SPACE;
     if (scroll < -kStick) held |= 1u << PAD_SCROLL_UP;
     if (scroll > kStick) held |= 1u << PAD_SCROLL_DOWN;
     return held;
