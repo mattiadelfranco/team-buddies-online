@@ -522,13 +522,16 @@ static Hook k_entry_hooks[] = {
     {"ROT", 0x800C682Cu, "hd_src_prop();"},
     {"ROT", 0x800C9A0Cu, "hd_src_prop();"},
     // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
-    // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
-    {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
+    // and without a pad it takes English. With a language set (rt_language_over_save) it has that one, and does not ask
+    {"SYS", 0x8003AD9Cu, "if (rt_language_over_save() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language_over_save());"},
+    // the language screen itself (LNG's main, called by the boot), which only a session still comes to: not shown, its answer
+    // is the session's and goes where its last store writes it. As in 0.19.0, whose players are in the same rooms
+    {"LNG", 0x800C4250u, "if (rt_language() >= 0) { c->r[2] = (u32)rt_language(); mem_write32(0x8004CEF8u, c->r[2]); return; }"},
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
-    // (rt_language) takes its place
-    {"SYS", 0x8003C4C8u, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
+    // (rt_language_over_save) takes its place
+    {"SYS", 0x8003C4C8u, "if (rt_language_over_save() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language_over_save());"},
     {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
     // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
     // the map's edge become ground; the heights' bounds and the light are worked out again

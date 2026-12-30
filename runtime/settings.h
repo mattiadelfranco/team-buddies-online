@@ -71,7 +71,7 @@ struct Settings {
     bool mouse_aim = false;    // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
     bool aim_assist = true;    // the buddy finds a target by himself, as in the original; false: he fires where he looks
     bool move_to_aim = false;  // with mouse_aim: up walks to the pointer, left and right sidestep; false: the screen's ways
-    bool skip_intro = true;    // the logos and intro movies at boot run unseen: the game opens at the main menu
+    bool skip_intro = true;    // the story opens at the main menu, its logos and intro movies unseen (battles always do)
     int language = 0;          // the European disc's language, by its screen's order: 0 English, 1 Italian, 2 Spanish;
                                // -1 = that screen asks at every start
     bool fast_loading = true;  // while the game reads the disc it runs unpaced (the loading screens go by quickly)
