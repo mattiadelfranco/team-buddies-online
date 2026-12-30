@@ -25,6 +25,8 @@
   orders the Buddies of their own team. Online: every player needs this version.
 
 ### Changed
+- **Your maps are listed with the newest first**, and each says when it was made or downloaded. *Order by* puts first those you updated or played
+  last instead, or lists them by name, on the *Maps* page and where you choose a map for a battle. The launcher remembers it.
 - **Battles are seen from a little farther**: 125% of the original's distance, and 150% on the maps larger than 64 x 64. 100% is as it was.
 - **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join
   says which version its host has, with the beta's number. When yours is the older one and an update is out, *Update* is beside the room.
