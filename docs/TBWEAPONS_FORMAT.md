@@ -181,7 +181,7 @@ new shots (82 to 85) and 4 new toys (180 to 183).
   toy of the battle is it.
 - `shot`, `child_shot` and a toy's `weapon` can name a new one. The game keeps the new ones at places its tables have
   and no battle of the disc uses (weapons 29, 34, 35, 47; shots 35, 44, 45, 71; toys 36, 45, 49, 55): those numbers
-  themselves are refused in a set.
+  themselves are refused in a set, but for the four toys in the `crates` of a set without new toys.
 - A new weapon that fires the game's own shot of the weapon it is like looks and sounds as that one in every way.
   A new shot does too: what the game's code ties to a shot's number (the smoke of a rocket, the line of light of a pulse
   rifle, whom a shot spares) follows the shot it is `like`, or the shot of `model_like`, `trail_like`,

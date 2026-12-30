@@ -68,6 +68,8 @@
 - The effects and speech volumes of a battle count at once for the sounds that are playing too, not only for the next ones: at zero they are silent.
 - **A Buddy that drives can be told to fetch a crate.** He gave the order up at once, and went home with the first crate he ran over. He now
   brings the crate he was sent for, and with jobs in a queue he loads the next one while the vehicle has room. The computer's drivers too.
+- A set of your own with the pistol, the longbow, the paint gun or the snowball is played: the battle used the map's toys instead, and
+  did not say so. They can't be in a set with new weapons, and the launcher tells you.
 
 ## 0.20.0-beta2 - 2026-12-30
 
