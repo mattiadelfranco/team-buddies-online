@@ -15,8 +15,8 @@
   every player needs this version.
 
 ### Changed
-- **Your maps are listed with the newest first**: what you made, changed or downloaded last is at the top, and each says when. A menu puts them
-  by name instead, on the *Maps* page and where you choose a map for a battle, and the launcher remembers it.
+- **Your maps are listed with the newest first**, and each says when it was made or downloaded. *Order by* puts first those you updated or played
+  last instead, or lists them by name, on the *Maps* page and where you choose a map for a battle. The launcher remembers it.
 - **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join
   says which version its host has, with the beta's number. When yours is the older one and an update is out, *Update* is beside the room.
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which

@@ -29,6 +29,7 @@
 #include "shared/battle_places.h"
 #include "shared/tbmap.h"
 #include "launcher/services/toy_sets.h"
+#include "launcher/services/map_dates.h"
 #include "launcher/ui/window_size.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -2150,6 +2151,7 @@ static void room_leave() {
 static std::string s_pass_sent;
 static void solo_tick();
 static void told_follow(const RoomView& v);
+static void battle_map_follow(const RoomView& v);
 static void room_tick() {
     if (!s_room) return;
     online_tick();
@@ -2167,6 +2169,7 @@ static void room_tick() {
         if (p != s_pass_sent || turn++ % 20 == 0) room_link_send(("pass " + p).c_str());
         s_pass_sent = p;
     }
+    battle_map_follow(s_rv);
     if (s_rv.playing) plat::hide_window();      // the match's window is up
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
     music_follow();
@@ -2448,7 +2451,7 @@ static void picker_draw() {
     const int cols = std::max(1, (int)((view.w + gap) / (150 + gap)));   // tiles of about 150, filling the width
     const float tw = (view.w - (cols - 1) * gap) / cols, th = (tw - 16) * 0.75f + 48 + (s_picker_players ? 18 : 0);
     const auto rows_of = [&](size_t n) { return (int)((n + cols - 1) / cols); };
-    const float own_head = 46;   // over the player's own maps, the menu of their order
+    const float own_head = 52;   // over the player's own maps, the menu of their order
     const float total = 30 + rows_of(game.size()) * (th + gap) + (story.empty() ? 0 : 40 + rows_of(story.size()) * (th + gap)) +
                         (custom.empty() ? 0 : 10 + own_head + rows_of(custom.size()) * (th + gap));
     if (hovered(view)) s_picker_scroll -= in.wheel * 60;
@@ -2477,7 +2480,7 @@ static void picker_draw() {
     section(story.empty() ? T(L"The game's maps") : T(L"Battle maps"), game);
     if (!story.empty()) section(T(L"Story and tutorial, made into Death Match maps"), story);
     if (!custom.empty()) {
-        maps_order_menu(ID_PICK_ORDER, {view.r() - maps_order_width(), y + 1, maps_order_width(), 38});
+        maps_order_menu(ID_PICK_ORDER, {view.r() - maps_order_width(), y + 1, maps_order_width(), 44});
         section(T(L"Custom maps"), custom, own_head);
     }
     pop_clip();
@@ -4282,7 +4285,8 @@ struct MapRow {
     int pictures = 0;
     bool host = false;        // a copy from a host: <id>-<16 lower-case hex digits>.tbmap, the digits its bytes' hash
     std::filesystem::file_time_type time{};
-    long long changed = 0;    // when it was made, last saved or downloaded: seconds since 1970
+    long long changed = 0;    // when its file was last saved or downloaded: seconds since 1970
+    map_dates::Dates dates;   // when it was made or first downloaded, and last played
 };
 static std::vector<MapRow> s_maps;   // in the order the player chose (maps_order)
 static int s_maps_confirm = -1;   // the row whose Remove waits for its second click
@@ -4363,17 +4367,21 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     for (const tbmap::BattleType& type : tbmap::BATTLE_TYPES)
         if (m.modes & type.mode) r.modes += (r.modes.empty() ? L"" : L", ") + said(type.title);
     if (r.ok && r.modes.empty()) r.modes = base_type(m.base); // none asked for: the base map's
+    r.dates.made = r.changed;
     return r;
 }
 
-// The player's maps in the order chosen: the newest first, or by name, capitals or not
+// The player's maps in the order chosen: the latest first, or by name, capitals or not
 static std::wstring lower(std::wstring s) {
     std::transform(s.begin(), s.end(), s.begin(), ::towlower);
     return s;
 }
 static void maps_order() {
     std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return lower(a.name) < lower(b.name); });
-    if (!g_settings.maps_by_name) std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return a.changed > b.changed; });
+    const auto latest_first = [](auto date) { std::stable_sort(s_maps.begin(), s_maps.end(), [&](const MapRow& a, const MapRow& b) { return date(a) > date(b); }); };
+    if (g_settings.maps_order != MAPS_BY_NAME) latest_first([](const MapRow& m) { return m.dates.made; }); // those never played too, after the others
+    if (g_settings.maps_order == MAPS_BY_CHANGE) latest_first([](const MapRow& m) { return m.changed; });
+    if (g_settings.maps_order == MAPS_BY_PLAY) latest_first([](const MapRow& m) { return m.dates.played; });
     s_maps_confirm = -1;   // it is a place in the list
 }
 static size_t maps_place(const std::string& id) {
@@ -4382,16 +4390,20 @@ static size_t maps_place(const std::string& id) {
     while (i < s_maps.size() && !(s_maps[i].ok && s_maps[i].id == wide)) i++;
     return i;
 }
-static std::vector<std::wstring> maps_orders() { return {T(L"Newest"), T(L"Name (A-Z)")}; }
+static std::vector<std::wstring> maps_orders() { return {T(L"Creation"), T(L"Last update"), T(L"Last played"), T(L"Name (A-Z)")}; } // as MapsOrder
 static float maps_order_width() {
     float w = 0;
-    for (const std::wstring& s : maps_orders()) w = std::max(w, ui::text_width(s, F_BODY));
-    return w + 56;
+    for (const std::wstring& s : maps_orders()) w = std::max(w, ui::text_width(s, F_LABEL));
+    return w + 76;
+}
+// The date that puts a map where it is: when it was made, unless the order is by another
+static std::wstring map_when(const MapRow& m, bool downloaded) {
+    if (g_settings.maps_order == MAPS_BY_PLAY) return m.dates.played ? TF(L"Played {0}", {ago(m.dates.played)}) : T(L"Never played");
+    if (g_settings.maps_order == MAPS_BY_CHANGE) return TF(L"Updated {0}", {ago(m.changed)});
+    return downloaded ? TF(L"Downloaded {0}", {ago(m.dates.made)}) : TF(L"Created {0}", {ago(m.dates.made)});
 }
 static bool maps_order_menu(int id, Rc r) {
-    int order = g_settings.maps_by_name ? 1 : 0;
-    if (!ui::dropdown(id, r, maps_orders(), order)) return false;
-    g_settings.maps_by_name = order == 1;
+    if (!ui::choice(id, r, ic::timer, T(L"Order by"), maps_orders(), g_settings.maps_order)) return false;
     save();
     maps_order();
     ui::request_frame();
@@ -4416,6 +4428,7 @@ static void maps_scan() {
                 s_maps[i].ok = false;
                 s_maps[i].err = TF(L"the same id as {0}: the game uses that one", {s_maps[j].file});
             }
+    for (MapRow& m : s_maps) if (m.ok) m.dates = map_dates::of(plat::to_utf8(m.id), m.changed);
     static std::wstring s_seen;   // a level new, gone or changed: the pictures are made again (once per change)
     std::wstring seen;
     for (const MapRow& m : s_maps) seen += m.file + L"/" + m.id + L"/" + m.version + L"/" + std::to_wstring(m.bytes) + L"/" + std::to_wstring(m.level) + L";";
@@ -4424,6 +4437,23 @@ static void maps_scan() {
         s_seen = seen;
     }
     maps_order();
+}
+
+// A battle on one of the player's maps has begun, alone or online: it was played now. The game knows a level that the host has just sent by
+// its number a little later, and until then by its name
+static void battle_map_follow(const RoomView& v) {
+    static bool s_told;
+    if (!v.playing) s_told = false;
+    if (!v.playing || s_told) return;
+    const int map = room_picks(v) ? s_pick.map : v.pick[2];
+    for (const auto& c : room_battles().custom)
+        if (c.map == map || (map < 0 && !v.level.empty() && c.name == v.level)) {
+            map_dates::played_now(c.id);
+            s_told = true;
+            if (s_page == 4) maps_scan();
+            return;
+        }
+    s_told = map >= 0 && map < 48;   // one of the game's
 }
 
 // the launcher in the settings' language from now on, with what it had already put in words made again
@@ -5151,6 +5181,7 @@ static void community_go(const std::string& share) { // a map's id: to send it
 }
 static void map_remove(const std::wstring file, const std::wstring name) { // copies: the scan drops the list they are in
     const bool gone = remove_file(maps_dir() + file);
+    if (gone) for (const MapRow& m : s_maps) if (m.ok && m.file == file) map_dates::forget(plat::to_utf8(m.id));
     maps_scan();
     snack(gone ? TF(L"Removed {0}", {name}) : TF(L"Couldn't remove {0}", {name}));
 }
@@ -5193,7 +5224,7 @@ static void page_maps() {
         s_maps_confirm = -1;
     }
     look::use_board();
-    if (maps_order_menu(ID_MAPS_ORDER, {x + segmented_width(which) + 10, y, order_w, 38})) {
+    if (maps_order_menu(ID_MAPS_ORDER, {x + segmented_width(which) + 10, y - 3, order_w, 44})) {
         s_maps_scroll = 0;
         return;   // the rows are in other places now: the next frame has them
     }
@@ -5265,9 +5296,7 @@ static void page_maps() {
         if (m.ok) {
             text_fit(m.modes + (m.author.empty() ? L"" : T(L"  \u00B7  by ") + m.author), {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
             const std::wstring from = m.host ? T(L"From a room you played in") : !share ? T(L"From the Community") : TF(L"Based on {0}", {m.made_from});
-            std::wstring when = m.changed ? ago(m.changed) + L"  \u00B7  " : L"";
-            if (!when.empty()) when[0] = (wchar_t)std::towupper(when[0]);
-            text_fit(when + from, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
+            text_fit(map_when(m, map_downloaded(m)) + L"  \u00B7  " + from, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
         } else text_fit(T(L"Can't be played: ") + m.err, {tx, r.y + 29, tw, 38}, F_BODY_SMALL, col::error);
         if (act == NOTHING) continue;
         if (act == PLAY) solo_open(id);
@@ -5969,7 +5998,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             m.modes = L"Death Match";
             m.made_from = map_name(base);
             m.base_map = base;
-            m.changed = plat::now_seconds() - (base + 1) * 7000;
+            m.changed = m.dates.made = plat::now_seconds() - (base + 1) * 7000;
             s_maps.push_back(m);
         }
         maps_order();
@@ -6208,23 +6237,23 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_map_picker.png", draw, 2);
         { // further down, the player's own: the newest first, then by name
             const std::vector<MapRow> maps = s_maps;
-            const bool had = g_settings.maps_by_name;
+            const int had = g_settings.maps_order;
             s_maps.clear();
             for (const auto& [id, n, hours] : {std::tuple{L"test.big-flat-quarry", L"Flat Quarry", 50}, {L"test.red-quarry", L"Red Quarry", 1}, {L"test.twelve-forts", L"Twelve Forts", 9}}) {
                 MapRow m;
                 m.ok = true;
                 m.id = id;
                 m.name = n;
-                m.changed = plat::now_seconds() - hours * 3600;
+                m.changed = m.dates.made = plat::now_seconds() - hours * 3600;
                 s_maps.push_back(m);
             }
             for (const bool by_name : {false, true}) {
-                g_settings.maps_by_name = by_name;
+                g_settings.maps_order = by_name ? MAPS_BY_NAME : MAPS_BY_CREATION;
                 maps_order();
                 s_picker_scroll = 10000;
                 ui::snapshot(dir + (by_name ? L"launcher_map_picker_by_name.png" : L"launcher_map_picker_newest.png"), draw, 2);
             }
-            g_settings.maps_by_name = had;
+            g_settings.maps_order = had;
             s_maps = maps;
         }
         s_picker = false;
@@ -6285,7 +6314,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             m.author = L"Buddy";
             m.modes = L"Death Match";
             m.made_from = L"Quarrelsome Quarry";
-            m.changed = plat::now_seconds() - 200 - 40000 * (long long)s_maps.size();
+            m.dates.made = plat::now_seconds() - 200 - 40000 * (long long)s_maps.size();
+            m.changed = m.dates.made + (s_maps.size() == 1 ? 40100 : 100);
+            m.dates.played = s_maps.size() == 2 ? plat::now_seconds() - 5000 : 0;
             s_maps.push_back(m);
         }
         MapRow bad;
@@ -6295,11 +6326,13 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_maps[1].host = true;
         ui::snapshot(dir + L"launcher_maps_list.png", draw, 2);
         {
-            const bool had = g_settings.maps_by_name;
-            g_settings.maps_by_name = true;
-            maps_order();
-            ui::snapshot(dir + L"launcher_maps_by_name.png", draw, 2);
-            g_settings.maps_by_name = had;
+            const int had = g_settings.maps_order;
+            for (const auto& [order, name] : {std::pair{MAPS_BY_CHANGE, L"change"}, {MAPS_BY_PLAY, L"play"}, {MAPS_BY_NAME, L"name"}}) {
+                g_settings.maps_order = order;
+                maps_order();
+                ui::snapshot(dir + L"launcher_maps_by_" + name + L".png", draw, 2);
+            }
+            g_settings.maps_order = had;
             maps_order();
         }
         s_maps_confirm = 0;
@@ -6608,6 +6641,7 @@ void app_init(const AppStart& st) {
     buddy_voices_init(s_dir);
     story_game_init(s_dir);
     graphics_check_init(online_changed);
+    map_dates::load(maps_dir());
     use_language();
     community::init(community_files(), [] { plat::post(MSG_ONLINE, 0); });
     problem_reports::init(s_dir, plat::to_utf8(s_version), [] { plat::post(MSG_ONLINE, 0); });
