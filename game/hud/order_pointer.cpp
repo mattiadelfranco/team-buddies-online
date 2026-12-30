@@ -218,9 +218,19 @@ int place_of_member(const std::vector<Member>& members, u32 unit) {
     return -1;
 }
 
+// An order to attack what only a weapon hurts: who has none would not go (ai_team_orders.cpp)
+bool takes_weapon(u32 me, const Target& t) { return t.about_thing && ai_order_takes_weapon(me, t.kind, t.thing); }
+
+// Those of them that an order about that can be given to
+std::vector<Member> members_for(u32 me, const Target& t) {
+    std::vector<Member> found = members_to_send(me);
+    if (takes_weapon(me, t)) found.erase(std::remove_if(found.begin(), found.end(), [](const Member& m) { return !ai_unit_has_a_shot(m.unit); }), found.end());
+    return found;
+}
+
 // The one the battle would send for a tap (ai_team_orders.cpp), 0 none
 u32 who_would_go(u32 me, const Target& t) {
-    return ai_member_for_pointer(me, pointer_order::NEAREST, 0, t.about_thing ? t.thing : 0, place_of(t));
+    return ai_member_for_pointer(me, pointer_order::NEAREST, 0, t.about_thing ? t.thing : 0, place_of(t), takes_weapon(me, t));
 }
 
 // ---------------------------------------------------------------- what the presenter draws
@@ -229,6 +239,7 @@ struct Shown {
     bool giving = false;            // the button is down: the word at the pointer
     int word = W_NONE, number = 0;  // number: of who would go, 0 no one
     bool all = false;
+    bool unarmed = false;           // there is someone to send, but this order takes a weapon and no one has one
     int filled = 0;                 // of FILLED: how much of the half second has gone by
     int x = 0, y = 0;               // the pointer
     bool mark = false, mark_on_ground = false; // the corners round what it is about, or an arrow over the place
@@ -321,7 +332,7 @@ void show_tags(Shown& shown, const std::vector<Member>& members, int gold_place,
 }
 
 bool open_menu(u32 me, const Target& t, int mx, int my, const Window& win) {
-    s_menu_members = members_to_send(me);
+    s_menu_members = members_for(me, t);
     if (s_menu_members.empty()) return false;
     s_menu_target = t;
     s_menu = menu_layout(win.u, (int)s_menu_members.size());
@@ -342,7 +353,7 @@ bool open_menu(u32 me, const Target& t, int mx, int my, const Window& win) {
 void held_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have, int mx, int my, const Window& win) {
     s_held++;
     const Target t = have ? target_at(me, mx, my, win) : Target{};
-    const std::vector<Member> members = members_to_send(me);
+    const std::vector<Member> members = members_for(me, t);
     if (back) { s_phase = OVER; return; }
     if (click && t.word != W_NONE && open_menu(me, t, mx, my, win)) return;
     const bool all = s_held >= HOLD_FRAMES;
@@ -356,6 +367,7 @@ void held_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
     shown.word = t.word;
     shown.all = all && !members.empty();
     shown.number = members.empty() ? 0 : nearest + 1;
+    shown.unarmed = members.empty() && !members_to_send(me).empty();
     shown.filled = std::min(FILLED, s_held * FILLED / HOLD_FRAMES);
     shown.x = mx;
     shown.y = my;
@@ -378,7 +390,7 @@ void menu_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
         else give(me, t, pointer_order::MEMBER, s_menu_members[hot].place);
     }
     // what it was about is gone, someone of the team came or went, a click anywhere, or nobody looks at it any more
-    if (!there || !(members_to_send(me) == s_menu_members) || click || back || s_away >= MENU_FRAMES) {
+    if (!there || !(members_for(me, t) == s_menu_members) || click || back || s_away >= MENU_FRAMES) {
         s_phase = key ? OVER : IDLE;
         return;
     }
@@ -536,7 +548,7 @@ const FpsOverlay* tag_piece(Piece& piece, const Tag& tag, float u) {
 const FpsOverlay* word_piece(const Shown& s, const Window& win) {
     if (!s.giving || s.word == W_NONE) return nullptr;
     const float u = win.u, edge = 16 * u, high = 26 * u, disc = 19 * u;
-    const std::string word = words(WORD[s.word]), all = words("ALL"), nobody = words("NO ONE TO SEND");
+    const std::string word = words(WORD[s.word]), all = words("ALL"), nobody = words(s.unarmed ? "NO ONE HAS A WEAPON" : "NO ONE TO SEND");
     const bool anyone = s.number > 0 || s.all;
     const std::string who = s.all ? all : anyone ? std::string() : nobody;
     const float word_w = vec_text_width(word, high / 0.71f), who_w = !who.empty() ? vec_text_width(who, high / 0.71f) : s.number > 0 ? 2 * disc : 0;

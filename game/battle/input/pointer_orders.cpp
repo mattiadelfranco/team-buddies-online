@@ -129,7 +129,8 @@ bool scenery_takes_orders(u32 one) {
     const u32 flags = scenery::flags(one), type = scenery::type(one);
     if (flags & scenery::NO_TARGET) return false;
     if (flags & scenery::BASE) return true;
-    return type && !(flags & scenery::ON_SHARED_MAP) && !(scenery_type::flags(type) & scenery_type::UNHARMED);
+    // the minds have no order about what answers to be of sort 13 (scenery_life.cpp)
+    return type && !(flags & (scenery::ON_SHARED_MAP | scenery::SORT_13)) && !(scenery_type::flags(type) & scenery_type::UNHARMED);
 }
 
 u32 thing_at(ThingKind kind, const maths::Vector& place) {
@@ -161,7 +162,7 @@ std::optional<Pointed> look(u32 buddy) {
 std::optional<Chosen> choose(u32 buddy) {
     const u32 order = order_of(buddy);
     if (!order || !pointer_order::seen(order)) return std::nullopt;
-    const Chosen chosen = {(Whom)pointer_order::whom(order), pointer_order::member(order)};
+    const Chosen chosen = {(Whom)pointer_order::whom(order), pointer_order::member(order), pointer_order::about(order)};
     give_up(order);
     if (chosen.whom == pointer_order::ALL) return std::nullopt;
     return chosen;

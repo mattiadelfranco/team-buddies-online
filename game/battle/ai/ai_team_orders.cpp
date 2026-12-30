@@ -117,7 +117,8 @@ maths::Vector place_of_order(const Job& job) {
 u32 member_to_go_with(const Job& job) {
     const auto pointed = pointer_orders::choose(job.buddy);
     if (!pointed) return free_member(job.buddy);
-    return ai_member_for_pointer(job.buddy, pointed->whom, pointed->member, job.enemy, place_of_order(job));
+    const bool with_weapon = job.enemy && pointed->about && ai_order_takes_weapon(job.buddy, (ThingKind)(pointed->about - 1), job.enemy);
+    return ai_member_for_pointer(job.buddy, pointed->whom, pointed->member, job.enemy, place_of_order(job), with_weapon);
 }
 
 struct GoWithFreeMember final : Goal {
@@ -241,11 +242,22 @@ const Goal& OTHERS_TAKE_THING_248 = OthersTakeOver{ra(0x800C589Cu), MY_THING_248
 
 } // namespace ai
 
+bool ai_order_takes_weapon(u32 buddy, ThingKind kind, u32 about) {
+    const u32 its_team = unit::team(buddy);
+    switch (kind) {
+    case KIND_VEHICLE: return teams::vehicle_is_enemy(its_team, about);
+    case KIND_SCENERY: return !(scenery::flags(about) & scenery::BASE) || teams::base_is_enemy(its_team, about);
+    default: return false;
+    }
+}
+
 // Who goes when a Buddy's player gives an order with the pointer (pointer_orders.cpp): the member the player chose; or the member
-// the order is about, who is told himself; or the free member nearest to its place, and with none free the nearest that hears
-u32 ai_member_for_pointer(u32 buddy, pointer_order::Whom whom, u32 member, u32 about, const maths::Vector& place) {
+// the order is about, who is told himself; or the free member nearest to its place, and with none free the nearest that hears.
+// with_weapon: the nearest of those that can fire, as the others would not go
+u32 ai_member_for_pointer(u32 buddy, pointer_order::Whom whom, u32 member, u32 about, const maths::Vector& place, bool with_weapon) {
     const u32 its_team = unit::team(buddy);
     const auto can_go = [&](u32 one) { return one && one != buddy && !(unit::state_flags(one) & unit::GONE) && unit_hears_orders(one); };
+    const auto can_do = [&](u32 one) { return unit_hears_orders(one) && (!with_weapon || ai_unit_has_a_shot(one)); };
     if (whom == pointer_order::MEMBER) {
         const u32 chosen = member < team::UNIT_PLACES ? team::units(its_team, member) : 0;
         return can_go(chosen) ? chosen : 0;
@@ -256,8 +268,8 @@ u32 ai_member_for_pointer(u32 buddy, pointer_order::Whom whom, u32 member, u32 a
         return !about_member;
     });
     if (about_member && can_go(about)) return about;
-    const u32 free = ai::nearest_member(buddy, place, [&](u32 one) { return ai::is_free(one, buddy); });
-    return free ? free : ai::nearest_member(buddy, place, unit_hears_orders);
+    const u32 free = ai::nearest_member(buddy, place, [&](u32 one) { return ai::is_free(one, buddy) && can_do(one); });
+    return free ? free : ai::nearest_member(buddy, place, can_do);
 }
 
 // ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)

@@ -39,7 +39,7 @@ pointer_order::Whom waits_for(u32 buddy);
 struct Pointed { bool at_thing; u32 thing; maths::Vector place; };
 std::optional<Pointed> look(u32 buddy);
 // Then the Buddy chooses who goes: whom the player said, NEAREST or MEMBER with its place. With this the order is over
-struct Chosen { pointer_order::Whom whom; u32 member; };
+struct Chosen { pointer_order::Whom whom; u32 member; u32 about; };   // about: 0 the ground, or the thing's ThingKind + 1
 std::optional<Chosen> choose(u32 buddy);
 // The thing of a kind at a place, as an order names it: the nearest within a square of the ground, 0 none
 u32 thing_at(ThingKind kind, const maths::Vector& place);

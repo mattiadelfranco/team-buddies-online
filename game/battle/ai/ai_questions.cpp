@@ -926,3 +926,11 @@ bool question_ask(CPU* c, u32 number, u32 of_sense, u32 of_mind, TooNear too_nea
 }
 
 } // namespace ai
+
+// Ours, for the orders given with the pointer: what senses 98 and 85 ask of a mind (weapon_value, has_ammo_for_a_shot). One
+// that has neither drops an order to attack a vehicle, a base or scenery at once (values/minds.txt, state 8)
+bool ai_unit_has_a_shot(u32 buddy) {
+    const u32 at_hand = ai::weapon_at_hand(buddy), held = unit::in_hand(buddy);
+    if (!at_hand || !weapon_type::value(weapon::type(at_hand))) return false;
+    return !held || unit::ammo(buddy) >= weapon_type::ammo_a_shot(weapon::type(held));
+}
