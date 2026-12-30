@@ -88,6 +88,24 @@ bool held(int id);            // pressed on id and still down
 float anim(int id, float target, float rate = 16.0f); // eased value that follows target
 void state_layer(Rc r, int id, u32 on_color, float radius); // M3 hover/press overlay
 
+// The selection: what the keys and a controller act on. Everything that clicked() is asked about can be selected, so a page
+// does nothing for it: a move takes the selection to the nearest thing that way, MV_CHOOSE is a click on it, MV_BACK is Esc.
+// Whichever was used last shows: a move brings the ring, the mouse takes it away.
+// MV_MAIN is a click on the page's main thing, its button_hero(), wherever the selection is; MV_SCROLL_* is the wheel's turn.
+enum Move { MV_LEFT, MV_RIGHT, MV_UP, MV_DOWN, MV_NEXT, MV_PREV, MV_PAGE_UP, MV_PAGE_DOWN, MV_CHOOSE, MV_BACK, MV_MAIN, MV_SCROLL_UP, MV_SCROLL_DOWN };
+void move(Move m);            // a key or a controller's button went down; acted on in the next frame
+bool selection_shows();       // the keys or a controller were used last
+bool selected(int id);        // and it shows
+void select(int id);          // from the next frame on
+void select_first(int id);    // say it each frame: where the selection goes when it is on nothing that is drawn
+void selection_off(bool off); // what is drawn meanwhile cannot be selected (the title bar's buttons)
+int adjusted(int id);         // say it each frame, for what left and right change: -1 or 1 when they were pressed on it
+bool stray(Move& m);          // this frame's move, if it found nothing to select: what scrolls takes it
+void selection_ring();        // call after popups()
+// A view that scrolls, in one call: the wheel over it, a stray move, and the selection kept in sight. content: how tall
+// all of it is. Returns the most it can scroll. Draw what is in it between push_clip(view) and pop_clip().
+float scroll_area(Rc view, float content, float& scroll, float wheel_step = 60);
+
 // widgets
 bool button_filled(int id, Rc r, const std::wstring& label, wchar_t glyph = 0, bool enabled = true);
 bool button_hero(int id, Rc r, const std::wstring& label, wchar_t glyph = 0, bool enabled = true); // larger: Play

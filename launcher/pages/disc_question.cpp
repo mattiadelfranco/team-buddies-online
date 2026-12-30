@@ -22,7 +22,6 @@ static question::Answers s_answers = {ID_FIRST}; // a step's two buttons
 
 static void go(Step step) {
     s_step = step;
-    s_answers.again();
     s_refused.clear();
     s_refused_why.clear();
     ui::close_popup();
@@ -33,7 +32,6 @@ void disc_question_open(bool have, const std::wstring& trouble) {
     s_have = have;
     s_just_found = false;
     s_trouble = trouble;
-    s_answers.keys = false;
     go(have ? READY : ASK);
 }
 
@@ -51,7 +49,6 @@ void disc_question_refused(const std::wstring& title, const std::wstring& what) 
     s_refused_why = what;
 }
 
-void disc_question_key(int key) { s_answers.key(key); }
 
 // ---------------------------------------------------------------- the steps
 // One way to play, on a board of its own, with its button at the foot
@@ -176,6 +173,5 @@ DiscQuestionWay disc_question_draw() {
     const Step step = s_step;
     const DiscQuestionWay way = step == ASK ? ask() : step == FIND ? find() : ready();
     ui::modal_drawing(false);
-    s_answers.pressed = false;
     return way;
 }

@@ -1,7 +1,6 @@
 // question.cpp - see question.h
 #include "question.h"
 #include "launcher/ui/look.h"
-#include "launcher/ui/plat.h"
 
 namespace question {
 
@@ -26,25 +25,10 @@ float given(Given is, const std::wstring& what, const std::wstring& more, float 
     return y + 24 + height + 13;
 }
 
-void Answers::again() {
-    focus = 0;
-    pressed = false;
-}
-
-void Answers::key(int key) {
-    if (key == NK_BACK || key == NK_PAGE_UP || key == NK_PAGE_DOWN) return;
-    if (key == NK_CHOOSE) pressed = keys; // the first key only shows where they are
-    else if (keys) focus = key == NK_LEFT || key == NK_UP ? 0 : key == NK_RIGHT || key == NK_DOWN ? 1 : 1 - focus;
-    keys = true;
-    ui::request_frame();
-}
-
 bool Answers::button(int which, Rc r, const std::wstring& label, wchar_t glyph, bool main) {
     const int id = first_id + which;
-    const bool clicked = main ? ui::button_hero(id, r, label, glyph) : ui::button_text(id, r, label, glyph);
-    const bool focused = keys && focus == which;
-    if (focused) ui::stroke(r.inset(-4, -4), col::tertiary, 16, 3);
-    return clicked || (focused && pressed);
+    if (which == 0) ui::select_first(id);
+    return main ? ui::button_hero(id, r, label, glyph) : ui::button_text(id, r, label, glyph);
 }
 
 } // namespace question

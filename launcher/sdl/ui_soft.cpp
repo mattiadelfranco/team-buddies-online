@@ -685,12 +685,12 @@ float text_width(const std::wstring& s, Font f) { return run_width(shape(s, f));
 
 float text_height(const std::wstring& s, Font f, float width) { return wrap_lines(s, f, width).size() * kSpec[f].size * kLine; }
 
-void push_clip(Rc r) {
+void detail::clip_push(Rc r) {
     s_clips.push_back(s_clip);
     s_clip = intersect(s_clip, snap_rect(r));
 }
 
-void pop_clip() {
+void detail::clip_pop() {
     if (s_clips.empty()) return;
     s_clip = s_clips.back();
     s_clips.pop_back();

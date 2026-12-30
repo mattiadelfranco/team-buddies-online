@@ -224,8 +224,7 @@ void explore(const CommunityApp& a, const View& v) {
     }
     const Rc view = {x, y, w, bottom - y - 12};
     const float row_h = 88, total = row_h * (float)v.maps.size() + (v.more ? 52 : 0);
-    if (hovered(view)) s_scroll -= in.wheel * 60;
-    s_scroll = std::clamp(s_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_scroll);
     push_clip(view);
     for (size_t i = 0; i < v.maps.size(); i++) {
         const Entry& e = v.maps[i];
@@ -244,7 +243,7 @@ void explore(const CommunityApp& a, const View& v) {
         const std::wstring about = (e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads"));
         const bool barred = e.barred && !here;
         a.fit(barred ? barred_line(e) : about, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, barred ? col::on_surface : col::on_surface_variant);
-        if (hovered(view) && clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
+        if (clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
     }
     look::use_ground();
     if (v.more && button_text(ID_CM_MORE, {x + w / 2 - 80, view.y + row_h * (float)v.maps.size() - s_scroll, 160, 40}, v.loading ? T(L"Asking\u2026") : T(L"Show more"), 0, !v.loading))
@@ -324,8 +323,7 @@ void downloaded(const CommunityApp& a, const View& v) {
     }
     const Rc view = {x, y, w, a.page.b() - y - 12};
     const float row_h = 88;
-    if (hovered(view)) s_got_scroll -= in.wheel * 60;
-    s_got_scroll = std::clamp(s_got_scroll, 0.0f, std::max(0.0f, row_h * (float)rows.size() - view.h));
+    scroll_area(view, row_h * (float)rows.size(), s_got_scroll);
     push_clip(view);
     for (size_t i = 0; i < rows.size(); i++) {
         const CommunityMap& m = *rows[i];
@@ -413,8 +411,7 @@ void my_maps(const CommunityApp& a, const View& v) {
     const float row_h = 88, head_h = 36;
     const size_t sent = v.mine.size();
     const float heads = (sent ? head_h : 0) + (rows.size() > sent ? head_h : 0);
-    if (hovered(view)) s_mine_scroll -= in.wheel * 60;
-    s_mine_scroll = std::clamp(s_mine_scroll, 0.0f, std::max(0.0f, heads + row_h * (float)rows.size() - view.h));
+    scroll_area(view, heads + row_h * (float)rows.size(), s_mine_scroll);
     push_clip(view);
     float at = view.y - s_mine_scroll;
     for (size_t i = 0; i < rows.size(); i++) {
