@@ -21,7 +21,7 @@ inline const BindActionInfo& bind_action(int a) {
         {"square", L"Square", L"Fire, pick up"}, {"triangle", L"Triangle", L"Next buddy"},
         {"l1", L"L1", L"Give orders"}, {"r1", L"R1", L"Lock on"}, {"l2", L"L2", L"Build"},
         {"r2", L"R2", L"Binoculars"}, {"start", L"Start", L"Pause"}, {"select", L"Select", L"Rotate view"},
-        {"l3", L"L3", L"L3"}, {"r3", L"R3", L"R3"}, {"fast_forward", L"Fast-forward", L"Fast-forward"},
+        {"l3", L"L3", L"Zoom"}, {"r3", L"R3", L"R3"}, {"fast_forward", L"Fast-forward", L"Fast-forward"},
         {"chat", L"Chat", L"Chat"}};
     return k[a];
 }
@@ -128,7 +128,7 @@ inline void bind_keys_preset(int (&keys)[BA_COUNT][BIND_KEYS], bool classic) {
     static const char* const modern[BA_COUNT][BIND_KEYS] = {
         {"W", "Up"}, {"S", "Down"}, {"A", "Left"}, {"D", "Right"}, {"Space", nullptr}, {"Left Shift", "Mouse 4"},
         {"F", "Mouse Left"}, {"Q", "Wheel"}, {"R", "Mouse 5"}, {"E", "Mouse Right"}, {"B", nullptr},
-        {"V", nullptr}, {"Escape", "Enter"}, {"C", nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr},
+        {"V", nullptr}, {"Escape", "Enter"}, {"C", nullptr}, {"Z", nullptr}, {nullptr, nullptr}, {"Tab", nullptr},
         {"T", nullptr}};
     static const char* const old[BA_COUNT][BIND_KEYS] = {
         {"Up", nullptr}, {"Down", nullptr}, {"Left", nullptr}, {"Right", nullptr}, {"Z", nullptr}, {"X", nullptr},

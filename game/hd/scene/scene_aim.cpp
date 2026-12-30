@@ -170,12 +170,14 @@ void add_mark(Drawing& drawing, const mark_drawings::Strips& mark, float x, floa
     drawing.on_picture(std::move(triangles));
 }
 
-// What its player sees through binoculars: the nearest to the middle, or nothing
+// What its player sees through binoculars: the nearest to the middle, or nothing. It is what an order would be about, so it is
+// looked for as the rules do, from where they have the camera
 InSight in_binoculars(const Scene& scene) {
     constexpr u32 KINDS = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
+    const SceneCamera camera = camera_of(view::picture(scene.view), view::camera(scene.view), 0);
     const auto seen_at = [&](const shots::Vector& place) {
-        const OnPicture seen = on_picture(scene.camera, place.x, place.y, place.z);
-        return physics::FromMiddle{(s32)(seen.x - scene.camera.middle[0]), (s32)(seen.y - scene.camera.middle[1]), seen.ahead > 0};
+        const OnPicture seen = on_picture(camera, place.x, place.y, place.z);
+        return physics::FromMiddle{(s32)(seen.x - camera.middle[0]), (s32)(seen.y - camera.middle[1]), seen.ahead > 0};
     };
     return physics::thing_in_middle(KINDS, shots::vector_at(view::camera(scene.view) + camera::FOCUS), seen_at);
 }
@@ -237,7 +239,7 @@ int colour_of_life(const InSight& whose) {
 }
 
 void add_life(const Scene& scene, const InSight& whose, Drawing& drawing) {
-    constexpr s32 NEAREST = 16, FARTHEST = 8191;   // of its nearest part before the camera
+    constexpr s32 NEAREST = 16, FARTHEST = 8191;   // of its nearest part before the battle's own camera
     constexpr float ASIDE = 4, MORE_ASIDE = 4, UP = 32, MORE_UP = 8;   // the second ones of a vehicle
     const u32 one = whose.thing, its_skeleton = thing::skeleton(one);
     const s32 life = thing::life(one);
@@ -245,7 +247,7 @@ void add_life(const Scene& scene, const InSight& whose, Drawing& drawing) {
     const bool is_vehicle = whose.kind == KIND_VEHICLE;
     const u32 rides = is_vehicle ? 0 : unit::vehicle(one);
     const OnPicture top = on_picture(scene.camera, thing::x(one), physics::top_of((rides ? rides : one) + thing::BODY), thing::z(one));
-    const double nearest = top.ahead - mesh::radius(model::mesh(figure::model(its_skeleton)));
+    const double nearest = top.ahead - scene.camera.behind - mesh::radius(model::mesh(figure::model(its_skeleton)));
     if (top.ahead <= 0 || nearest < NEAREST || nearest > FARTHEST) return;
     const float x = (float)top.x + ASIDE * (float)scene.camera.wide + (is_vehicle ? MORE_ASIDE : 0);
     const float y = (float)top.y - UP - (is_vehicle ? MORE_UP : 0);

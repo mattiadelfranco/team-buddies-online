@@ -1,12 +1,14 @@
 // view_blocks.cpp - which blocks of the map a view sees. A block is 8 x 8 squares of
 // ground. What is drawn goes by it, and so do the rules (ENG 8008E7E8: is this place in view): an effect nobody could
-// see is not made, and one that is made takes random numbers. So every machine must find the same blocks.
+// see is not made, and one that is made takes random numbers. So every machine must find the same blocks: those seen from the
+// farthest that any player may have chosen to see the battle from (view_distance.h).
 //
 // They are kept in one way for every size of map: a bit for each block, as many whole rows of blocks as fit in a word.
 // The game had two words for the 64 blocks of its maps, in the scratchpad (1F8003F8) and at 800C0444; nothing looks at
 // those any more, its routines that did come here.
 #include "game/hud/big_word.h"
 #include "view_camera.h"
+#include "view_distance.h"
 #include "view_frame.h"
 #include "game/console/psx.h"
 #include "game/battle/teams/teams.h"
@@ -86,7 +88,10 @@ void view_ours::find_what_is_seen(u32 view) {
     const u32 SKY_PARTS = 0x1F800380u;              // u16, a bit for each part of the sky that shows
     const u16 NO_PART = 0, EVERY_PART = 0xFFFF;
     mem_write32(VIEW_BEING_BUILT, view);
-    find_blocks(view_ours::AS_ITS_GROUND);
+    {
+        const SeenFromBehind farthest(farthest_behind(view::camera(view)));
+        find_blocks(view_ours::AS_ITS_GROUND);
+    }
     // a camera that looks past the whole map sees nothing but sky
     mem_write16(SKY_PARTS, view_blocks::any() ? NO_PART : EVERY_PART);
     view_blocks::add_to_all_views();

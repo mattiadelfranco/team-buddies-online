@@ -3,7 +3,9 @@
 #include "platform_common.h"
 #include "game/online/snapshot.h"
 #include "game/battle/camera/wide_picture.h"
+#include "game/battle/match/battle_program.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/hd/scene/drawn_distance.h"
 #include "shared/files.h"
 #include <algorithm>
 #include <chrono>
@@ -604,8 +606,12 @@ u16 bind_bit(int a) {
 static const int WHEEL_DOWN_FRAMES = 4, WHEEL_QUEUE = 2, WHEEL_CLICK_FRAMES = 12;
 static int s_wheel_queued[2], s_wheel_left[2];
 static bool s_wheel_click; // the wheel is held down, for the actions on "Wheel"
-void platform_mouse_wheel(int notches) {
+void platform_mouse_wheel(int notches, bool with_ctrl) {
     if (notches == 0 || !plat_focused()) return;
+    if (with_ctrl && battle_is_loaded()) {
+        drawn_distance::go_farther(-notches);
+        return;
+    }
     int& q = s_wheel_queued[notches > 0 ? 0 : 1];
     q = std::min(WHEEL_QUEUE, q + (notches > 0 ? notches : -notches));
 }
@@ -692,6 +698,18 @@ void player_commands_apply(AllPads& pads, int frames) {
     build_hud_apply(pads);
 }
 
+// L3 of any pad here sets from how far the battle is seen. It is this PC's alone, so the battle does not get the button
+static void view_distance_input() {
+    static bool held_before = false;
+    bool held = false;
+    for (PadState& p : g_pads) {
+        held |= (p.buttons & PAD_L3) != 0;
+        p.buttons &= (u16)~PAD_L3;
+    }
+    if (held && !held_before && battle_is_loaded()) drawn_distance::next();
+    held_before = held;
+}
+
 InputDevice g_input_device = DEV_PLAYSTATION;
 
 void poll_input() {
@@ -745,7 +763,7 @@ void poll_input() {
         static const struct { const char* n; u16 b; } bn[] = {
             {"up", PAD_UP}, {"down", PAD_DOWN}, {"left", PAD_LEFT}, {"right", PAD_RIGHT}, {"cross", PAD_CROSS},
             {"circle", PAD_CIRCLE}, {"square", PAD_SQUARE}, {"triangle", PAD_TRIANGLE}, {"start", PAD_START},
-            {"select", PAD_SELECT}, {"l1", PAD_L1}, {"r1", PAD_R1}, {"l2", PAD_L2}, {"r2", PAD_R2}};
+            {"select", PAD_SELECT}, {"l1", PAD_L1}, {"r1", PAD_R1}, {"l2", PAD_L2}, {"r2", PAD_R2}, {"l3", PAD_L3}};
         const char* vars[4] = {"TB_INPUT", "TB_INPUT2", "TB_INPUT3", "TB_INPUT4"};
         for (int pad = 0; pad < 4; pad++) {
             const char* s = getenv(vars[pad]);
@@ -816,6 +834,7 @@ void poll_input() {
     }
     if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
+    view_distance_input();
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     chat_box_input();     // while the player writes in the online chat the battle gets nothing from here
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
