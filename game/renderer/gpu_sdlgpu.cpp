@@ -361,7 +361,7 @@ struct SdlGpuRenderer : HwRenderer {
         target_size(tw, th);
         SDL_Rect sc;
         if (!clip(x0, y0, x1, y1, tw, th, sc)) return false;
-        const SDL_GPUViewport vp = {(float)-tox, (float)-toy, (float)(TARGET_WIDE * S), (float)(TARGET_HIGH * S), from, to};
+        const SDL_GPUViewport vp = {(float)-tox, (float)-toy, (float)(SHADERS_WIDE * S), (float)(SHADERS_HIGH * S), from, to};
         SDL_SetGPUViewport(rp, &vp);
         SDL_SetGPUScissor(rp, &sc);
         return true;
