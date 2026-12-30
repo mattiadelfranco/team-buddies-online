@@ -4674,9 +4674,9 @@ static bool map_card(int id, Rc r, const wchar_t* title, const wchar_t* sub, con
     if (enabled) look::field(r, false);
     else fill(r, col::surface_low, 10);
     if (enabled) state_layer(r, id, col::on_surface, 10);
-    look::art(art, {r.x + 8, r.y + 14, 48, 48}, a);
-    text(title, {r.x + 62, r.y + 9, r.w - 66, 22}, F_BUTTON, col::alpha(col::on_surface, a));
-    text(sub, {r.x + 62, r.y + 31, r.w - 68, 38}, F_BODY_SMALL, col::alpha(col::on_surface_variant, a), A_LEFT, true);
+    look::art(art, {r.x + 8, r.y + (r.h - 46) / 2, 46, 46}, a);
+    text(title, {r.x + 64, r.y + 9, r.w - 68, 22}, F_BUTTON, col::alpha(col::on_surface, a));
+    text(sub, {r.x + 64, r.y + 31, r.w - 70, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, a));
     return enabled && clicked(id, r);
 }
 
@@ -4781,29 +4781,25 @@ static void page_maps() {
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
     const bool can_edit = !s_game && !busy;
     const bool can_play = !s_game;
-    // the ways to make one, all in the level editor: those without AI first, and the AI on a board of its own that says what it takes
-    const Rc make = {x, 122, w, 142};
+    // the ways to make one, all in the level editor: by hand on the left, and on the right those that make it whole, as its Generate section
+    const Rc make = {x, 122, w, 212};
     look::board(make);
     section_head({x + 16, 134, 200, 24}, ic::edit, T(L"Make a map"));
     text(T(L"In the level editor, which opens in your browser"), {x + 200, 134, w - 216, 24}, F_BODY_SMALL, col::on_surface_variant, A_RIGHT);
-    const float tw = (w - 32 - 2 * 10) / 3;
-    if (map_card(ID_ED_NEW, {x + 16, 168, tw, 76}, T(L"From a game map"), T(L"Pick one of the game's and change it."), "maps", can_edit)) {
+    const float half = (w - 32 - 16) / 2;
+    const auto place = [&](int col, int row) { return Rc{x + 16 + (float)col * (half + 16), 184 + (float)row * 70, half, 62}; };
+    text(T(L"By hand"), {place(0, 0).x + 2, 162, half, 18}, F_LABEL, col::on_surface_variant);
+    text(T(L"Generated for you"), {place(1, 0).x + 2, 162, half, 18}, F_LABEL, col::on_surface_variant);
+    if (map_card(ID_ED_NEW, place(0, 0), T(L"From a game map"), T(L"Pick one of the game's and change it."), "maps", can_edit)) {
         std::vector<int> maps;
         for (const auto& n : kMapNames) if (n.map <= 45) maps.push_back(n.map);
         for (const auto& n : kStoryNames) maps.push_back(n.map);
         picker_open(maps, &s_ed_new);
     }
-    if (map_card(ID_ED_EMPTY, {x + 16 + tw + 10, 168, tw, 76}, T(L"From scratch"), T(L"Flat ground and four bases."), "empty", can_edit)) ed_new_empty();
-    if (map_card(ID_ED_RANDOM, {x + 16 + 2 * (tw + 10), 168, tw, 76}, T(L"Random map"), T(L"Calm or crazy, from a seed. No AI."), "random", can_edit)) ed_new_random();
-    const Rc with_ai = {x, 272, w, 60};
-    look::board(with_ai);
-    look::art("ai", {x + 18, 281, 36, 36}, can_edit ? 1.0f : 0.5f);
-    const std::wstring ask = T(L"Make with AI");
-    const float bw = std::ceil(text_width(ask, F_BUTTON)) + 48, sw = w - 66 - bw - 28;
-    text(T(L"Or have an AI make it"), {x + 66, 278, sw, 22}, F_BUTTON, col::on_surface);
-    text(T(L"You say what you want. It takes an AI app of yours or a paid key."), {x + 66, 299, sw, 20}, F_BODY_SMALL, col::on_surface_variant);
-    if (button_tonal(ID_ED_AI, {x + w - 14 - bw, 281, bw, 38}, ask, 0, can_edit)) ed_new_ai();
-    float y = 344; // under the boards
+    if (map_card(ID_ED_EMPTY, place(0, 1), T(L"From scratch"), T(L"Flat ground and four bases."), "empty", can_edit)) ed_new_empty();
+    if (map_card(ID_ED_RANDOM, place(1, 0), T(L"Random"), T(L"Calm or crazy, from a seed. No AI, free."), "random", can_edit)) ed_new_random();
+    if (map_card(ID_ED_AI, place(1, 1), T(L"With AI"), T(L"In your words. Needs an AI app or a key."), "ai", can_edit)) ed_new_ai();
+    float y = 346; // under the board
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();
     std::vector<int> shown[2]; // where each is in s_maps
@@ -6116,7 +6112,7 @@ void app_start() {
     }
     plat::set_timer(TIMER_MUSIC, 300);
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
-    // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (From scratch), random (Random map), ai (Make with AI) or a .tbmap
+    // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (From scratch), random (Random), ai (With AI) or a .tbmap
     // (Edit on it)
     if (const char* t = getenv("TB_EDITOR_TEST")) {
         s_ed_test = true;
