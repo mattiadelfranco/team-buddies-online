@@ -4,9 +4,9 @@
 // follow the keyboard's layout on both systems: "Z" is the key that types a Z.
 #pragma once
 
-// what a key or a controller button can do: the pad's buttons, then fast-forward (held)
+// what a key or a controller button can do: the pad's buttons, then fast-forward (held) and the online chat (a key only)
 enum BindAction { BA_UP, BA_DOWN, BA_LEFT, BA_RIGHT, BA_CROSS, BA_CIRCLE, BA_SQUARE, BA_TRIANGLE, BA_L1, BA_R1, BA_L2,
-                  BA_R2, BA_START, BA_SELECT, BA_L3, BA_R3, BA_FAST, BA_COUNT };
+                  BA_R2, BA_START, BA_SELECT, BA_L3, BA_R3, BA_FAST, BA_CHAT, BA_COUNT };
 const int BIND_KEYS = 2; // keys per action
 
 struct BindActionInfo {
@@ -21,7 +21,8 @@ inline const BindActionInfo& bind_action(int a) {
         {"square", L"Square", L"Fire, pick up"}, {"triangle", L"Triangle", L"Next buddy"},
         {"l1", L"L1", L"Give orders"}, {"r1", L"R1", L"Lock on"}, {"l2", L"L2", L"Build"},
         {"r2", L"R2", L"Binoculars"}, {"start", L"Start", L"Pause"}, {"select", L"Select", L"Rotate view"},
-        {"l3", L"L3", L"L3"}, {"r3", L"R3", L"R3"}, {"fast_forward", L"Fast-forward", L"Fast-forward"}};
+        {"l3", L"L3", L"L3"}, {"r3", L"R3", L"R3"}, {"fast_forward", L"Fast-forward", L"Fast-forward"},
+        {"chat", L"Chat", L"Chat"}};
     return k[a];
 }
 
@@ -127,11 +128,12 @@ inline void bind_keys_preset(int (&keys)[BA_COUNT][BIND_KEYS], bool classic) {
     static const char* const modern[BA_COUNT][BIND_KEYS] = {
         {"W", "Up"}, {"S", "Down"}, {"A", "Left"}, {"D", "Right"}, {"Space", nullptr}, {"Left Shift", "Mouse 4"},
         {"F", "Mouse Left"}, {"Q", "Wheel"}, {"R", "Mouse 5"}, {"E", "Mouse Right"}, {"B", nullptr},
-        {"V", nullptr}, {"Escape", "Enter"}, {"C", nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr}};
+        {"V", nullptr}, {"Escape", "Enter"}, {"C", nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr},
+        {"T", nullptr}};
     static const char* const old[BA_COUNT][BIND_KEYS] = {
         {"Up", nullptr}, {"Down", nullptr}, {"Left", nullptr}, {"Right", nullptr}, {"Z", nullptr}, {"X", nullptr},
         {"A", nullptr}, {"S", nullptr}, {"Q", nullptr}, {"W", nullptr}, {"E", nullptr}, {"R", nullptr},
-        {"Enter", nullptr}, {"Backspace", "Right Shift"}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr}};
+        {"Enter", nullptr}, {"Backspace", "Right Shift"}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr}, {"T", nullptr}};
     const auto& k = classic ? old : modern;
     for (int a = 0; a < BA_COUNT; a++)
         for (int i = 0; i < BIND_KEYS; i++) keys[a][i] = k[a][i] ? key_by_name(k[a][i]) : -1;
@@ -141,7 +143,7 @@ inline void bind_keys_preset(int (&keys)[BA_COUNT][BIND_KEYS], bool classic) {
 inline void bind_defaults(int (&keys)[BA_COUNT][BIND_KEYS], int (&pad)[BA_COUNT]) {
     static const int p[BA_COUNT] = {PI_DPAD_UP, PI_DPAD_DOWN, PI_DPAD_LEFT, PI_DPAD_RIGHT, PI_SOUTH, PI_EAST, PI_WEST,
                                     PI_NORTH, PI_LEFT_SHOULDER, PI_RIGHT_SHOULDER, PI_LEFT_TRIGGER, PI_RIGHT_TRIGGER,
-                                    PI_START, PI_BACK, PI_LEFT_STICK, PI_RIGHT_STICK, -1};
+                                    PI_START, PI_BACK, PI_LEFT_STICK, PI_RIGHT_STICK, -1, -1};
     bind_keys_preset(keys, false);
     for (int a = 0; a < BA_COUNT; a++) pad[a] = p[a];
 }

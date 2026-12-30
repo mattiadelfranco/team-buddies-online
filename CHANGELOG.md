@@ -9,6 +9,10 @@
   itself, stops, runs slowly or loses an online match. A report says what went wrong, the framerate, the ping and what the PC is made of
   (processor, memory, graphics card), never who you are, your files or your chat. Nothing is sent unless you say yes. *Settings* has
   the switch, and shows you the last report as it was sent.
+- **The room's chat is in the battle too**: press T, write, Enter. What the others say shows for a few seconds above *MENU*, and the
+  conversation goes on in the room after the battle. With a controller: Start, *Write in the chat*, and one of the four phrases. You can
+  mute a player, change the key, or turn it off (*Settings > Game > Chat in battle*). Accented letters work, in the launcher too. Online:
+  every player needs this version.
 
 ### Changed
 - **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join

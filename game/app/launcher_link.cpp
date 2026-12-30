@@ -21,7 +21,7 @@
 // (weapon_set_change; another stamp: read again), before its battle goes out with TOYS_SET. What the set of the room
 // is goes back as "TBSET 1 " and weapon_set_words: a guest's launcher has it from there alone.
 // Chat: the launcher sends "chat TEXT" (netplay_chat); what anyone says comes as "TBCHAT 1 PLAYER KIND HEX"
-// (netplay_chat_take: kind 0 typed, 1 quick chat). The window waits for the battle itself, not just the first
+// (chat::next_for_launcher: kind 0 typed, 1 quick chat). The window waits for the battle itself, not just the first
 // frame of the match.
 // Between battles (session_battle.cpp waits for the next) the window hides again and the state
 // line says between=1; the host's launcher sends its next battle ("battle ...") and "next": the host's game puts it
@@ -51,6 +51,7 @@
 #include "game/battle/match/battle_list.h"
 #include "game/battle/match/match_turn.h"
 #include "game/console/psx.h"
+#include "game/online/chat.h"
 #include "game/platform/platform_common.h"
 #include "shared/settings.h"
 #include "shared/tbmap.h"
@@ -329,7 +330,7 @@ void launcher_link_tick() {
         platform_hide_window();
     }
     if (s_sock == NO_SOCK) return;
-    char buf[256];
+    char buf[512];
     for (;;) {
         sockaddr_in from = {};
         socklen_t fl = sizeof from;
@@ -359,7 +360,7 @@ void launcher_link_tick() {
         sendto(s_sock, words.data(), (int)words.size(), 0, (const sockaddr*)&s_to, sizeof s_to);
     }
     std::string said; // the chat, as it comes (typed and quick, this player's own too)
-    while (netplay_chat_take(said)) {
+    while (chat::next_for_launcher(said)) {
         const std::string cl = "TBCHAT 1 " + said;
         sendto(s_sock, cl.data(), (int)cl.size(), 0, (const sockaddr*)&s_to, sizeof s_to);
     }
