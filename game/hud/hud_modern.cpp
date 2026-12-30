@@ -9,6 +9,7 @@
 #include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/memory/game_records.h"
+#include "game/hd/scene/drawn_distance.h"
 #include "game/recompiled/rec.h"
 #include "game/platform/platform_common.h"
 #include "hud_hd.h"
@@ -247,7 +248,7 @@ std::string s_tag_key[TAG_MAX];
 
 struct Cam { float px, py, pz, r[3][3], distance, middle_x, middle_y; bool ok; };
 
-// this machine's camera (rows of the rotation, already scaled) and its picture
+// where this machine's view is drawn from (rows of the rotation, already scaled) and its picture
 Cam camera_of(u32 the_view) {
     Cam c{};
     if (!in_ram(the_view)) return c;
@@ -259,6 +260,8 @@ Cam camera_of(u32 the_view) {
     const float rl = std::sqrt(f[0] * f[0] + f[2] * f[2]);
     if (fl < 1 || rl < 1e-3f * fl) return c;
     for (float& v : f) v /= fl;
+    const float behind = (float)drawn_distance::behind(cam);
+    c.px -= f[0] * behind; c.py -= f[1] * behind; c.pz -= f[2] * behind;
     const float r[3] = {f[2] * fl / rl, 0, -f[0] * fl / rl}; // level, to the right of where it looks
     const float u[3] = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
     // the up row's scale: the second row's length in the game's own camera matrix (0.46 in every battle seen)

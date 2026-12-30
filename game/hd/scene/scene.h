@@ -33,7 +33,8 @@ struct Scene {
 };
 
 // part_of_screen -> view_picture. The matrix is the one in the scratchpad (view_frame.h), made for its_camera
-SceneCamera camera_of(u32 part_of_screen, u32 its_camera);
+// behind: how far behind it the picture is drawn from; 0: as the rules see it
+SceneCamera camera_of(u32 part_of_screen, u32 its_camera, double behind);
 // To be asked once the view's camera has moved and its part of the screen is made ready (view_ours::go_on)
 Scene of_view(u32 part_of_screen, u32 view);
 
