@@ -88,7 +88,7 @@ nothing to install (`launcher/pages/app.cpp`, `ed_*`):
 It never changes the game's own maps: **From a game map** (the map picker, the
 game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the editor makes Death Match maps
 without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Create with AI** an
-empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
+empty one with the editor open on its Generate section, With AI (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
 
 1. The first time the editor's newest release for this launcher (from `kEditorMin` on) and this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
@@ -100,7 +100,9 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
 2. The game gives the files that the editor reads (`--editor-data <dir>`, `game/app/launcher_files.cpp`). Without a disc: those that its
    battles are played with, into `leveleditor/data/game/`, again after each update of the game; the maps are then made for the HD graphics.
    With the disc: BUDDIES.DAT and the code files, once, into `leveleditor/data/<disc code>/`. The editor's `prepare.py` unpacks the levels and
-   draws their terrain (the first time: a minute). The editor only reads that folder.
+   draws their terrain (the first time: a minute). The editor only reads that folder. With a disc the game writes its own files too
+   (`--editor-data-ours`), and the editor finds them in `TB_GAME_DATA`: random maps are made from those alone, for a seed to give the
+   same map on every PC.
 3. The map goes into an empty `leveleditor/work/` (`TB_EDITOR_WORK`): `tb_tbmap.py --new <entry> --name ...` copies one
    of the game's maps there under a new id and writes it at once into `maps/` as a custom map; `tb_tbmap.py --import
    <file.tbmap>` puts one of yours there.
@@ -117,7 +119,7 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
    v0.6.0 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
    and that its edit is its own folder inside the data folder; an older one is replaced before a map opens.
 
-No disc is needed. `TB_EDITOR_TEST=new:<map>|<file.tbmap>`
+No disc is needed. `TB_EDITOR_TEST=new:<map>|empty|random|ai|<file.tbmap>`
 runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start for tests (the address goes to
 `TB_UPDATE_LOG` instead of the browser).
 

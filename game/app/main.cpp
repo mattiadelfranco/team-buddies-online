@@ -144,8 +144,10 @@ int main(int argc, char** argv) {
     // --map-pictures DIR: the launcher's map picker asks for each map from above; the game ends, no window
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--map-pictures")) return launcher_map_pictures(argv[i + 1]) > 0 ? 0 : 1;
-    for (int i = 1; i + 1 < argc; i++) // --editor-data DIR: the level editor's files from the disc
+    for (int i = 1; i + 1 < argc; i++) { // --editor-data DIR, --editor-data-ours DIR: the level editor's files, the disc's or ours
         if (!strcmp(argv[i], "--editor-data")) return launcher_editor_data(argv[i + 1]) > 0 ? 0 : 1;
+        if (!strcmp(argv[i], "--editor-data-ours")) return launcher_editor_data_of_ours(argv[i + 1]) > 0 ? 0 : 1;
+    }
     { void platform_start_watchdog(); platform_start_watchdog(); } // before the window and the graphics: a start that hangs there says where
     launcher_link_start(argc, argv); // before the window: --background creates it hidden
     if (!platform_init()) fatal("Cannot create the game window");
