@@ -300,8 +300,9 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             Slot& s = s_slot[slot + 1];
             const int hot = boxes ? buddy_pick_hot() : -1, count = (int)v.team.pods.size();
             const float pod_unit = hd_pods_unit(u, count);
+            const OrderPods orders = boxes ? order_pointer_pods() : OrderPods{}; // the first player's (order_pointer.cpp)
             Key k;
-            k << u << hot;
+            k << u << hot << orders.numbered << orders.chosen << orders.all;
             for (const TeamPod& q : v.team.pods) {
                 const HdPod& p = q.picture;
                 k << q.place << p.team << p.full << p.steered << p.hit << p.puff << p.badge << q.toy;
@@ -311,6 +312,8 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 for (const TeamPod& q : v.team.pods) {
                     pods.push_back(q.picture);
                     pods.back().hot = q.place >= 0 && q.place == hot && !q.picture.steered;
+                    pods.back().number = orders.numbered && q.place >= 0 ? q.place + 1 : 0;
+                    pods.back().chosen = q.place >= 0 && !q.picture.steered && (orders.all || q.place == orders.chosen);
                     if (q.toy >= 0) pods.back().toy = build_hud_toy_picture(q.toy);
                 }
                 hd_pods(s.p, pod_unit, pods);

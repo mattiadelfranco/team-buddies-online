@@ -32,7 +32,8 @@ static SDL_GPUGraphicsPipeline* s_pipe_ov_window, * s_pipe_ov_shot; // the FPS c
 struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; unsigned version; };
 static const int OV_N = SDL_OVERLAYS;
 static OverlayTex s_ov[OV_N]; // over the picture
-// the nicknames (6), the HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes
+// the nicknames (6), the HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes,
+// an order given with the mouse (ORDER_OVERLAYS)
 void sdl_overlays(int ww, int wh, const FpsOverlay** ov) {
     const FpsOverlay* hud[HUD_OVERLAYS] = {};
     hud_modern_overlays(ww, wh, hud);
@@ -42,6 +43,7 @@ void sdl_overlays(int ww, int wh, const FpsOverlay** ov) {
     std::copy(hud, hud + HUD_OVERLAYS, ov + 6);
     const FpsOverlay* rest[] = {fps_overlay(ww, wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
     std::copy(rest, rest + 5, ov + 6 + HUD_OVERLAYS);
+    order_pointer_overlays(ww, wh, ov + 11 + HUD_OVERLAYS);
 }
 // something each frame asks of the graphics card. One refusal passes (a window being resized, a driver that is busy); as many
 // in a row as two seconds of frames mean that nothing is drawn any more, and the game must not go on behind a black window

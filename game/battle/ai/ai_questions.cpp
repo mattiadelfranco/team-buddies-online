@@ -9,6 +9,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/crates/special_crates.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
@@ -154,6 +155,9 @@ Answer warmth(const Asker& me) { return warmth_percent(me.unit()); }
 // GAME 800CA9D8 and 800CAA0C: two of its pad's buttons
 Answer presses_button_5(const Asker& me) { return unit::buttons_held(me.unit()) >> 5 & 1; }
 Answer presses_button_6(const Asker& me) { return unit::buttons_held(me.unit()) >> 6 & 1; }
+
+// Ours: an order that its player gives with the pointer waits for it (pointer_orders.cpp), 1 for one of the team, 2 for all
+Answer pointer_order_waits(const Asker& me) { return pointer_orders::waits_for(me.unit()); }
 
 // GAME 800CBBFC
 Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
@@ -878,6 +882,7 @@ constexpr Question k_questions[] = {
     {107, team_fullness},
     {108, team_unarmed_percent},
     {109, team_builders_percent},
+    {110, pointer_order_waits},
 };
 
 // A place for each number: this is asked thousands of times a second
@@ -888,7 +893,7 @@ public:
     }
     const Question* find(u32 number) const { return number < std::size(by_number) ? by_number[number] : nullptr; }
 private:
-    const Question* by_number[110] = {};
+    const Question* by_number[111] = {};
 };
 const QuestionFinder g_questions;
 

@@ -769,7 +769,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
+    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_MOUSE_ORDERS,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -1407,7 +1407,8 @@ static void reset_tab() {
         s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
-            s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
+            s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim;
+            s.mouse_orders = d.mouse_orders; break;
     case 4: s.bind = d.bind; break;
     case TAB_STORY: s.story_hd = d.story_hd; s.story_renderer = d.story_renderer; s.true_color = d.true_color; s.texture_filter = d.texture_filter; s.anti_aliasing = settings_aa(s); break;
     }
@@ -1728,7 +1729,7 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 5 : 6; // Display has 8 rows, Game 5
+    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 5 : s_tab == 3 ? 7 : 6; // Display has 8 rows, Game 5, Controls 7
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1913,6 +1914,11 @@ static void page_settings() {
             save();
         if (toggle(ID_MOVE_TO_AIM,
                    row(5, T(L"Move towards aim"), T(L"With mouse aim: up walks to the pointer, left and right sidestep"), 52), s.move_to_aim))
+            save();
+        if (toggle(ID_MOUSE_ORDERS,
+                   row(6, T(L"Orders with the mouse"),
+                       T(L"Offline Battle: point at something and press the orders button to send a buddy there (off: the order is about what is ahead)"), 52),
+                   s.mouse_orders))
             save();
         break;
     }

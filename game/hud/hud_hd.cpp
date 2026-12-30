@@ -416,6 +416,7 @@ void pod(VecPic& p, float u, float x, float y, const HdPod& q) {
     if (q.toy.toy >= 0 && hd_item(p, q.toy, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
     else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, (y + 75) * u, 44 * u, q.team);
     if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, y * u, 50 * u); // on its shoulder
+    if (q.number > 0) hd_number(p, q.number, (x + 16) * u, (y + 22) * u, 15 * u, u, q.chosen); // on the other one
     if (q.steered || q.hot) { // white: who the click would steer
         Pen m{p, {x * u, (y + 3) * u, u}};
         m.ink("M37 136L58 160H16Z", q.steered ? 0xF6C81C : WHITE);
@@ -424,6 +425,13 @@ void pod(VecPic& p, float u, float x, float y, const HdPod& q) {
 }
 
 }  // namespace
+
+void hd_number(VecPic& p, int number, float x, float y, float r, float u, bool chosen) {
+    const std::string digits = std::to_string(number);
+    const float size = r * (digits.size() > 1 ? 1.25f : 1.5f);
+    vec_circle(p, x, y, r, chosen ? 0xF6C81C : INK, chosen ? INK : WHITE, 2.5f * u, chosen ? 1 : 0.9f);
+    vec_text(p, digits, x - vec_text_width(digits, size) / 2, y + size * 0.36f, size, 0, chosen ? INK : WHITE);
+}
 
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
     const int count = (int)pods.size(), rows = (count + HD_PODS_IN_ROW - 1) / HD_PODS_IN_ROW;

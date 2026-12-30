@@ -2,6 +2,7 @@
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
 #include "game/online/snapshot.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
@@ -640,11 +641,15 @@ static void mouse_hud_tick() {
     int x = -1, y = -1;
     bool left = false;
     const bool over = hud_mouse(x, y, left) && (menu_button_under(x, y) || build_hud_under(x, y) || buddy_pick_under(x, y));
+    // while an order is given with the mouse its buttons choose and take back; all but one that is the orders button itself
+    const bool ordering = order_pointer_takes_mouse();
+    const auto& orders_keys = g_settings.bind.key[BA_L1];
     for (int m = 1; m <= 5; m++) {
         const int k = key_by_mouse(m);
         const bool held = k >= 0 && plat_key(k);
         if (!held) s_mouse_on_hud[m] = false;
-        else if (!s_mouse_held_prev[m]) s_mouse_on_hud[m] = over;
+        else if (!s_mouse_held_prev[m])
+            s_mouse_on_hud[m] = over || (ordering && std::find(std::begin(orders_keys), std::end(orders_keys), k) == std::end(orders_keys));
         s_mouse_held_prev[m] = held;
     }
 }
@@ -687,6 +692,7 @@ static bool mouse_moved() {
 }
 
 void player_commands_apply(AllPads& pads, int frames) {
+    pointer_orders::apply(pads, frames, unit_of_player);   // before the picks, whose mark its own has in it
     battle_mouse_apply(pads);
     buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
     build_hud_apply(pads);
@@ -817,10 +823,12 @@ void poll_input() {
     if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
+    order_pointer_input(); // orders with the mouse: the orders button and the pause's are its own while one is given
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick
     build_hud_input(); // the build boxes: a pick goes out as this machine's pad input
     buddy_pick_input(); // a click on a buddy's pod: the same
+    order_pointer_send(); // an order given with the mouse: the same
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
 #ifdef TB_BOT
     online_bot_input(); // test harness: a player that nobody plays (online_bot.cpp)

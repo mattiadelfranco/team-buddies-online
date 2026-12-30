@@ -236,6 +236,7 @@ void settings_load(const std::string& path) {
     if (ini_version < 7) s.mouse_aim = false; // 7: off by default; only builds before a release had written it, as on
     B("aim_assist", s.aim_assist);
     B("move_to_aim", s.move_to_aim);
+    B("mouse_orders", s.mouse_orders);
     B("skip_intro", s.skip_intro);
     if (kv.count("language")) { // anything else keeps the default
         const std::string& v = kv["language"];
@@ -417,6 +418,8 @@ bool settings_save(const std::string& path) {
         f << "mouse_aim = " << b(s.mouse_aim) << "\n";
         f << "aim_assist = " << b(s.aim_assist) << "\n";
         f << "move_to_aim = " << b(s.move_to_aim) << "\n";
+        f << "; battle, keyboard and mouse: the orders button gives the order about what the mouse points at (Offline Battle)\n";
+        f << "mouse_orders = " << b(s.mouse_orders) << "\n";
         f << "; Story Mode opens at the main menu: its logos and intro movies are not shown (battles never show them)\n";
         f << "skip_intro = " << b(s.skip_intro) << "\n";
         f << "; the European disc's language: english, italian or spanish\n";

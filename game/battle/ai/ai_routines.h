@@ -1,5 +1,7 @@
 // ai_routines.h - how the computer's Buddies think, what they are told to do and how they get round what is in their way.
 #pragma once
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 
 // How the computer's Buddies think and what they are told to do (game/battle/ai/ai_*.cpp)
@@ -148,6 +150,8 @@ u32 ai_state_act(CPU* c);
 u32 ai_say_act(CPU* c);
 u32 ai_goal_act_nothing(CPU* c);
 u32 ai_free_member_act(CPU* c);
+// who of a Buddy's team goes with an order given with the pointer (ai_team_orders.cpp), 0 no one
+u32 ai_member_for_pointer(u32 buddy, pointer_order::Whom whom, u32 member, u32 about, const maths::Vector& place);
 u32 ai_order_friend_act(CPU* c);
 u32 ai_order_team_act(CPU* c);
 u32 ai_keep_attitude_act(CPU* c);
