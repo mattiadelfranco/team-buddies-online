@@ -34,6 +34,7 @@
 // no menu and no MENU button. The game goes on from there by itself or with CROSS, once it shows that prompt; a click
 // is that CROSS then. START still does nothing.
 #include "game/data/the_disc.h"
+#include "game/hd/scene/drawn_distance.h"
 #include "game/hud/hud_hd.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
@@ -61,7 +62,7 @@ const int END_PROMPT = 176;               // END_FRAMES (u16, since the end) fro
 const int CAMERA_OVERHEAD = 4, PLAYERS_WITH_MENU = 4;
 
 enum Mode { M_NONE = -1, M_ONLINE, M_SOLO, M_WAIT }; // M_WAIT: the game waits while the menu is open
-enum Row { R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_VIBRATION, R_AIM, R_ASSIST, R_AIM_MOVE,
+enum Row { R_CONTINUE, R_CAMERA, R_DISTANCE, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_VIBRATION, R_AIM, R_ASSIST, R_AIM_MOVE,
            R_WRITE, R_CHAT, R_EXIT, R_LEAVE,
            R_NO, R_YES, R_COUNT };
 
@@ -95,15 +96,15 @@ u16 s_held;   // buttons down when the menu closed: kept from the game until let
 
 std::vector<int> rows_of(int mode, bool ask, bool mouse) {
     if (ask) return {R_NO, R_YES};
-    std::vector<int> r = mode == M_ONLINE ? std::vector<int>{R_CONTINUE, R_WRITE, R_CHAT, R_EFFECTS, R_MUSIC}
-                         : std::vector<int>{R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_VIBRATION};
+    std::vector<int> r = mode == M_ONLINE ? std::vector<int>{R_CONTINUE, R_WRITE, R_CHAT, R_DISTANCE, R_EFFECTS, R_MUSIC}
+                         : std::vector<int>{R_CONTINUE, R_CAMERA, R_DISTANCE, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_VIBRATION};
     if (mouse) r.insert(r.end(), {R_AIM, R_ASSIST, R_AIM_MOVE});
     r.push_back(mode == M_ONLINE ? R_LEAVE : R_EXIT);
     return r;
 }
 bool mouse_rows() { return s_mode == M_ONLINE || s_player == 0; } // the mouse is player 1's
 bool slider(int r) { return r == R_EFFECTS || r == R_MUSIC || r == R_SPEECH; }
-bool choice(int r) { return r == R_CHAT || r == R_CAMERA || r == R_AUTOSWITCH || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
+bool choice(int r) { return r == R_CHAT || r == R_CAMERA || r == R_DISTANCE || r == R_AUTOSWITCH || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
 // the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting, also online,
 // where the game itself runs in English; in English when the disc's own screen asks)
 int language() { return std::max(0, g_settings.language); }
@@ -114,6 +115,7 @@ const char* row_text(int r, const View& v) {
     switch (r) {
     case R_CONTINUE: return in(l, "CONTINUE", "CONTINUA", "CONTINUAR");
     case R_CAMERA: return in(l, "CAMERA", "VISUALE", "CAMARA");
+    case R_DISTANCE: return in(l, "VIEW DISTANCE", "DISTANZA VISUALE", "DISTANCIA DE VISTA");
     case R_AUTOSWITCH: return in(l, "AUTOSWITCH", "CAMBIO AUTOMATICO", "CAMBIO AUTOMATICO");
     case R_EFFECTS: return in(l, "EFFECTS", "EFFETTI", "EFECTOS");
     case R_MUSIC: return in(l, "MUSIC", "MUSICA", "MUSICA");
@@ -133,6 +135,7 @@ const char* row_text(int r, const View& v) {
 const char* value_text(int r, int v, int l) {
     switch (r) {
     case R_CAMERA: return v ? in(l, "OVERHEAD", "DALL'ALTO", "ELEVADA") : in(l, "NORMAL", "NORMALE", "NORMAL");
+    case R_DISTANCE: return v <= 100 ? "100%" : v <= 125 ? "125%" : v <= 150 ? "150%" : "175%";
     case R_CHAT: case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: return v ? in(l, "ON", "SI", "SI") : in(l, "OFF", "NO", "NO");
     default: return "";
     }
@@ -186,6 +189,7 @@ Titles titles(const View& v) {
 // a row's setting now: the game's options offline (player s_player), this machine's sound online
 int get_value(int r, int mode) {
     if (r == R_CHAT) return g_settings.online_chat;
+    if (r == R_DISTANCE) return drawn_distance::chosen();
     if (r == R_AIM) return g_settings.mouse_aim;
     if (r == R_ASSIST) return g_settings.aim_assist;
     if (r == R_AIM_MOVE) return g_settings.move_to_aim;
@@ -225,8 +229,11 @@ void set_value(int r, int v) {
     }
     put_options_in_memory(options);
 }
-// a choice row goes to its other value
-void step_choice(int r) { set_value(r, !get_value(r, s_mode)); }
+// a choice row goes to its other value; of the view's distances to the next one
+void step_choice(int r) {
+    if (r == R_DISTANCE) drawn_distance::next();
+    else set_value(r, !get_value(r, s_mode));
+}
 
 // ---------------------------------------------------------------- layout, in window pixels
 // in units of the window's height; a letter takes 6 at most
@@ -410,7 +417,7 @@ bool pick(int r, u16 now) {
         g_settings.online_chat = true; // who hid it and writes wants to see it
         chat_box_open(platform_pad_used());
         break;
-    case R_CHAT: case R_CAMERA: case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: step_choice(r); break;
+    case R_CHAT: case R_CAMERA: case R_DISTANCE: case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: step_choice(r); break;
     case R_EXIT: case R_LEAVE: s_ask = true; s_sel = 0; break; // asked first (NO chosen)
     case R_NO: s_ask = false; s_sel = (int)rows_of(s_mode, false, mouse_rows()).size() - 1; break;
     case R_YES:
@@ -439,7 +446,10 @@ void menu_step(u16 now, u16 edge, bool have_mouse, int mx, int my, bool click, b
         const int r = rows[s_sel], cur = get_value(r, s_mode);
         set_value(r, edge & PAD_LEFT ? (cur + 9) / 10 * 10 - 10 : cur / 10 * 10 + 10);
     }
-    if (choice(rows[s_sel]) && (edge & (PAD_LEFT | PAD_RIGHT))) step_choice(rows[s_sel]);
+    if (choice(rows[s_sel]) && (edge & (PAD_LEFT | PAD_RIGHT))) {
+        if (rows[s_sel] == R_DISTANCE) drawn_distance::go_farther(edge & PAD_LEFT ? -1 : 1);
+        else step_choice(rows[s_sel]);
+    }
     if (have_mouse) {
         View v = view_now();
         v.mode = s_mode;

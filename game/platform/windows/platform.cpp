@@ -167,7 +167,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         acc += GET_WHEEL_DELTA_WPARAM(w);
         const int n = acc / WHEEL_DELTA;
         acc -= n * WHEEL_DELTA;
-        platform_mouse_wheel(n);
+        platform_mouse_wheel(n, (GET_KEYSTATE_WPARAM(w) & MK_CONTROL) != 0);
         return 0;
     }
     }

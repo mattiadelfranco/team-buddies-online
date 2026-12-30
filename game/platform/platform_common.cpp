@@ -4,7 +4,9 @@
 #include "game/online/snapshot.h"
 #include "game/battle/input/input_routines.h"
 #include "game/battle/camera/wide_picture.h"
+#include "game/battle/match/battle_program.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/hd/scene/drawn_distance.h"
 #include "shared/files.h"
 #include <algorithm>
 #include <chrono>
@@ -605,8 +607,12 @@ u16 bind_bit(int a) {
 static const int WHEEL_DOWN_FRAMES = 4, WHEEL_QUEUE = 2, WHEEL_CLICK_FRAMES = 12;
 static int s_wheel_queued[2], s_wheel_left[2];
 static bool s_wheel_click; // the wheel is held down, for the actions on "Wheel"
-void platform_mouse_wheel(int notches) {
+void platform_mouse_wheel(int notches, bool with_ctrl) {
     if (notches == 0 || !plat_focused()) return;
+    if (with_ctrl && battle_is_loaded()) {
+        drawn_distance::go_farther(-notches);
+        return;
+    }
     int& q = s_wheel_queued[notches > 0 ? 0 : 1];
     q = std::min(WHEEL_QUEUE, q + (notches > 0 ? notches : -notches));
 }
@@ -696,6 +702,18 @@ void player_commands_apply(AllPads& pads, int frames) {
     battle_mouse_apply(pads);
     buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
     build_hud_apply(pads);
+}
+
+// L3 of any pad here sets from how far the battle is seen. It is this PC's alone, so the battle does not get the button
+static void view_distance_input() {
+    static bool held_before = false;
+    bool held = false;
+    for (PadState& p : g_pads) {
+        held |= (p.buttons & PAD_L3) != 0;
+        p.buttons &= (u16)~PAD_L3;
+    }
+    if (held && !held_before && battle_is_loaded()) drawn_distance::next();
+    held_before = held;
 }
 
 InputDevice g_input_device = DEV_PLAYSTATION;
@@ -822,6 +840,7 @@ void poll_input() {
     }
     if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
+    view_distance_input();
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     chat_box_input();     // while the player writes in the online chat the battle gets nothing from here
     order_pointer_input(); // orders with the mouse: the orders button and the pause's are its own while one is given

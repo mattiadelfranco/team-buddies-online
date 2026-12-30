@@ -159,7 +159,12 @@ static void handle_event(const SDL_Event& e) {
         acc += e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
         const int n = (int)acc;
         acc -= (float)n;
-        platform_mouse_wheel(n);
+#ifdef __APPLE__ // where Ctrl and the wheel may be the system's own zoom
+        const SDL_Keymod ctrl = SDL_KMOD_CTRL | SDL_KMOD_GUI;
+#else
+        const SDL_Keymod ctrl = SDL_KMOD_CTRL;
+#endif
+        platform_mouse_wheel(n, (SDL_GetModState() & ctrl) != 0);
         break;
     }
     case SDL_EVENT_TEXT_INPUT: tell_letters(e.text.text); break;

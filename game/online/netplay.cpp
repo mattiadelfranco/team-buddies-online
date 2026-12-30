@@ -395,9 +395,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 176: the three layouts of the pad's buttons are gone, and with them their place in the match's options: everybody has the first
 //     a sound that repeats ends when its weapon no longer shoots, and a sound's loudness is before the player's setting
 //     a line of the room's chat has a number, so that it can be sent more than once, and accented letters
-// 177: the host says whether orders can be given with the pointer (Start.rules, MatchRules.orders): such an order is a frame of its
+// 177: every view is taken to see as much as from the farthest a player may choose to see the battle from: the effects that are made
+//      are those in there, and each takes numbers by chance. What a player chose is that PC's alone, and is not sent
+// 178: the host says whether orders can be given with the pointer (Start.rules, MatchRules.orders): such an order is a frame of its
 //     player's pad that every machine takes off it, or drops; a driver goes to the crate it is told to fetch (values/minds.txt)
-const u16 PROTO = 177; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 178; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
