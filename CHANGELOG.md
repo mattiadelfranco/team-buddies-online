@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+- **Community maps say which version they are for**. One that needs a newer game is shown with *Update to play it*.
+- **Update for 0.20**, for who shared a map from 0.19: one button on *Share yours* makes it a map that needs no disc and sends it. Whoever still
+  has 0.19 keeps the one before.
+
+### Changed
+- A Community map shared from 0.19 can be downloaded with 0.20 only once its author has updated it, with the disc too. Until then it is in the list and says so.
+
 ### Fixed
 - **Buddies that have lost their base go on the attack**: a computer's team without its base used to stand about and wave. Now they all go for
   the nearest enemies and their bases. Whoever has no weapon takes one from the ground if there is one near, and fights with bare hands
