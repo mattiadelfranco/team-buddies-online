@@ -117,8 +117,8 @@ void netplay_dialog() {
     const std::string port = std::to_string(g_settings.online_port);
     const int c = choose("Play online",
                          "Host a game (you are player 1) or join one (player 2 to 6): the waiting room opens in the game, and "
-                         "the host starts once 2 to 6 players are in. Everyone needs the same disc image and the same "
-                         "version of this port. The host's router opens UDP port " +
+                         "the host starts once 2 to 6 players are in. Everyone needs the same "
+                         "version of this port; the disc is not needed. The host's router opens UDP port " +
                              port + " by itself when it supports UPnP; otherwise forward that port to the host's computer.",
                          {"Host", "Join...", "Cancel"});
     if (c == 1) {
