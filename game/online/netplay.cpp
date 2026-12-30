@@ -3108,12 +3108,14 @@ void check_hashes() {
                 const u32 now = now_ms();
                 if (!s_ref.desync_at) {
                     s_ref.desync_at = now | 1;
+                    session_watch_apart();
                     plog("netplay: fingerprints of players %d and %d differ at frame %u: waiting for the server's "
                          "vote\n", s_slot + 1, j + 1, f);
                 }
                 const u32 wait = s_ref.keep ? VOTE_WAIT_KEPT_MS : VOTE_WAIT_MS;
                 if ((s32)(now - s_ref.desync_at) < (s32)wait) continue; // (desync_at may be now + 1)
             }
+            session_watch_apart();
             char b[128];
             snprintf(b, sizeof b, "desync at frame %u (the games of players %d and %d diverged)", f, s_slot + 1, j + 1);
             end_session(b, b, BYE_FATAL);
@@ -4038,7 +4040,10 @@ void ref_dropped() { // the server says why (servers before 117 don't)
     case tbm::REF_WHY_TOO_FAR:
     case tbm::REF_WHY_BEHIND: why = "this machine fell too far behind the others (slow PC or connection)"; break;
     case tbm::REF_WHY_LOADING: why = "this machine took too long to load"; break;
-    case tbm::REF_WHY_DESYNC: why = "this machine's game went out of step with the others (desync)"; break;
+    case tbm::REF_WHY_DESYNC:
+        session_watch_apart();
+        why = "this machine's game went out of step with the others (desync)";
+        break;
     default: break;
     }
     end_session(why, nullptr, BYE_LOST);

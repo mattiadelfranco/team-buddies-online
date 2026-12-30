@@ -267,9 +267,13 @@ void sdl_present_init(bool d3d12) {
     } else s_gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
     if (!s_gpu) { plog("gpu: no SDL GPU device (%s)\n", SDL_GetError()); return; }
     SDL_PropertiesID props = SDL_GetGPUDeviceProperties(s_gpu);
-    timing_gpu(SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"));
-    plog("gpu: %s (%s, %s)\n", SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"), SDL_GetGPUDeviceDriver(s_gpu),
-         SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "?")));
+    const char* const card = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?");
+    const char* const driver = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING,
+                                                     SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "?"));
+    timing_gpu(card);
+    session_fact("gpu", card);
+    session_fact("gpu_driver", driver);
+    plog("gpu: %s (%s, %s)\n", card, SDL_GetGPUDeviceDriver(s_gpu), driver);
     // --background: the window has nothing to show yet and gets its swapchain with sdl_present_window. On Windows at
     // once all the same: platform.cpp tries the next way of drawing when it does not work
 #ifdef _WIN32

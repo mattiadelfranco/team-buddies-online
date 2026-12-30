@@ -7,6 +7,7 @@
 // It only measures: nothing emulated is read or written, and nothing is drawn.
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
+#include "shared/pc_facts.h"
 #include "shared/settings.h"
 #include <algorithm>
 #include <atomic>
@@ -14,17 +15,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <thread>
-#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
-#ifdef _MSC_VER
-#include <intrin.h>
-#else
-#include <cpuid.h>
-#endif
-#define TB_CPUID 1
-#elif defined(__APPLE__)
-#include <sys/sysctl.h>
-#endif
 
 namespace {
 
@@ -36,30 +26,6 @@ std::string s_gpu = "?";
 FILE* s_file;
 bool s_failed;
 
-std::string processor() {
-    char name[64] = "";
-#ifdef TB_CPUID
-    unsigned r[12] = {};
-    for (unsigned i = 0; i < 3; i++) {
-#ifdef _MSC_VER
-        int q[4];
-        __cpuid(q, (int)(0x80000002u + i));
-        for (int k = 0; k < 4; k++) r[i * 4 + k] = (unsigned)q[k];
-#else
-        __get_cpuid(0x80000002u + i, &r[i * 4], &r[i * 4 + 1], &r[i * 4 + 2], &r[i * 4 + 3]);
-#endif
-    }
-    memcpy(name, r, 48);
-#elif defined(__APPLE__)
-    size_t n = sizeof name - 1;
-    sysctlbyname("machdep.cpu.brand_string", name, &n, nullptr, 0);
-#endif
-    std::string s = name;
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    const size_t first = s.find_first_not_of(' ');
-    return first == std::string::npos ? "?" : s.substr(first);
-}
-
 void head() {
     const char* e = getenv("TB_TIMING_LOG");
     s_file = fopen(e && *e ? e : (g_base_dir + "timing.txt").c_str(), "w");
@@ -67,15 +33,8 @@ void head() {
     int w = 0, h = 0;
     platform_get_window_size(w, h);
     const Settings& s = g_settings;
-#ifdef _WIN32
-    const char* system = "Windows";
-#elif defined(__APPLE__)
-    const char* system = "macOS";
-#else
-    const char* system = "Linux";
-#endif
     fprintf(s_file, "Team Buddies timing log\n");
-    fprintf(s_file, "system: %s, processor: %s, %u threads\n", system, processor().c_str(), std::thread::hardware_concurrency());
+    fprintf(s_file, "system: %s, processor: %s, %u threads\n", pc_facts::system().c_str(), pc_facts::processor().c_str(), pc_facts::threads());
     fprintf(s_file, "graphics card: %s (%s)\n", s_gpu.c_str(), present_backend());
     fprintf(s_file, "window: %d x %d, screen %d Hz, vsync %s\n", w, h, platform_refresh_hz(), settings_vsync(s) ? "on" : "off");
     fprintf(s_file, "settings: resolution %dx%s, anti-aliasing %s, frame rate %s, low latency %s\n", render_scale(),

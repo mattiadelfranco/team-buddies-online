@@ -45,6 +45,13 @@ struct TimingScope { // from here to the end of the block
     ~TimingScope();
 };
 
+// session_watch.cpp: what is kept written for the problem reports (shared/session_facts.h). Only when the player lets them be sent
+void session_fact(const char* name, const std::string& value);
+void session_watch_start(int argc, char** argv);    // once the graphics have started
+void session_watch_picture();                       // a picture has been shown
+void session_watch_apart();                         // the players' games no longer have the same state
+void session_watch_end(int code);                   // the game ends by itself, from any thread
+
 // ------------------------------------------------------------------ settings (teambuddies.ini)
 #include "shared/settings.h"
 #include "shared/tbmap.h"
@@ -214,6 +221,7 @@ int platform_refresh_hz();            // the monitor the window is on
 double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen
 double platform_pace_ratio();       // this much faster than the game's own rate: following the screen, or online
 double platform_vblank_hz();        // the vblanks a second the game is run at now (pace_hz)
+double pictures_wanted();           // the pictures a second that the settings and the screen ask for (interp.cpp)
 bool platform_follows_screen();     // offline with vsync: the game runs at the screen's rate (pace_hz)
 void platform_present_unlocked(int fps, bool (*draw)(double frac)); // frames between vblanks, then pacing (interp.cpp)
 void platform_frame_pace();
