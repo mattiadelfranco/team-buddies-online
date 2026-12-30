@@ -125,14 +125,27 @@ Whom waits_for(u32 buddy) {
     return pointer_order::whom(order) == pointer_order::ALL ? pointer_order::ALL : pointer_order::NEAREST;
 }
 
+bool scenery_takes_orders(u32 one) {
+    const u32 flags = scenery::flags(one), type = scenery::type(one);
+    if (flags & scenery::NO_TARGET) return false;
+    if (flags & scenery::BASE) return true;
+    return type && !(flags & scenery::ON_SHARED_MAP) && !(scenery_type::flags(type) & scenery_type::UNHARMED);
+}
+
 u32 thing_at(ThingKind kind, const maths::Vector& place) {
     constexpr s32 REACH = 512, MOST_SECTORS = 4;
-    physics::Nearest nearest;
-    for (const u32 the_sector : physics::sectors_within(place, REACH, MOST_SECTORS)) {
-        const physics::Nearest here = physics::nearest_thing_in(the_sector, 1u << kind, place);
-        if (here.distance_squared < nearest.distance_squared) nearest = here;
-    }
-    return nearest.distance_squared <= (u32)(REACH * REACH) ? nearest.thing : 0;
+    u32 found = 0;
+    s64 least = (s64)REACH * REACH + 1;
+    for (const u32 the_sector : physics::sectors_within(place, REACH, MOST_SECTORS))
+        physics::for_each_in(the_sector, 1u << kind, [&](u32 one) {
+            if (kind == KIND_SCENERY && !scenery_takes_orders(one)) return;
+            const maths::Vector at = shots::vector_at(one + thing::POSITION);
+            const s64 x = at.x - place.x, z = at.z - place.z, distance = x * x + z * z;
+            if (distance >= least) return;
+            least = distance;
+            found = one;
+        });
+    return found;
 }
 
 std::optional<Pointed> look(u32 buddy) {

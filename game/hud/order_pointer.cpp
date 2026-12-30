@@ -44,8 +44,8 @@ const int HEAD = 400;        // world units from a Buddy's feet to just over its
 const int PLACES = team::UNIT_PLACES;
 const u32 GOLD = 0xFFD84A, INK = 0x0D0D0E, WHITE = 0xFFFFFF;
 
-enum Word { W_NONE, W_ATTACK, W_ATTACK_BASE, W_DEFEND_BASE, W_FETCH, W_GET_IN, W_FOLLOW, W_GO, WORDS };
-const char* const WORD[WORDS] = {"", "ATTACK", "ATTACK THE BASE", "DEFEND THE BASE", "FETCH THE CRATE", "GET IN", "FOLLOW ME", "GO THERE"};
+enum Word { W_NONE, W_ATTACK, W_ATTACK_BASE, W_DEFEND_BASE, W_DESTROY, W_FETCH, W_GET_IN, W_FOLLOW, W_GO, WORDS };
+const char* const WORD[WORDS] = {"", "ATTACK", "ATTACK THE BASE", "DEFEND THE BASE", "DESTROY", "FETCH THE CRATE", "GET IN", "FOLLOW ME", "GO THERE"};
 
 // ---------------------------------------------------------------- the window
 const float AT_POINTER = 1.3f; // what is at the pointer is read at a glance, in the middle of a fight: larger than the HUD's corners
@@ -113,8 +113,9 @@ Word word_for(u32 me, ThingKind kind, u32 thing) {
         return teams::has_vehicle(mine, thing) || teams::vehicle_is_ally(mine, thing) ? W_FOLLOW : W_GET_IN;
     case KIND_CRATE: return W_FETCH;
     case KIND_SCENERY:
+        if (!pointer_orders::scenery_takes_orders(thing)) return W_NONE;
         if (teams::base_is_enemy(mine, thing)) return W_ATTACK_BASE;
-        return teams::has_base(mine, thing) || teams::base_is_ally(mine, thing) ? W_DEFEND_BASE : W_NONE;
+        return teams::has_base(mine, thing) || teams::base_is_ally(mine, thing) ? W_DEFEND_BASE : W_DESTROY; // a tree, a bench: no team's
     default: return W_NONE;
     }
 }
@@ -131,28 +132,38 @@ u32 thing_at_pointer(ThingKind kind, const maths::Vector& near_place, int mx, in
     return physics::thing_in_middle(1u << kind, near_place, seen_at).thing;
 }
 
-// How far the pointer is from a base, in window pixels: from the line between its middle and the ground it stands on, as a
-// base is tall. Negative: it is not in the picture
-double pixels_from_base(u32 base, int mx, int my) {
+// How far the pointer is from a piece of scenery, in window pixels: from the line through its middle that goes from the ground
+// it stands on to as high over the middle, as a base or a tree is tall. Negative: it is not in the picture
+double pixels_from_scenery(u32 one, int mx, int my) {
+    const maths::Vector middle = middle_of(one), foot = shots::vector_at(one + thing::POSITION);
     int top_x = 0, top_y = 0, foot_x = 0, foot_y = 0;
-    if (!mouse_window_at(middle_of(base), top_x, top_y) || !mouse_window_at(shots::vector_at(base + thing::POSITION), foot_x, foot_y)) return -1;
+    if (!mouse_window_at({middle.x, 2 * middle.y - foot.y, middle.z}, top_x, top_y) || !mouse_window_at(foot, foot_x, foot_y)) return -1;
     const double along_x = foot_x - top_x, along_y = foot_y - top_y, length = along_x * along_x + along_y * along_y;
     const double part = length > 0 ? std::clamp(((mx - top_x) * along_x + (my - top_y) * along_y) / length, 0.0, 1.0) : 0;
     return std::hypot(mx - (top_x + part * along_x), my - (top_y + part * along_y));
 }
 
-// The base the pointer is on, of those an order can be given about. The scenery around a base is not asked for
-u32 base_at_pointer(u32 me, int mx, int my, double reach) {
-    u32 found = 0;
-    double least = reach;
+// The scenery the pointer is on, of what an order can be given about: a base, which is large and seen from far, or what stands
+// near the place of the ground under the pointer. `away`: how far, of its reach; 1 and more is not on it
+struct Scenery { u32 thing = 0; double away = 1; };
+Scenery scenery_at_pointer(u32 me, const maths::Vector& near_place, int mx, int my, int high) {
+    constexpr s32 REACH = 1024, MOST_SECTORS = 4;
+    const double BASE_REACH = 0.14 * high, REACH_OF_OTHERS = 0.07 * high;
+    Scenery found;
+    const auto look = [&](u32 one, double reach) {
+        if (word_for(me, KIND_SCENERY, one) == W_NONE) return;
+        const double pixels = pixels_from_scenery(one, mx, my);
+        if (pixels < 0 || pixels / reach >= found.away) return;
+        found = {one, pixels / reach};
+    };
     for (u32 number = 0; number < MOST_TEAMS; number++) {
-        const u32 its_pad = team::pad(team_at(number)), base = its_pad ? pad::base_thing(its_pad) : 0;
-        if (!base || scenery::flags(base) & scenery::NO_TARGET || word_for(me, KIND_SCENERY, base) == W_NONE) continue;
-        const double away = pixels_from_base(base, mx, my);
-        if (away < 0 || away >= least) continue;
-        least = away;
-        found = base;
+        const u32 its_pad = team::pad(team_at(number));
+        if (const u32 base = its_pad ? pad::base_thing(its_pad) : 0) look(base, BASE_REACH);
     }
+    for (const u32 the_sector : physics::sectors_within(near_place, REACH, MOST_SECTORS))
+        physics::for_each_in(the_sector, 1u << KIND_SCENERY, [&](u32 one) {
+            if (!(scenery::flags(one) & scenery::BASE)) look(one, REACH_OF_OTHERS);
+        });
     return found;
 }
 
@@ -163,20 +174,22 @@ Target target_at(u32 me, int mx, int my, const Window& win) {
     maths::Vector ground{};
     const bool on_ground = mouse_ground_at(mx, my, ground);
     const maths::Vector near_place = on_ground ? ground : shots::vector_at(me + unit::POSITION);
-    static const struct { ThingKind kind; double reach; } KINDS[] = {{KIND_UNIT, 0.055}, {KIND_VEHICLE, 0.085}, {KIND_CRATE, 0.065}, {KIND_SCENERY, 0.14}};
+    static const struct { ThingKind kind; double reach; } KINDS[] = {{KIND_UNIT, 0.055}, {KIND_VEHICLE, 0.085}, {KIND_CRATE, 0.065}};
     Target found;
     double least = 1; // of a kind's reach
     for (const auto& one : KINDS) {
         const double reach = one.reach * win.high;
-        const u32 thing = one.kind == KIND_SCENERY ? base_at_pointer(me, mx, my, reach) : thing_at_pointer(one.kind, near_place, mx, my, reach);
+        const u32 thing = thing_at_pointer(one.kind, near_place, mx, my, reach);
         const Word word = thing ? word_for(me, one.kind, thing) : W_NONE;
         int wx = 0, wy = 0;
         if (word == W_NONE || !mouse_window_at(middle_of(thing), wx, wy)) continue;
-        const double away = (one.kind == KIND_SCENERY ? pixels_from_base(thing, mx, my) : std::hypot(wx - mx, wy - my)) / reach;
+        const double away = std::hypot(wx - mx, wy - my) / reach;
         if (away >= least) continue;
         least = away;
         found = {word, true, one.kind, thing, {}};
     }
+    const Scenery scenery = scenery_at_pointer(me, near_place, mx, my, win.high);
+    if (scenery.away < least) found = {word_for(me, KIND_SCENERY, scenery.thing), true, KIND_SCENERY, scenery.thing, {}};
     if (found.word != W_NONE) return found;
     if (on_ground) return {W_GO, false, KIND_UNIT, 0, ground};
     return {};
@@ -277,15 +290,16 @@ void show_mark(Shown& shown, const Target& t, const Window& win) {
         shown.mark_y = y;
         return;
     }
+    const int MOST_OVER_MIDDLE = 420; // the corners go no higher over a thing's middle than this
     static const struct { ThingKind kind; int half_high; float wide; } SIZES[] = {{KIND_UNIT, 190, 0.8f}, {KIND_VEHICLE, 260, 1.5f}, {KIND_CRATE, 150, 1.1f},
-                                                                             {KIND_SCENERY, 420, 1.0f}};
+                                                                             {KIND_SCENERY, 150, 1.0f}};
     const maths::Vector middle = middle_of(t.thing);
     for (const auto& size : SIZES) {
         int top = 0, bottom = 0, unused = 0;
         if (size.kind != t.kind || !mouse_window_at(middle, x, y)) continue;
-        // a base stands on the ground, far below its middle
+        // scenery stands on the ground, a base or a tree far below its middle
         const int below = t.kind == KIND_SCENERY ? std::max(size.half_high, place_of(t).y - middle.y) : size.half_high;
-        if (!mouse_window_at({middle.x, middle.y - size.half_high, middle.z}, unused, top)) continue;
+        if (!mouse_window_at({middle.x, middle.y - std::min(below, MOST_OVER_MIDDLE), middle.z}, unused, top)) continue;
         if (!mouse_window_at({middle.x, middle.y + below, middle.z}, unused, bottom)) continue;
         shown.mark = true;
         shown.mark_x = x;

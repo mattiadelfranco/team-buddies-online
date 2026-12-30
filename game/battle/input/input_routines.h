@@ -43,4 +43,6 @@ struct Chosen { pointer_order::Whom whom; u32 member; };
 std::optional<Chosen> choose(u32 buddy);
 // The thing of a kind at a place, as an order names it: the nearest within a square of the ground, 0 none
 u32 thing_at(ThingKind kind, const maths::Vector& place);
+// Scenery that an order can be about: a base, or what can be broken
+bool scenery_takes_orders(u32 one);
 }
