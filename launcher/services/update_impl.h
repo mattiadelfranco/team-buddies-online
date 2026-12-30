@@ -15,6 +15,7 @@ std::string editor_package(const std::wstring& tag);
 bool maker_file(const std::string& rel);
 bool maker_program(const std::string& rel);
 extern const char* const kMakerDirs[5];
+const size_t kPackageFiles = 4096; // more files than this in a release's package: it isn't ours (0.20 has about 400)
 
 // a tag that names a version (launcher/boot/version.h), "v1.2.3" or "v1.2.3-beta4": nothing else is shown or put in a URL
 bool valid_tag(const std::wstring& t);
