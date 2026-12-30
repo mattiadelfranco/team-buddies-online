@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
+  helps PCs without a graphics card of their own most, above all with MSAA.
+
 ## 0.20.0-beta2 - 2026-12-30
 
 ### Added

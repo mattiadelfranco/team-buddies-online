@@ -106,8 +106,8 @@ float4 vs_full(uint id : SV_VertexID) : SV_Position {
     return float4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0, 1);
 }
 
-// what was drawn at another resolution, over the whole target
-float4 ps_scale(float4 pos : SV_Position) : SV_Target { return picture.SampleLevel(picture_smp, pos.xy / (float2(1024, 512) * scale), 0); }
+// what was drawn at another resolution, over the whole target: 640 x 512 dots, TARGET_WIDE x TARGET_HIGH
+float4 ps_scale(float4 pos : SV_Position) : SV_Target { return picture.SampleLevel(picture_smp, pos.xy / (float2(640, 512) * scale), 0); }
 
 // FXAA (after Timothy Lottes): find the edge direction from the luma of the four diagonal neighbours, blend
 // along it, and fall back to the shorter blend where the longer one leaves the local contrast range.
