@@ -406,8 +406,10 @@ void platform_restart_shown() {
 }
 bool platform_restart_hidden() { return s_restart_left > 0 && !s_restart_wait; }
 
-// language (settings.h); a session's games all take English, so they compute the same
-int rt_language() { return netplay_active() ? 0 : g_settings.language; }
+// language (settings.h); a session's games all take English, so they compute the same. So does a game the launcher
+// runs unseen when the setting is to ask: nobody could answer
+int rt_language() { return netplay_active() || (g_settings.language < 0 && launcher_background()) ? 0 : g_settings.language; }
+int rt_language_over_save() { return netplay_active() ? -1 : rt_language(); }
 
 // netplay, a machine ahead of the others: the frames to come are due this much later
 void platform_pace_shift(int us) { if (s_freq) s_next += s_freq * us / 1000000; }

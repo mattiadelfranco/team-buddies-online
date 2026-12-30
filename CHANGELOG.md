@@ -1,21 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.19.1 - 2026-12-30
 
-- For the releases after this one: this game can run as their Story Mode, from a folder of its own (`--story`), with the same settings
-  and saves. Settings that this version does not know stay in `teambuddies.ini`.
-- **New music in the whole story**: menus, level selection, levels, their ends and the credits. The levels' songs are the newer game's files,
-  read from the launcher's folder.
+This version plays online with 0.19.0, in the same rooms.
+
+- **New music** in the menus, the story's level selection and the credits. The levels keep the disc's songs.
 - Every line of `teambuddies.log` starts with the time, and the log says when a mission loads, waits for *Continue* and starts.
 
 ### Fixed
+- **Weapons do all their damage in Offline Battle**: every team was given the game's five strength stars, which divide by six what hits
+  its buddies. Online they stay as in 0.19.0, so that both versions play in the same rooms.
+- **Offline Battle** no longer waits for ever when the intro movies are on: only Story Mode has them, and their switch, *Intro movies*,
+  is on its page.
 - The game no longer **crashes before its first menu**, in the story and in battles, with a disc whose `.cue` file does not say where
   the track begins (no `INDEX 01` line, or `INDEX 1`).
 - **Choosing the saved game** fits the window: the saved game, the new one and what can be done with it have a plate each, and the one in
   use a gold frame. In a wide window every menu's name and buttons are at the window's edge, no longer some way in.
 - The questions about **saving and loading** are drawn like the menus, large and in the middle.
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
-  place.
+  place. Online nothing changes: the match is in English, or in the language of the host's saved story.
 - HD graphics: a buddy in a vehicle or at a turret is in HD, on every seat, and comes out of the opening as far as its rim.
 - HD graphics: pads of 3 x 3 crates, crates 3 long and the pictures of what only those pads make are in HD.
 - HD graphics: a buddy's **weapon is no longer covered** by its body or its boots when it is before them, and does not show through when

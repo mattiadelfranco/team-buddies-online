@@ -351,7 +351,7 @@ bool settings_save(const std::string& path) {
         f << "mouse_aim = " << b(s.mouse_aim) << "\n";
         f << "aim_assist = " << b(s.aim_assist) << "\n";
         f << "move_to_aim = " << b(s.move_to_aim) << "\n";
-        f << "; open at the main menu: the logos and intro movies at start are not shown\n";
+        f << "; Story Mode opens at the main menu: its logos and intro movies are not shown (battles never show them)\n";
         f << "skip_intro = " << b(s.skip_intro) << "\n";
         f << "; the European disc's language: english, italian or spanish (its language screen is not shown), or ask\n";
         f << "language = " << (s.language == 1 ? "italian" : s.language == 2 ? "spanish" : s.language < 0 ? "ask" : "english") << "\n";

@@ -468,7 +468,7 @@ const u32 MNU_RUN = ra(0x800CF3BCu);       // 1 = the menus run (0 start, 2 leav
 const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 and up: none); the battle at +76, +100..+108
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
 const u32 TS_SLOTS = ra(0x800CF320u);      // 24 bytes a team: +0 x, +2 y, +4 row (1 colour), +12 colour, +14 0 off 1 CPU 2 player,
-                                      // +18 strength
+                                      // +18 strength, 0-5 stars: what hits the team's buddies is divided by the stars + 1
 const int SIX_TEAMS = 6;
 const int TS_TEAMS = 4;               // the teams the screen has; players 5 and 6 (g_six) are the port's own, beside it
 const int TS_GREY = 3;                // the colour of a slot that is off (six_colour never gives it)
@@ -489,7 +489,8 @@ const u32 OPEN_FN = ra(0x800CC3A0u);       // makes the lists of the battles, to
 // its words at +0, +0x18, +0xA0 (the last two add offsets of the build's data: addiu a0, s7, x and addiu v1, v0, y)
 const u32 OPEN_SIG0 = 0x27BDFFC0, OPEN_SIG1 = 0x26E4F86C, OPEN_SIG2 = 0x2443D8C8;
 const u32 PROFILES = ra(0x8004AA70u), PROFILE_SIZE = 780; // the 3 players' progress, each starting with 8 bytes of flags
-const int MAX_STRENGTH = 5;
+const int SESSION_STARS = 5;          // online, every team's strength: the same as in 0.19.0, whose players are in the same rooms
+const int NO_STARS = 0;               // in a quick battle: weapons do all their damage (ENG 8005B54C)
 const int OVERRIDE_FRAMES = 4;        // the game's pad reads keep the flow's buttons this long without a menu frame
 const int QUIET_FRAMES = 20;          // after a session ended in these screens the game sees no button for this long
 
@@ -711,7 +712,7 @@ void flow_ask(CPU* c, int p) { // opens player p's dialog
 
 // ---------------------------------------------------------------- offline: a quick battle
 // --battle-now (g_quick): from HOME the menus are driven as a player would, MULTIPLAYER, TEAM SELECT with the players'
-// teams and computer teams at full strength, BATTLE SELECT with the battle asked for (every battle open, as online), and
+// teams and computer teams without strength stars, BATTLE SELECT with the battle asked for (every battle open, as online), and
 // START, once. Then the players' own buttons again: after the battle the menus are the game's as ever.
 struct Quick {
     bool done = false, resolved = false;
@@ -800,7 +801,7 @@ bool quick_pre(CPU* c) {
             const int now = r16(slot + 12), to = six_colour(taken, i < humans && now != TS_GREY ? now : i, 1);
             if (to >= 0 && to != now) w16(slot + 12, (u16)to);
             taken |= 1u << (r16(slot + 12) & 15);
-            w16(slot + 18, MAX_STRENGTH);
+            w16(slot + 18, NO_STARS);
             w16(slot + 4, 1);
         }
         w16(TS_CURSOR, 0);
@@ -927,7 +928,7 @@ void flow_pre(CPU* c) {
                 continue;
             }
             if (i == 0 && r16(t + 14) != 2) w16(t + 14, 2);
-            w16(t + 18, MAX_STRENGTH);
+            w16(t + 18, SESSION_STARS);
         }
         for (int i = 0; i < TS_TEAMS; i++) { // a computer team keeps its colour while nobody else has it, else the next
             if (!(cpu >> i & 1)) continue;
