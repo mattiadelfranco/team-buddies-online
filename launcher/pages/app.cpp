@@ -4144,7 +4144,7 @@ static std::string s_ed_token;               // editor_server.py's token for thi
 // each ?key=, takes a key once and swaps it for the token's cookie. The server and its token stay as they are
 static std::wstring ed_keys_file();
 static unsigned long long s_ed_since;
-static std::string s_ed_open;                // the page to open once the server is up
+static std::string s_ed_open;                // the page to open once the server is up: its address after the server's, "" the map's
 static std::vector<std::string> s_ed_map;    // tb_tbmap.py's arguments for the map to open: --import <file> or --new ...
 static bool s_ed_importing;                  // s_ed_job is that (else prepare.py)
 static std::string s_ed_entry;               // the open map's base map entry (0512-0557): the only level it changes
@@ -4400,7 +4400,7 @@ static void ed_open_browser() {
     const bool ok = f && fputs((key + "\n").c_str(), f) >= 0;
     if (f && fclose(f) != 0) { snack(T(L"Couldn't write the editor's key")); return; }
     if (!ok) { snack(T(L"Couldn't write the editor's key")); return; }
-    const std::string q = (s_ed_open.empty() ? "?" : s_ed_open + "&") + "key=" + key;
+    const std::string q = s_ed_open + (s_ed_open.find('?') == std::string::npos ? "?" : "&") + "key=" + key;
     const std::wstring url = L"http://127.0.0.1:" + std::to_wstring(s_ed_port) + L"/" + plat::from_utf8(q);
     if (s_ed_test) update_log(L"editor: open %ls", url.c_str());
     else plat::open_url(url);
@@ -4563,7 +4563,7 @@ static void ed_stop() {
     if (s_ed != ED_INSTALLING) s_ed = ED_IDLE;
     ed_timer(false);
 }
-static std::string workshop_address() { return s_ed_weapon.empty() ? "?go=weapons" : "?go=weapons&weapon=" + s_ed_weapon; }
+static std::string workshop_address() { return s_ed_weapon.empty() ? "weapons" : "weapons?weapon=" + s_ed_weapon; }
 // A custom map in the editor: args are tb_tbmap.py's (--import <file>: one of yours; --new <entry> --name ...: a new
 // one from one of the game's maps). The editor installed the first time and its levels made ready, then the map put in
 // an empty work folder and the server started on it alone (a map open before is closed: one at a time).
@@ -4572,7 +4572,6 @@ static void ed_open(const std::vector<std::string>& args, const std::wstring& na
     if (s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING) return;
     ed_choose_data();
     const bool workshop = args.empty();   // no map: the weapon workshop alone
-    if (workshop && s_ed_weapons && s_ed == ED_RUNNING) { s_ed_open = workshop_address(); ed_open_browser(); return; }   // it is open already
     s_ed_weapons = workshop;
     s_ed_map = args;
     s_ed_map_name = name;
@@ -4604,9 +4603,15 @@ static void ed_open(const std::vector<std::string>& args, const std::wstring& na
     if (!plat::run_thread(ed_worker)) { s_ed_work = 0; ed_fail(T(L"couldn't start")); return; }
     ed_timer(true);
 }
-// the workshop, on this weapon of the player's (its id there), or on the last one
+// the workshop, on this weapon of the player's (its id there), or on the last one: a page of its own, which a server that is up
+// already has too, the one of an open map included, so the map stays open
 static void ed_open_weapons(const std::string& id = "") {
     s_ed_weapon = id;
+    if (s_ed == ED_RUNNING) {
+        s_ed_open = workshop_address();
+        ed_open_browser();
+        return;
+    }
     ed_open({}, T(L"The weapon workshop"));
 }
 static void ed_edit_map(const MapRow& m) { ed_open({"--import", plat::to_utf8(maps_dir() + m.file)}, m.name); }
@@ -4722,8 +4727,8 @@ static bool editor_strip(Rc r) {
     }
     if (s_ed == ED_RUNNING) {
         strip(ic::edit, ink);
-        const bool stop = btn(ID_ED_STOP, T(L"Close"), false), open = btn(ID_ED_OPEN, T(L"Back to the editor"), true);
-        text(TF(L"{0} is open in the editor", {s_ed_map_name}), {tx, r.y + 8, right - tx, 22}, F_LABEL, ink);
+        const bool stop = btn(ID_ED_STOP, T(L"Close"), false), open = btn(ID_ED_OPEN, s_ed_weapons ? T(L"Back to the workshop") : T(L"Back to the editor"), true);
+        text(s_ed_weapons ? T(L"The weapon workshop is open") : TF(L"{0} is open in the editor", {s_ed_map_name}), {tx, r.y + 8, right - tx, 22}, F_LABEL, ink);
         text(T(L"It works in your browser. What you save there shows up here."), {tx, r.y + 29, right - tx, 20}, F_BODY_SMALL, ink2);
         if (open) { s_ed_open.clear(); ed_open_browser(); }
         if (stop) { ed_stop(); request_frame(); }
@@ -4997,8 +5002,8 @@ static void page_weapons() {
     pics_tick({});
     page_header(T(L"Weapons"), T(L"Make your own weapons, and bring them into your battles."));
     const float x = content_x(), w = content_w();
-    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING, open_now = s_ed_weapons && s_ed == ED_RUNNING;
-    const bool can_edit = (!s_game && !busy) || open_now;
+    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING, running = s_ed == ED_RUNNING;
+    const bool can_edit = (!s_game && !busy) || running, open_now = running && s_ed_weapons;
     // the one way to make one: the workshop
     const Rc make = {x, 122, w, 112};
     look::board(make);
@@ -5009,7 +5014,7 @@ static void page_weapons() {
     // while the editor is open the strip below has the way back: one button for one thing
     const std::wstring open = T(L"Open the workshop");
     const float ow = text_width(open, F_BUTTON) + 66;
-    if (!open_now && button_filled(ID_WPN_OPEN, {x + w - 16 - ow, 154, ow, 44}, open, ic::edit, can_edit || s_ed == ED_RUNNING)) ed_open_weapons();
+    if (!open_now && button_filled(ID_WPN_OPEN, {x + w - 16 - ow, 154, ow, 44}, open, ic::edit, can_edit)) ed_open_weapons();
     float y = 246;
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();

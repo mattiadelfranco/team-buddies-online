@@ -547,6 +547,8 @@ W(L"Couldn't write to the weapons folder", L"Non riesco a scrivere nella cartell
 W(L"Make your own weapons, and bring them into your battles.", L"Crea le tue armi e portale nelle tue battaglie.", L"Crea tus propias armas y llévalas a tus batallas.")
 W(L"Start from one of the game's weapons and change its shape, its colours, what it fires and how hard it hits. It opens in your browser.", L"Parti da un'arma del gioco e cambiane forma, colori, cosa spara e quanto fa male. Si apre nel browser.", L"Parte de un arma del juego y cambia su forma, sus colores, qué dispara y cuánto daño hace. Se abre en tu navegador.")
 W(L"Open the workshop", L"Apri l'officina", L"Abrir el taller")
+W(L"The weapon workshop is open", L"L'officina delle armi è aperta", L"El taller de armas está abierto")
+W(L"Back to the workshop", L"Torna all'officina", L"Volver al taller")
 W(L"Your weapons", L"Le tue armi", L"Tus armas")
 W(L"No weapons yet", L"Ancora nessuna arma", L"Aún no hay armas")
 W(L"Make one in the workshop, or drop a .tbweapons file here.", L"Creane una nell'officina, o trascina qui un file .tbweapons.", L"Crea una en el taller, o suelta aquí un archivo .tbweapons.")
