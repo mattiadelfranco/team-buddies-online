@@ -1075,26 +1075,28 @@ static float key_hints(float left, float right, float middle) {
     const int icons = g_settings.button_icons; // 0 auto, 1 PlayStation, 2 Xbox, 3 keyboard
     const bool pad = icons == 0 ? s_pad_last : icons != 3;
     const bool ps = pad && (icons == 1 || (icons == 0 && pad_look() == PAD_LOOK_PLAYSTATION));
+    // a sign is a word (A, L1, Esc) or a shape of ours: the fonts have no Cross, Circle, Square, Triangle or d-pad
     struct Hint { std::wstring sign, sign2, does; u32 colour; bool round; };
+    const std::wstring cross = L"\x01", circle_ = L"\x02", square = L"\x03", triangle = L"\x04", dpad = L"\x05", arrows = L"\x06";
     std::vector<Hint> list;
     if (pad && ui::keyboard_open()) { // its keys, and the buttons that are keys of it
-        list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
-        list.push_back({ps ? L"\u25A1" : L"X", L"", T(L"Erase"), ps ? 0xFFC65BB5 : 0xFF2E6FD9, true});
-        list.push_back({ps ? L"\u25B3" : L"Y", L"", T(L"Space"), ps ? 0xFF2F9E8A : 0xFFD99A1C, true});
-        list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
+        list.push_back({ps ? cross : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
+        list.push_back({ps ? square : L"X", L"", T(L"Erase"), ps ? 0xFFC65BB5 : 0xFF2E6FD9, true});
+        if (ui::keyboard_has(L' ')) list.push_back({ps ? triangle : L"Y", L"", T(L"Space"), ps ? 0xFF2F9E8A : 0xFFD99A1C, true});
+        list.push_back({ps ? circle_ : L"B", L"", T(L"Back"), 0xFFD9372A, true});
         list.push_back({ps ? L"Options" : L"Menu", L"", T(L"Done"), 0xFFF4F1E6, false});
     } else if (pad) {
-        list.push_back({L"\u271A", L"", T(L"Navigate"), 0xFFF4F1E6, false});
-        list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
-        list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
+        list.push_back({dpad, L"", T(L"Navigate"), 0xFFF4F1E6, false});
+        list.push_back({ps ? cross : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
+        list.push_back({ps ? circle_ : L"B", L"", T(L"Back"), 0xFFD9372A, true});
         if (!s_room && !ui::popup_open()) list.push_back({ps ? L"L1" : L"LB", ps ? L"R1" : L"RB", T(L"Section"), 0xFFF4F1E6, false});
     } else {
-        list.push_back({L"\u2190\u2191\u2193\u2192", L"", T(L"Navigate"), 0xFFF4F1E6, false});
+        list.push_back({arrows, L"", T(L"Navigate"), 0xFFF4F1E6, false});
         list.push_back({T(L"Enter"), L"", ui::keyboard_open() ? T(L"Done") : T(L"Choose"), 0xFFF4F1E6, false});
         list.push_back({L"Esc", L"", T(L"Back"), 0xFFF4F1E6, false});
     }
     const float sign_h = 26, gap = 22;
-    const auto sign_w = [&](const std::wstring& sign) { return std::max(sign_h, text_width(sign, F_LABEL) + 14); };
+    const auto sign_w = [&](const std::wstring& sign) { return sign == arrows ? 88.0f : sign[0] < 32 ? sign_h : std::max(sign_h, text_width(sign, F_LABEL) + 14); };
     float width = 28;
     for (const Hint& h : list) width += sign_w(h.sign) + (h.sign2.empty() ? 0 : sign_w(h.sign2) + 4) + 8 + text_width(h.does, F_LABEL) + gap;
     width -= gap;
@@ -1107,7 +1109,32 @@ static float key_hints(float left, float right, float middle) {
         const Rc r = {x, middle - sign_h / 2, sign_w(what), sign_h};
         fill(r, kInk, round ? sign_h / 2 : 7);
         fill(r.inset(2, 2), colour, round ? sign_h / 2 - 2 : 5);
-        text(what, r, F_LABEL, colour == 0xFFF4F1E6 ? 0xFF1C1406 : 0xFFFFFFFF, A_CENTER);
+        const u32 ink = colour == 0xFFF4F1E6 ? 0xFF1C1406 : 0xFFFFFFFF;
+        const float cx = r.x + r.w / 2, cy = middle, a = 5; // a shape is 2a wide
+        const auto arrow = [&](float ax, int dx, int dy) { // one of the four, its point towards dx, dy
+            const float px = ax + dx * a, py = cy + dy * a;
+            line(ax - dx * a, cy - dy * a, px, py, ink, 2);
+            line(px, py, px - dx * 4 + dy * 4, py - dy * 4 + dx * 4, ink, 2);
+            line(px, py, px - dx * 4 - dy * 4, py - dy * 4 - dx * 4, ink, 2);
+        };
+        if (what == cross) {
+            line(cx - a, cy - a, cx + a, cy + a, ink, 2.5f);
+            line(cx - a, cy + a, cx + a, cy - a, ink, 2.5f);
+        } else if (what == circle_) stroke({cx - a - 1, cy - a - 1, 2 * a + 2, 2 * a + 2}, ink, a + 1, 2.5f);
+        else if (what == square) stroke({cx - a, cy - a, 2 * a, 2 * a}, ink, 1, 2.5f);
+        else if (what == triangle) {
+            line(cx, cy - a - 1, cx + a + 1, cy + a - 1, ink, 2.5f);
+            line(cx + a + 1, cy + a - 1, cx - a - 1, cy + a - 1, ink, 2.5f);
+            line(cx - a - 1, cy + a - 1, cx, cy - a - 1, ink, 2.5f);
+        } else if (what == dpad) {
+            fill({cx - 3, cy - 8, 6, 16}, ink, 1.5f);
+            fill({cx - 8, cy - 3, 16, 6}, ink, 1.5f);
+        } else if (what == arrows) {
+            arrow(r.x + 14, -1, 0);
+            arrow(r.x + 34, 0, -1);
+            arrow(r.x + 54, 0, 1);
+            arrow(r.x + 74, 1, 0);
+        } else text(what, r, F_LABEL, ink, A_CENTER);
         x += r.w;
     };
     for (const Hint& h : list) {

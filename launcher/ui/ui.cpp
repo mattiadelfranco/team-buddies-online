@@ -702,6 +702,7 @@ void type_char(wchar_t c) {
 }
 void pad_in_use(bool on) { s_pad = on; }
 bool keyboard_open() { return s_kb != 0; }
+bool keyboard_has(wchar_t c) { return s_kb && takes(s_kb_how, c); }
 static void keyboard_close() {
     s_kb = 0;
     s_kb_left = true;

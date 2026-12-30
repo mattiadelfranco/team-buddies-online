@@ -153,6 +153,7 @@ bool type_enter();            // Enter; false: no field takes it (the selection 
 void pad_in_use(bool on);     // a controller was used last, not the keyboard (the mouse says so by itself)
 Rc keyboard();                // call after the dialogs: draws the on-screen keyboard while it is open; its board, w 0 closed
 bool keyboard_open();
+bool keyboard_has(wchar_t c); // the field it is open for takes this character
 void popups();                // call last: draws the open dropdown menu and handles its clicks
 // a dialog is up (say so every frame, before drawing): no widget takes input but those drawn between
 // modal_drawing(true) and modal_drawing(false)
