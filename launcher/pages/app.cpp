@@ -3732,9 +3732,10 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const Rc b = {x, r.y, w, r.h};
         x += w + gap;
         seat_card(b, k, s);
-        look::buddy(taken(s) ? k : -1, {b.x, r.y - 62, b.w, 52}, shadow);
+        const float aside = s.kick && w < 96 ? 10.0f : 0.0f;   // on a narrow seat the buddy makes room for the host's button
+        look::buddy(taken(s) ? k : -1, {b.x - aside, r.y - 62, b.w, 52}, shadow);
         bool kicks = false;
-        if (s.kick && kick_button(k, {b.r() - 30, r.y - 44, 28, 28}, kicks)) s_kick_ask = s.kick;
+        if (s.kick && kick_button(k, {b.r() - (aside ? 26 : 30), r.y - 44, 28, 28}, kicks)) s_kick_ask = s.kick;
         if (crowded && !has_player(s)) { small_seat(b, k, s); continue; }
         const Font f = text_width(s.name, F_LABEL) <= w - 20 ? F_LABEL : F_LABEL_SMALL;
         if (!taken(s)) { text(s.name, {b.x + 6, b.y, w - 12, b.h}, f, col::on_surface_variant, A_CENTER); continue; }
@@ -3761,6 +3762,7 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const float sw = w - 38 - (s.stars ? 44 : 0);
         std::wstring state = s.state;
         if (state.size() > 3 && state.compare(state.size() - 3, 3, L" ms") == 0 && text_width(state, F_BODY_SMALL) > sw) state.resize(state.size() - 3);
+        if (text_width(state, F_BODY_SMALL) > sw) state = state.substr(0, state.find(L','));   // "You, host": the star says the rest
         text(state, {b.x + 35, low, sw, 20}, s.of == SEAT_NO_BASE ? F_LABEL_SMALL : F_BODY_SMALL, quiet);
         if (s.stars) { // its strength stars
             stars_row(b.r() - 40, low + 2, 16, 1, 1);
