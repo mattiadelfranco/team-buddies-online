@@ -30,11 +30,12 @@
 </p>
 
 > [!IMPORTANT]
-> **From version 0.20 (now in beta), multiplayer needs no disc.** Battles, online and offline, play without the original game. The disc is only for
+> **From version 0.20 ([now in beta](https://github.com/mattiadelfranco/team-buddies-online/releases/tag/v0.20.0-beta1)), multiplayer needs no disc.** Battles, online and offline, play without the original game. The disc is only for
 > **Story Mode** and for the **Buddies' voices**.
 >
 > **Version 0.19, the one the buttons above download, still needs the disc for everything**: an image (`.cue` and `.bin`) of your own copy of the
 > European disc **SCES-02986**, the one in English, Spanish and Italian. No other disc works, in either version.
+> The beta installs beside 0.19 and leaves it as it is.
 
 ## See it move
 
