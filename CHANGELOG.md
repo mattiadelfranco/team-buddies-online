@@ -6,6 +6,12 @@
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
 
+### Fixed
+- **The Death Ray turret goes quiet when it stops shooting.** Every shot left behind a hum that never ended, and after a dozen of them other sounds
+  went missing. The same goes for every turret, vehicle and weapon that sounds for as long as it shoots: the sound ends when whoever
+  shoots lets go, gets out, dies or runs out of ammunition, and when the turret is destroyed.
+- The effects and speech volumes of a battle count at once for the sounds that are playing too, not only for the next ones: at zero they are silent.
+
 ## 0.20.0-beta2 - 2026-12-30
 
 ### Added

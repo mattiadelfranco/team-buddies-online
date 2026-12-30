@@ -181,7 +181,7 @@ void sound_of_turning(u32 the_vehicle) {
     constexpr u32 TURNING = 10;
     constexpr s32 HALF = 2048;
     const u32 sound = vehicle::turning_sound(the_vehicle);
-    if (sound) played_sound::loudness.set(sound, (s16)mem_read16(EFFECTS_VOLUME));
+    if (sound) played_sound::loudness.set(sound, sounds::LOUDEST);
     else vehicle::turning_sound.set(the_vehicle, sounds::play_of_vehicle(TURNING, the_vehicle + vehicle::POSITION, HALF));
 }
 

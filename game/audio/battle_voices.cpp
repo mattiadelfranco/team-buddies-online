@@ -54,7 +54,7 @@ Ears loudness_from(u32 position) {
 Ears loudness_of(u32 sound) {
     Ears ears = {LOUDNESS_IN_BOTH, LOUDNESS_IN_BOTH};
     if (!mem_read32(SAME_IN_BOTH_EARS)) ears = loudness_from(sound + played_sound::POSITION);
-    const s32 own = played_sound::loudness(sound);
+    const s32 own = played_sound::loudness(sound) * sounds::volume_of(played_sound::number(sound)) >> 12;
     return {(s16)((ears.left * own) >> 12), (s16)((ears.right * own) >> 12)};
 }
 
