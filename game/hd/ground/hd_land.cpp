@@ -31,7 +31,10 @@ const int MAXN = 120, MAXC = MAXN + 1;
 int N = 64, C = N + 1;
 
 // ---------------------------------------------------------------- the game's pictures
-bool is(char k, const char* of) { return k && std::strchr(of, k); }
+bool is(char k, const char* of) {
+    for (; *of; of++) if (*of == k) return true;
+    return false;
+}
 const char *const NATURAL = "RTMSICH", *const BUILT = "BbOVptNXKjQmauY";
 
 using Look = TileLook;
@@ -544,7 +547,7 @@ void lay_patches() {
 enum { FOOT, TOP, PATCH, MATTER, MOST = MATTER + 16 }; // MATTER + rank: that material and all above it
 const float REACH = 1.5f;
 struct Edge { V2 a, b; int tile; float turn; bool rock = false, face = false, shut = false; }; // rock: of a wall of rock or earth, which ends where a built one begins; face: painted on its own face (hd_face.h); shut: with another wall right at its foot
-struct Line { V2 a, b, c; float r; bool arc, in; int tile; float len; }; // as Stroke, and the square of the wall
+struct Line { V2 a, b, c; float r; bool arc, in; int tile; float len; V2 low, high; }; // as Stroke, and the square of the wall; low, high: no part of it lies beyond them
 bool s_half[MAXN][MAXN][2], s_other[MAXN][MAXN]; // of a wall's square: which halves rise, and how it is cut
 std::vector<Line> s_lines[MOST], s_rims; // rims: along the foot and the ends of every built wall, whatever lies beside it
 std::vector<u16> s_near[MOST][MAXN][MAXN], s_near_rim[MAXN][MAXN];
@@ -598,7 +601,10 @@ void lay_lines(int m, const std::vector<Edge>& edges) {
     round_off(edges, s_lines[m], m > PATCH);
     for (auto& row : s_near[m]) for (auto& v : row) v.clear();
     for (size_t i = 0; i < s_lines[m].size(); i++) {
-        const Line& l = s_lines[m][i];
+        Line& l = s_lines[m][i];
+        const float bulge = (l.arc ? l.r * (1 - std::cos(l.len / l.r / 2)) : 0.f) + 0.001f; // an arc's middle lies beside the straight way
+        l.low = {std::min(l.a.x, l.b.x) - bulge, std::min(l.a.z, l.b.z) - bulge};
+        l.high = {std::max(l.a.x, l.b.x) + bulge, std::max(l.a.z, l.b.z) + bulge};
         const float g = (m <= TOP ? REACH : 0.8f) + 0.2f;
         for (int z = std::max(0, (int)std::floor(std::min(l.a.z, l.b.z) - g)); z <= std::min(N - 1, (int)std::floor(std::max(l.a.z, l.b.z) + g)); z++)
             for (int x = std::max(0, (int)std::floor(std::min(l.a.x, l.b.x) - g)); x <= std::min(N - 1, (int)std::floor(std::max(l.a.x, l.b.x) + g)); x++) s_near[m][z][x].push_back((u16)i);
@@ -716,6 +722,7 @@ void lay_borders() {
     }
 }
 
+float length(float x, float z) { return (float)std::sqrt((double)x * x + (double)z * z); } // std::hypot without its call: the painting asks for millions
 struct Off { float f; V2 n; float at = 0; const Line* by = nullptr; bool past = false; }; // past: off the end of a border
 int corner_at(float x, float z); // the nearest corner of the grid that no wall parts from there
 int matter(float x, float z);    // the material there
@@ -725,26 +732,31 @@ Off off(int m, float x, float z, bool rock = false) { // how far inside a layer 
     for (u16 i : s_near[m][tz][tx]) {
         const Line& l = s_lines[m][i];
         if (rock && !is(s.what[l.tile / N][l.tile % N].kind, NATURAL)) continue; // only the borders of rock and earth
+        const float nearest = std::fabs(o.f);
+        if (l.low.x - x > nearest || x - l.high.x > nearest || l.low.z - z > nearest || z - l.high.z > nearest) continue;
         float f, at;
         V2 n;
         bool past = false;
         if (l.arc) {
             const V2 p = {x - l.c.x, z - l.c.z}, a = {l.a.x - l.c.x, l.a.z - l.c.z}, b = {l.b.x - l.c.x, l.b.z - l.c.z};
-            const float w = a.x * b.z - a.z * b.x > 0 ? 1.f : -1.f, d = std::hypot(p.x, p.z);
+            const float w = a.x * b.z - a.z * b.x > 0 ? 1.f : -1.f, d = length(p.x, p.z);
             if ((a.x * p.z - a.z * p.x) * w < -1e-5f || (p.x * b.z - p.z * b.x) * w < -1e-5f) continue;
             f = l.in ? l.r - d : d - l.r;
+            if (std::fabs(f) >= nearest) continue;
             n = d < 1e-5f ? V2{0, 0} : l.in ? V2{-p.x / d, -p.z / d} : V2{p.x / d, p.z / d};
             at = l.r * std::atan2(std::fabs(a.x * p.z - a.z * p.x), a.x * p.x + a.z * p.z);
         } else {
             const V2 d = {l.b.x - l.a.x, l.b.z - l.a.z};
             const float len = l.len, u = ((x - l.a.x) * d.x + (z - l.a.z) * d.z) / len;
             const float side = (d.x * (z - l.a.z) - d.z * (x - l.a.x)) / len, over = u < 0 ? -u : u > len ? u - len : 0;
-            f = over > 0 ? std::copysign(std::hypot(side, over), side) : side;
+            if (std::fabs(side) >= nearest) continue;
+            f = over > 0 ? std::copysign(length(side, over), side) : side;
+            if (std::fabs(f) >= nearest) continue;
             n = {-d.z / len, d.x / len};
             at = std::clamp(u, 0.f, len);
             past = over > 0.02f;
         }
-        if (std::fabs(f) < std::fabs(o.f)) o = {f, n, at, &l, past};
+        o = {f, n, at, &l, past};
     }
     if (m <= TOP || (o.by && !o.past && std::fabs(o.f) < 0.36f)) return o; // where a border ends at a wall or lies beyond one, the corner tells
     const int v = corner_at(x, z);
@@ -1003,7 +1015,8 @@ float shade_there(float x, float z) { // on the ground, the same from every squa
 
 #include "hd_face.h"
 
-void paint(int x, int z, int out, HdPiece& piece) {
+// other_half: the square's other triangle has just been painted by this thread, and what was measured for it still holds
+void paint(int x, int z, int out, HdPiece& piece, bool other_half = false) {
     if (s_neon) { hd_neon_paint(x, z, out, piece); return; }
     piece = {};
     piece.made = true;
@@ -1022,7 +1035,10 @@ void paint(int x, int z, int out, HdPiece& piece) {
     static thread_local Off known[MOST][33 * 33];
     static thread_local At wknown[33 * 33];
     static thread_local u32 when[MOST][33 * 33], wwhen[33 * 33], now;
-    now++;
+    struct Between { V2 q; u32 when; At wall; };
+    static thread_local Between between[1024];
+    auto bits_of = [](float v) { int bits; std::memcpy(&bits, &v, sizeof bits); return bits; };
+    if (!other_half) now++;
     auto slot = [](V2 q) { const float a = q.x * 32, b = q.z * 32; const int i = (int)a, j = (int)b; return (float)i != a || (float)j != b || i < 0 || j < 0 || i > 32 || j > 32 ? -1 : j * 33 + i; };
     // a liquid that flows past a face fills its square, with a border where ground lies beside it
     int flows = 0, bank[4] = {}; // its material's rank; the ways to that ground
@@ -1084,7 +1100,11 @@ void paint(int x, int z, int out, HdPiece& piece) {
             return w;
         };
         const int n = slot(q);
-        if (n < 0) return get();
+        if (n < 0) { // where lines cross: several pieces meet in such a point too
+            Between& b = between[dice(bits_of(q.x), bits_of(q.z)) % std::size(between)];
+            if (b.when != now || b.q.x != q.x || b.q.z != q.z) b = {q, now, get()};
+            return b.wall;
+        }
         if (wwhen[n] != now) { wwhen[n] = now; wknown[n] = get(); }
         return wknown[n];
     };
@@ -2229,6 +2249,12 @@ void read_map(u32 tiles, u32 vertices) {
     for (int i = 0; i < N * N; i++) bank_up(i % N, i / N);
 }
 
+void paint_piece(int tile, int out, bool other_half) {
+    HdPiece& piece = s_pieces[(size_t)tile][(size_t)out];
+    paint(tile % N, tile / N, out, piece, other_half);
+    if (!s_neon) hd_env_tone(piece); // the virtual maps keep the game's colours
+}
+
 void build(u32 tiles, u32 vertices) {
     const auto t0 = std::chrono::steady_clock::now();
     read_map(tiles, vertices);
@@ -2248,7 +2274,7 @@ void build(u32 tiles, u32 vertices) {
     auto work = [&] {
         for (int i; (i = next++) < N * N;) {
             const bool other = mem_read16(tiles + (u32)i * 16 + 10) & 2;
-            for (int k = 0; k < 2; k++) { const int out = other ? (k ? 0 : 3) : (k ? 1 : 2); hd_land_paint(i, out); }
+            for (int k = 0; k < 2; k++) { const int out = other ? (k ? 0 : 3) : (k ? 1 : 2); paint_piece(i, out, k == 1); }
         }
     };
     std::vector<std::thread> team;
@@ -2349,9 +2375,5 @@ int hd_land_world(u32 tiles) {
 bool hd_land_virtual() { return s_on && s_neon; }
 bool hd_land_has(int tile) { return tile >= 0 && tile < N * N && s.look[tile / N][tile % N].kind != 'A' && !(s_neon && hd_neon_pad(tile % N, tile / N)); }
 HdPiece* hd_land_piece(int tile, int out) { return s_on && (size_t)tile < s_pieces.size() ? &s_pieces[(size_t)tile][(size_t)out] : nullptr; }
-void hd_land_paint(int tile, int out) {
-    HdPiece& piece = s_pieces[(size_t)tile][(size_t)out];
-    paint(tile % N, tile / N, out, piece);
-    if (!s_neon) hd_env_tone(piece); // the virtual maps keep the game's colours
-}
+void hd_land_paint(int tile, int out) { paint_piece(tile, out, false); }
 void hd_land_forget(int x, int z) { for (int j = std::max(0, z - 2); j <= std::min(N - 1, z + 2); j++) for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 2); i++) if (!s_pieces.empty()) for (HdPiece& q : s_pieces[(size_t)j * N + (size_t)i]) q.stale = true; }

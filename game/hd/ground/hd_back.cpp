@@ -112,12 +112,19 @@ bool show(int world) {
     return false;
 }
 
+// The world of the map loaded, HD_VIRTUAL for a virtual one
+int world_of_map() {
+    const u32 tiles = mem_read32(GROUND);
+    return tiles && mem_read32(VERTICES) ? std::max(hd_land_world(tiles), 0) : (int)HD_GREEN;
+}
+
 } // namespace
 
 bool hd_back_on() {
     static int on = -1;
     if (on < 0) {
-        on = hd_on() && show(HD_GREEN);
+        const int world = hd_on() ? world_of_map() : (int)HD_GREEN;
+        on = hd_on() && show(world == HD_VIRTUAL ? (int)HD_GREEN : world);
         if (hd_on() && !on) plog("hd backdrop: no picture, or not with this renderer\n");
     }
     return on != 0;
@@ -145,7 +152,7 @@ static void look_at_map() {
     last = g_dbg_frames;
     if (!other) return;
     old.swap(now);
-    const int world = std::max(hd_land_world(tiles), 0);
+    const int world = world_of_map();
     s_own = world == HD_VIRTUAL;
     if (s_own) plog("hd backdrop: virtual map, the game's sky\n");
     else if (world != s_world) show(world);

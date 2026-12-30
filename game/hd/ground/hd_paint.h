@@ -12,8 +12,13 @@ using ground::Rgb, ground::V2, ground::apart, ground::mul, ground::richer;
 struct V3 { float x, y, z; };
 using Poly = std::vector<V2>;
 
+// A map's ground is millions of small polygons: what is needed for a moment keeps its room from one to the next (thread_local
+// below), and is empty again when it is asked for
+template <class T> std::vector<T>& emptied(std::vector<T>& room) { room.clear(); return room; }
+
 inline void cut_half(Poly& p, V2 a, V2 b) { // keeps what is left of a -> b
-    Poly o;
+    static thread_local Poly room;
+    Poly& o = emptied(room);
     auto side = [&](V2 q) { return (b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x); };
     for (size_t i = 0; i < p.size(); i++) {
         const V2 s = p[i], e = p[(i + 1) % p.size()];
@@ -86,7 +91,8 @@ inline Ramp icing(Rgb line, Rgb light, Rgb plain, float glow, float w = 1) {
 
 struct P { V2 q; float f, g; }; // a point of a small polygon: how far inside the layer being painted, how much its border faces the light
 template <class F> void clip(std::vector<P>& a, F side) {
-    std::vector<P> o;
+    static thread_local std::vector<P> room;
+    std::vector<P>& o = emptied(room);
     for (size_t i = 0; i < a.size(); i++) {
         const P &s = a[i], &e = a[(i + 1) % a.size()];
         const float ds = side(s), de = side(e);
@@ -103,12 +109,15 @@ template <class R, class L> void across(Painter& p, const std::vector<P>& a, flo
     for (int i = -1; i < n; i++) {
         const float s0 = i < 0 ? from : std::max(from, stops[i]), s1 = i + 1 < n ? stops[i + 1] : 1e9f;
         if (s1 <= s0 || hi <= s0 || lo >= s1) continue;
-        std::vector<P> b = a;
+        static thread_local std::vector<P> b;
+        b = a;
         if (lo < s0) clip(b, [&](const P& q) { return q.f - s0; });
         if (hi > s1) clip(b, [&](const P& q) { return s1 - q.f; });
         if (b.size() < 3) continue;
-        Poly o;
-        std::vector<Rgb> c;
+        static thread_local Poly room;
+        static thread_local std::vector<Rgb> colours;
+        Poly& o = emptied(room);
+        std::vector<Rgb>& c = emptied(colours);
         for (const P& q : b) { o.push_back(q.q); c.push_back(mul(ramp(q), light(q.q))); }
         p.put(o, c);
     }
