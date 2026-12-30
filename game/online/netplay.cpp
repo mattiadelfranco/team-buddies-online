@@ -93,11 +93,15 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/data/the_disc.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
+#include "game/hud/hud_hd.h"
 #include "game/platform/platform_common.h"
 #include "shared/files.h"
 #include "match_pieces.h"
 #include "game/battle/match/loading_progress.h"
 #include "game/battle/match/match_turn.h"
+#include "game/battle/match/battle_start.h"
+#include "shared/battle_places.h"
+#include "chat.h"
 #include "online_battle.h"
 #include "pack_bytes.h"
 #include "snapshot.h"
@@ -384,7 +388,14 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 172: at a battle's end a unit nobody sees, on its way through a tunnel, comes out of it before it goes on along its path: a game of before stayed there for ever when a pad was throwing a Superbuddy
 // 173: the computer's teams, and a player's team that builds by itself, choose what to build by how full the team is and how many of it are unarmed; a player's Buddy that is hit near its leader fights; Superbuddies leave weapons where they lie
 // 174: every battle has the larger limits; the battle's bytes lose the choice, and its lists lie elsewhere
-const u16 PROTO = 174; // 4: the frames of a load take no input (netplay_sync);
+// 175: only games of the same version play together, betas too: the version is in the fingerprint of the game that the server and the
+//      host compare, so that no release has to raise this number for it
+//     the host's Lobby says the bases of the map it picked; no match starts with more players than those, and a Bomb Ball map always has
+//     all its teams; between battles it says what it picks
+// 176: the three layouts of the pad's buttons are gone, and with them their place in the match's options: everybody has the first
+//     a sound that repeats ends when its weapon no longer shoots, and a sound's loudness is before the player's setting
+//     a line of the room's chat has a number, so that it can be sent more than once, and accented letters
+const u16 PROTO = 176; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -417,10 +428,11 @@ const u32 RELAY_AFTER = 2500;   // matchmaking: how long a player tries the host
 const u32 FIND_WAIT = 8000;     // matchmaking: how long the server may take to put this machine in a room
 const u32 LOOK_ASK_EVERY = 100; // ms between the host's requests for the chunks of a player's Buddy pack
 const u32 LOOK_WAIT = 15000;    // the host pressed Start: how long the players' Buddy packs may still take to go round
+const u32 CHOICE_AGAIN = 500;   // ms: the host's choice between two battles goes out again, as a packet may be lost
 const u16 NO_RTT = 0xFFFF;
 
 enum : u8 { P_HELLO = 1, P_WELCOME, P_REJECT, P_READY, P_START, P_INPUT, P_BYE, P_LOBBY, P_PUNCH,
-            P_EMOTE, P_PING, P_PACKNEED, P_PACK, P_CHAT };
+            P_EMOTE, P_PING, P_PACKNEED, P_PACK, P_CHAT, P_CHOICE };
 
 #pragma pack(push, 1)
 struct NetInput { u16 buttons; u8 lx, ly, rx, ry; };
@@ -444,13 +456,16 @@ struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 
              u64 look; u32 look_bytes; u64 looks; u64 moves; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
-// battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
 // a BattleSetup: on, type, map, limit, toys, computer teams, buddies, then each team's stars
 constexpr size_t STARS_IN_BYTES = 7;
 using BattleBytes = std::array<u8, STARS_IN_BYTES + tbmap::MOST_TEAMS>;
+// what the host has picked so far (RoomChoice), for the others' launchers. bases: those of the battle's map, 0 none picked;
+// rules: radar | stats << 2 | referee << 3; pack: the custom level the battle is on, 0 none, and its name (UTF-8, zero-filled)
+struct HostChoice { BattleBytes battle; u8 bases, rules; u64 pack; char level[64]; };
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
-             BattleBytes battle; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
+             HostChoice choice; u8 slots;
+             u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
              u64 look[MAX_PLAYERS]; u32 look_bytes[MAX_PLAYERS];     // the players' Buddy packs that the host has by now: hash (0 none) and size
              u64 moves; u32 moves_bytes; };                          // the host's animations that count in the rules (buddy_rules_file), 0 none
 // a client asks for the chunks of the host's custom level, or of its weapon set, it lacks: first, and bit i = chunk first + i
@@ -472,9 +487,12 @@ const char* const HOST_PLAYED_OUT = "the host left: the battle was played to the
 struct Bye { Hdr h; char reason[96]; u8 kind; };
 // quick chat: player (0 = the host) says EMOTES[what - 1]; clients send theirs to the host, which passes it on
 struct Emote { Hdr h; u8 player, what; };
-// typed chat (the launcher's waiting room): player says text (printable ASCII, zero-filled); passed on as an Emote
-const int CHAT_BYTES = 81;
-struct Chat { Hdr h; u8 player; char text[CHAT_BYTES]; };
+// typed chat (the launcher's waiting room, the battle): player says text (UTF-8, zero-filled); passed on as an Emote. number:
+// the line's own, the same each time it is sent
+struct Chat { Hdr h; u8 player; u32 number; char text[chat_text::BYTES + 1]; };
+// between the battles of a session: what the host picks for the next one, to every client when it changes and again now and
+// then. It is only shown: the battle itself comes with the host's pad (launcher_link_input)
+struct Choice { Hdr h; HostChoice choice; };
 // the ping chip's echo, about once a second (display only; a build that does not know it skips it). from: who
 // asks or answers, to: for whom (the host passes it on for a pair that only reaches each other through it);
 // t: the asker's clock (0 in an answer), t_echo: the t this answers
@@ -589,10 +607,10 @@ std::string s_title;           // guarded: the window title the lobby wants (the
 std::string s_title_shown;     // game thread
 std::thread s_worker;
 std::atomic<bool> s_cancel{false}, s_start_req{false}, s_worker_done{false};
+std::atomic<u32> s_kick_req{0};  // the player (Hello.id) that the host puts out of the room, not asked for yet
 std::atomic<int> s_emote_req{0}; // quick chat this machine's player asked for (1..EMOTE_COUNT), not sent yet
 std::mutex s_chat_mtx;
 std::deque<std::string> s_chat_req;  // typed chat this machine's player asked for, not sent yet (s_chat_mtx)
-std::deque<std::string> s_chat_feed; // what was said, for the launcher: "PLAYER KIND HEX" (s_chat_mtx; netplay_chat_take)
 bool s_worker_ok = false;      // written by the lobby thread before s_worker_done
 thread_local bool t_lobby = false; // this is the lobby thread
 u64 s_disc = 0;                // what battles are made from, fingerprinted (data_id)
@@ -613,7 +631,7 @@ bool s_party_over = false;      // the session ended between battles: leave at t
 static bool s_exit_after = false;
 static bool s_returned = false;  // --rejoin: the session that begins is the one this game was in when it was closed
 static BattleSetup s_battle_pick; // the host's choice from the launcher, for START (s_pick_mtx: game and lobby thread)
-static BattleSetup s_room_battle; // a client: the host's choice as its Lobby said (s_pick_mtx)
+static HostChoice s_room_choice;  // a client: the host's, as it said last (s_pick_mtx)
 static std::mutex s_pick_mtx;
 static BattleSetup s_battle;      // the session's
 static MatchRules s_rules_pick;   // the host's rules (the launcher's waiting room), for START
@@ -676,8 +694,10 @@ u64 fnv(const void* p, size_t n, u64 h = 1469598103934665603ull) {
     for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 1099511628211ull;
     return h;
 }
-// Two games play together when they have the same rules, and PROTO says which
-u64 build_id() { return fnv(&PROTO, sizeof PROTO); }
+std::string s_version; // --version: the launcher's, "0.20.0-beta3" ("" = started without it)
+// Two games play together when they are of the same version and have the same rules, which PROTO says: this number, which the server
+// and the host compare, is of both
+u64 build_id() { return fnv(s_version.data(), s_version.size(), fnv(&PROTO, sizeof PROTO)); }
 // a battle's setup as the packets have it
 BattleSetup battle_from(const BattleBytes& b) {
     BattleSetup battle{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], {}};
@@ -688,6 +708,29 @@ BattleBytes battle_bytes(const BattleSetup& b) {
     BattleBytes bytes{b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies};
     std::copy(b.stars.begin(), b.stars.end(), bytes.begin() + STARS_IN_BYTES);
     return bytes;
+}
+
+// this machine's choice, of the battle and the rules of a room it hosts
+HostChoice own_choice() {
+    HostChoice choice = {};
+    MatchRules rules;
+    BattleSetup battle;
+    {
+        std::lock_guard<std::mutex> lk(s_pick_mtx);
+        battle = s_battle_pick;
+        rules = s_rules_pick;
+    }
+    choice.battle = battle_bytes(battle);
+    choice.rules = (u8)(rules.radar | rules.stats << 2 | rules.referee << 3);
+    if (!battle.on) return choice;
+    choice.bases = (u8)most_teams_of(battle.map, battle.type);
+    if (const tbmap::Map* const level = battle_maps::custom_level(battle.map)) {
+        choice.pack = level->hash;
+        size_t letters = std::min(level->name.size(), sizeof choice.level - 1);
+        while (letters < level->name.size() && letters && (level->name[letters] & 0xC0) == 0x80) letters--;   // no half of a UTF-8 letter
+        memcpy(choice.level, level->name.data(), letters);
+    }
+    return choice;
 }
 
 u64 ram_hash() {
@@ -721,78 +764,89 @@ template <class T> void init_hdr(T& p, u8 type) { p = T{}; p.h.magic = MAGIC; p.
 
 // Quick chat: a few fixed messages, a chip on every machine of the room or the session. It is not part of the
 // inputs and the game never sees it, so it cannot put anyone out of step; a copy without it ignores P_EMOTE.
-const char* const EMOTES[] = {"GG", "WAIT", "GO", "THANKS"};
-const int EMOTE_COUNT = 4;
 const u32 EMOTE_GAP = 1000;     // ms: one of a player's a second, more are dropped
 u32 s_emote_at[MAX_PLAYERS];    // when each player's last one was shown (the lobby's thread, then the game's)
 
-// what was said, for the launcher's waiting room (kind 0 typed, 1 quick chat)
-void chat_feed(int player, int kind, const char* text) {
-    char line[16 + 2 * CHAT_BYTES];
-    int n = snprintf(line, sizeof line, "%d %d ", player, kind);
-    for (const char* c = text; *c && n + 3 < (int)sizeof line; c++) n += snprintf(line + n, sizeof line - n, "%02x", (u8)*c);
-    std::lock_guard<std::mutex> lk(s_chat_mtx);
-    s_chat_feed.push_back(line);
-    while (s_chat_feed.size() > 32) s_chat_feed.pop_front();
+// player said it: it goes into the conversation, which a battle shows (chat_box.cpp). The waiting room in the game's own window
+// has only the notices
+void chat_heard(int player, bool mine, chat::Kind kind, const std::string& text) {
+    chat::Line line;
+    line.player = player;
+    line.mine = mine;
+    line.kind = kind;
+    line.text = text;
+    { std::lock_guard<std::mutex> lk(s_ping_mtx); line.who = name_shown(s_names[player], s_regs[player]); }
+    plog("netplay: chat: player %d (%s): %s\n", player + 1, line.who.c_str(), text.c_str());
+    if (!s_active) {
+        const std::string who = kind == chat::QUICK || line.who.empty() ? "PLAYER " + std::to_string(player + 1) : latin1(line.who.c_str());
+        notice_show((who + ": " + latin1(text.c_str())).c_str());
+    }
+    chat::hear(std::move(line));
 }
-// shows player's message; false: not one of ours, or that player's last one was too recent
-bool emote_show(int player, int what) {
-    if (player < 0 || player >= MAX_PLAYERS || what < 1 || what > EMOTE_COUNT) return false;
+
+// shows player's message, of this machine's own if mine; false: not one of ours, or that player's last one was too recent
+bool emote_show(int player, int what, bool mine = false) {
+    if (player < 0 || player >= MAX_PLAYERS || what < 1 || what > chat::PHRASES) return false;
     const u32 now = now_ms();
     if (s_emote_at[player] && now - s_emote_at[player] < EMOTE_GAP) return false;
     s_emote_at[player] = now ? now : 1;
-    char t[32];
-    snprintf(t, sizeof t, "PLAYER %d: %s", player + 1, EMOTES[what - 1]);
-    notice_show(t, 3);
-    plog("netplay: quick chat %s\n", t);
-    chat_feed(player, 1, EMOTES[what - 1]);
+    chat_heard(player, mine, chat::QUICK, chat::PHRASE[what - 1]);
     return true;
 }
 
-// Typed chat: a line of up to CHAT_BYTES - 1 printable ASCII characters (the game's font), from the launcher's waiting
-// room. Like the quick chat it is not part of the inputs. This machine sends its player's lines at least CHAT_GAP apart
-// (more wait their turn, chat_next); the host passes a player's on if they are CHAT_RELAY_GAP apart as they arrive (a
-// guard against floods that network jitter cannot trip); a line the host passed on is always shown.
-const u32 CHAT_GAP = 400, CHAT_RELAY_GAP = 100;
-u32 s_chat_at[MAX_PLAYERS];
-std::string chat_clean(const char* from, size_t most) {
-    std::string s;
-    for (size_t i = 0; i < most && from[i] && s.size() < CHAT_BYTES - 1; i++)
-        if (from[i] >= ' ' && from[i] <= '~') s += from[i];
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    return s;
+// Typed chat. Like the quick chat it is not part of the inputs. This machine lets its player say a few lines at once and then one
+// every CHAT_EACH (more wait their turn); the host passes on a player's with a little more room, so that only a game that was
+// tampered with loses any. A datagram may get lost and nobody asks for it again: every line is sent CHAT_COPIES times, and
+// counts once (Chat.number).
+const int CHAT_AT_ONCE = 4, CHAT_COPIES = 4;
+const size_t CHAT_LINES_WAITING = 4;
+const u32 CHAT_EACH = 1500, CHAT_COPY_GAP = 120;
+struct ChatOut { Chat line; int except, copies; u32 at; }; // except: the player it comes from
+std::vector<ChatOut> s_chat_out;                           // the lobby's thread, then the game's, as the two below
+chat::Seen s_chat_seen;
+chat::Pace s_chat_own(CHAT_AT_ONCE, CHAT_EACH);
+std::vector<chat::Pace> s_chat_others(MAX_PLAYERS, chat::Pace(CHAT_AT_ONCE + 2, CHAT_EACH * 3 / 4));
+
+void chat_out(const Chat& line, int except) { s_chat_out.push_back({line, except, CHAT_COPIES, now_ms()}); }
+
+// this machine's next typed line, once player me may speak again; the rest wait in s_chat_req
+void chat_say_next(int me) {
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lk(s_chat_mtx);
+        if (me < 0 || me >= MAX_PLAYERS || s_chat_req.empty() || !s_chat_own.allows(now_ms())) return;
+        text = s_chat_req.front();
+        s_chat_req.pop_front();
+    }
+    Chat line;
+    init_hdr(line, P_CHAT);
+    line.player = (u8)me;
+    line.number = chat::new_number();
+    memcpy(line.text, text.data(), (std::min)(text.size(), sizeof line.text - 1));
+    chat_heard(me, true, chat::TYPED, text);
+    chat_out(line, me);
 }
-bool chat_show(int player, const std::string& text, u32 gap) {
-    if (player < 0 || player >= MAX_PLAYERS || text.empty()) return false;
+
+// a line came. player: whose it is, as the host knows by its address, or as the host says. pass_on: this machine is the host
+void chat_came(Chat line, int player, bool pass_on) {
+    const std::string text = chat_text::clean(line.text, sizeof line.text);
+    if (player < 0 || player >= MAX_PLAYERS || text.empty() || !s_chat_seen.is_new(line.number)) return;
+    if (pass_on && !s_chat_others[player].allows(now_ms())) return;
+    line.player = (u8)player;
+    chat_heard(player, false, chat::TYPED, text);
+    if (pass_on) chat_out(line, player);
+}
+
+// the copies that are due: send(line, the player it does not go to)
+template <class Send> void chat_send_due(Send send) {
     const u32 now = now_ms();
-    if (gap && s_chat_at[player] && now - s_chat_at[player] < gap) return false;
-    s_chat_at[player] = now ? now : 1;
-    std::string who;
-    { std::lock_guard<std::mutex> lk(s_ping_mtx); who = name_shown(s_names[player], s_regs[player]); }
-    if (who.empty()) who = "PLAYER " + std::to_string(player + 1);
-    const std::string t = who + ": " + text;
-    notice_show(t.c_str(), 6);
-    plog("netplay: chat %s\n", t.c_str());
-    chat_feed(player, 0, text.c_str());
-    return true;
-}
-Chat chat_pkt(int player, const std::string& text) {
-    Chat c;
-    init_hdr(c, P_CHAT);
-    c.player = (u8)player;
-    memcpy(c.text, text.data(), (std::min)(text.size(), sizeof c.text - 1));
-    return c;
-}
-// this machine's next typed line, once player me may speak again (CHAT_GAP); the rest wait in s_chat_req. false: none due
-bool chat_next(int me, std::string& line) {
-    if (me < 0 || me >= MAX_PLAYERS) return false;
-    const u32 now = now_ms();
-    if (s_chat_at[me] && now - s_chat_at[me] < CHAT_GAP) return false;
-    std::lock_guard<std::mutex> lk(s_chat_mtx);
-    if (s_chat_req.empty()) return false;
-    line = s_chat_req.front();
-    s_chat_req.pop_front();
-    return true;
+    for (ChatOut& out : s_chat_out)
+        if ((s32)(now - out.at) >= 0) {
+            send(out.line, out.except);
+            out.copies--;
+            out.at = now + CHAT_COPY_GAP;
+        }
+    s_chat_out.erase(std::remove_if(s_chat_out.begin(), s_chat_out.end(), [](const ChatOut& out) { return out.copies <= 0; }), s_chat_out.end());
 }
 Emote emote_pkt(int player, int what) {
     Emote e;
@@ -845,6 +899,9 @@ struct Match {
     bool start;            // the host asks the server to close the room
     bool quick;            // Quick Match (else a room with a code)
     u32 start_at, last_start, last_beat, last_bind;
+    tbm::Seats seats;      // the host's SEATS, as they are now
+    bool seats_new;        // they changed since the last one went out
+    u32 last_seats;
     u32 last_about;        // the host's ABOUT: when, and how many so far
     int abouts;
     u32 id;                // this game's id between the players (Hello.id), for IDENT
@@ -852,13 +909,15 @@ struct Match {
     u32 last_battle;       // BATTLE
     int pass_n;            // which pass the last IDENT carried (s_pass_n)
     tbm::Names names;      // who plays, as the server knows it (h.type 0: it did not say)
+    u8 host_can;           // tbm::HostCan: what this server does for a room's host
+    u32 kicked;            // the player (Hello.id) that the last KICKED says is out
     tbm::RoomAbout other;  // what the room that refused this game runs (h.type 0: the server did not say)
 };
 Match s_mm;
 std::mutex s_pass_mtx;
 u8 s_pass[tbm::PASS_BYTES];  // the registered player's, from the launcher (netplay_pass); all 0: a guest
 std::atomic<int> s_pass_n{1}; // changes with it
-std::string s_version; // --version: the launcher's ("" = started without it)
+static_assert(PROTO < 1 << tbm::PROTO_BITS, "the room's About has no more room for it");
 tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, the_disc::CODE); }
 std::string s_host_note; // --room without the server: why there is no code
 
@@ -925,6 +984,28 @@ void mm_about() { // the host, for the room list and for who can't come in
     q.room = s_mm.room;
     q.slot = s_mm.slot;
     q.about = my_about();
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
+}
+void mm_kick(u32 id) { // the host: that player out of the room, for good
+    tbm::KickReq q;
+    mm_hdr(q, tbm::T_KICK);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.id = id;
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
+}
+void mm_seats() { // the host, for the room list and for who looks for a match: who has the bases of its map
+    tbm::SeatsReq q;
+    mm_hdr(q, tbm::T_SEATS);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.seats = s_mm.seats;
     mm_sign(q);
     mm_raw(&q, sizeof q);
 }
@@ -1023,6 +1104,14 @@ void mm_packet(const u8* buf, int n) {
         tbm::Names w;
         memcpy(&w, buf, sizeof w);
         if (s_mm.joined && w.room == s_mm.room) s_mm.names = w;
+    } else if (h.type == tbm::T_HOST_CAN && n == (int)sizeof(tbm::HostCanDo)) {
+        tbm::HostCanDo can;
+        memcpy(&can, buf, sizeof can);
+        if (s_mm.joined && can.room == s_mm.room) s_mm.host_can = can.what;
+    } else if (h.type == tbm::T_KICKED && n == (int)sizeof(tbm::Kicked)) {
+        tbm::Kicked k;
+        memcpy(&k, buf, sizeof k);
+        if (s_mm.joined && k.room == s_mm.room) s_mm.kicked = k.id;
     } else if (h.type == tbm::T_ROOM_ABOUT && n == (int)sizeof(tbm::RoomAbout)) { // the error follows
         memcpy(&s_mm.other, buf, sizeof s_mm.other);
         s_mm.other.about = tbm::about_clean(s_mm.other.about);
@@ -1361,6 +1450,11 @@ void mm_tick(bool lobby) {
         s_mm.last_about = now;
         s_mm.abouts++;
     }
+    if (lobby && s_mm.slot == 0 && s_mm.seats.players && (s_mm.seats_new ? now - s_mm.last_seats >= 200 : now - s_mm.last_seats >= 3000)) { // again: one may be lost
+        mm_seats();
+        s_mm.last_seats = now;
+        s_mm.seats_new = false;
+    }
     if (lobby && s_mm.id && (now - s_mm.last_ident >= 2000 || s_mm.pass_n != s_pass_n)) { // an older server drops it
         mm_ident();
         s_mm.last_ident = now;
@@ -1395,6 +1489,7 @@ const char* mm_fatal() {
     case tbm::ERR_LIMIT: return "Too many tries from your connection. Wait a minute and try again.";
     case tbm::ERR_ROOM_CLOSED: return "The room was closed (the host left).";
     case tbm::ERR_LOBBY_EXPIRED: return "The room was closed: its match didn't start in time. Make a new room.";
+    case tbm::ERR_KICKED: return tbm::KICKED_WORDS;
     case tbm::ERR_NOT_MEMBER: return "The matchmaking server lost track of you (connection problem). Try again.";
     case tbm::ERR_NEED_PLAYERS: s_mm.start = false; break; // only players who joined by address: nothing to close
     default: break;
@@ -1631,6 +1726,48 @@ void reject(const sockaddr_in& to, const char* why, bool mismatch = false, u8 sa
     send_to(r, to);
     plog("netplay: refused a player from %s: %s\n", addr_str(to).c_str(), why);
 }
+// to a player the host put out, in case the server's word did not reach it
+void say_kicked(const sockaddr_in& to) {
+    Reject r;
+    init_hdr(r, P_REJECT);
+    snprintf(r.reason, sizeof r.reason, "%s", tbm::KICKED_WORDS);
+    send_to(r, to);
+}
+// The players the host puts out of its room (netplay_kick). The server does it, so that they stay out; the room here follows
+// when it says so, or without its word when none comes: it does not know a player who joined by address.
+class KickedPlayers {
+public:
+    void add(u32 id) {
+        if (id && !has(id)) all.push_back({id, now_ms()});
+    }
+    bool has(u32 id) const {
+        return std::any_of(all.begin(), all.end(), [&](const One& one) { return one.id == id; });
+    }
+    bool is_out(u32 id) const {
+        return std::any_of(all.begin(), all.end(), [&](const One& one) { return one.id == id && one.out; });
+    }
+    bool waits() const {
+        return std::any_of(all.begin(), all.end(), [](const One& one) { return !one.out; });
+    }
+    void tick(u32 now) {
+        constexpr u32 ASK_AGAIN_MS = 300, GIVE_UP_MS = 4000; // the server knows a new player's id within 2 s (mm_ident)
+        for (One& one : all) {
+            if (one.out) continue;
+            one.out = s_mm.kicked == one.id || now - one.since > GIVE_UP_MS;
+            if (one.out || (one.asked && now - one.asked < ASK_AGAIN_MS)) continue;
+            mm_kick(one.id);
+            one.asked = now;
+        }
+    }
+
+private:
+    struct One {
+        u32 id, since, asked = 0; // since, asked: ms; asked 0: not yet
+        bool out = false;
+        One(u32 id, u32 since) : id(id), since(since) {}
+    };
+    std::vector<One> all;
+};
 // the chunks of a file that were asked for
 void send_chunks(const std::vector<u8>& file, const PackNeed& pn, const sockaddr_in& to) {
     int sent = 0;
@@ -1678,6 +1815,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     const int cap = (std::min)(battle_maps::most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     s_mm.id = host_id;
+    BattleSetup picked;   // as the room was last counted with: what it starts with
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
     u8 buf[2048];
     sockaddr_in from;
@@ -1686,6 +1824,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
         for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) for (int i = 0; i < 3; i++) send_to(bye, cl[k].addr);
     };
     s_start_req = false;
+    s_kick_req = 0;
+    KickedPlayers kicked;
     names_publish(nullptr, 0);
     char my_name[NAME_BYTES];
     name_put(my_name, g_settings.nickname);
@@ -1713,6 +1853,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
         const u32 now = now_ms();
         int count = 1, ready = 1;
         bool can_start = false;
+        int bases = 0, computers = 0;   // of the map picked, and its computer teams; 0: none picked
         const tbmap::Map* const level = s_battle_pick.on ? battle_maps::custom_level(s_battle_pick.map) : nullptr;
         if (const u64 want = level ? level->hash : 0; want != pack) {
             pack = want;
@@ -1728,11 +1869,13 @@ bool host_session(int port, int forced_delay, u64 disc) {
             count = 1;
             ready = 1;
             for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) { count++; ready += cl[k].ready; }
-            can_start = count >= 2 && ready == count;
-            if (can_start && count > 4) { // the game's own maps have four bases at most: a custom level with enough, or no start
-                const BattleSetup b = netplay_battle_pick();
-                can_start = b.on && launcher_battle_fits(b, count);
-            }
+            can_start = count >= 2 && ready == count && !kicked.waits();
+            // a base for every player, or no start: the launchers say why. The computer's teams make room by themselves
+            picked = netplay_battle_pick();
+            const BattleSetup b = picked.on ? picked : battle_that_fits(count);
+            bases = picked.on ? most_teams_of(picked.map, picked.type) : 0;
+            computers = picked.on ? std::max(0, computers_beside(count, b)) : 0;
+            can_start = can_start && computers_beside(count, b) != battle_places::TOO_MANY;
         };
         tally();
         publish([&](LobbyInfo& L) { // the players are 1..count (the loop's end keeps them so)
@@ -1746,7 +1889,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
             L.count = count;
             L.me = 0;
             L.can_start = can_start;
+            L.can_kick = s_mm.on && (s_mm.host_can & tbm::HOST_CAN_KICK);
             for (int k = 0; k < MAX_PLAYERS; k++) {
+                L.id[k] = k && k < count ? cl[k].id : 0;
                 L.slot[k] = k == 0 ? LOBBY_SLOT_READY : k >= count ? LOBBY_SLOT_EMPTY : cl[k].ready ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k > 0 && k < count && cl[k].ready && cl[k].r.rtt_host != NO_RTT ? cl[k].r.rtt_host : -1;
             }
@@ -1764,6 +1909,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
         else
             set_title("Team Buddies - %s. Players: %d/%d%s", where, count, slots,
                       can_start ? ". Start when everyone is in." : ", joining...");
+        const tbm::Seats seats = {(u8)cap, (u8)bases, (u8)computers};
+        s_mm.seats_new |= memcmp(&seats, &s_mm.seats, sizeof seats) != 0;
+        s_mm.seats = seats;
         // matchmaking: the server's room members get packets from here, so that this router lets their HELLO in
         mm_tick(true);
         if (const char* why = mm_fatal()) { fail(why); bye_all(); return false; }
@@ -1786,6 +1934,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             const u8 type = buf[4];
             if (type == P_HELLO && n >= (int)offsetof(Hello, build)) {
                 Hello hi = read_pkt<Hello>(buf, n);
+                if (kicked.is_out(hi.id)) { say_kicked(from); continue; }
                 // matchmaking: a player tries all of this host's addresses (LAN, public, relay) and keeps the one
                 // that answers first; the address its HELLOs come from last is the one it uses
                 if (!k && s_mm.on)
@@ -1847,11 +1996,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                     for (int j = 1; j < MAX_PLAYERS; j++)
                         if (j != k && cl[j].used) send_to(emote_pkt(k, e.what), cl[j].addr);
             } else if (type == P_CHAT) {
-                const Chat c = read_pkt<Chat>(buf, n);
-                const std::string t = chat_clean(c.text, sizeof c.text);
-                if (chat_show(k, t, CHAT_RELAY_GAP))
-                    for (int j = 1; j < MAX_PLAYERS; j++)
-                        if (j != k && cl[j].used) send_to(chat_pkt(k, t), cl[j].addr);
+                chat_came(read_pkt<Chat>(buf, n), k, true);
             } else if (type == P_BYE) {
                 plog("netplay: player %d left\n", k + 1);
                 cl[k].used = false;
@@ -1859,12 +2004,21 @@ bool host_session(int port, int forced_delay, u64 disc) {
             }
         }
         if (const int w = s_emote_req.exchange(0)) // this machine's quick chat, to everyone in
-            if (emote_show(0, w))
+            if (emote_show(0, w, true))
                 for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) send_to(emote_pkt(0, w), cl[k].addr);
-        std::string t;
-        if (chat_next(0, t)) // its typed chat
-            if (chat_show(0, t, 0))
-                for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) send_to(chat_pkt(0, t), cl[k].addr);
+        chat_say_next(0); // its typed chat
+        chat_send_due([&](const Chat& line, int except) {
+            for (int k = 1; k < MAX_PLAYERS; k++) if (k != except && cl[k].used) send_to(line, cl[k].addr);
+        });
+        if (const u32 id = s_kick_req.exchange(0)) kicked.add(id);
+        kicked.tick(now);
+        for (int k = 1; k < MAX_PLAYERS; k++)
+            if (cl[k].used && kicked.is_out(cl[k].id)) {
+                plog("netplay: player %d is put out of the room by its host\n", k + 1);
+                say_kicked(cl[k].addr);
+                cl[k].used = false;
+                rev++; last_lobby = 0;
+            }
         // a client that went silent has gone; the others move up so the players stay 1..n
         for (int k = 1; k < MAX_PLAYERS; k++)
             if (cl[k].used && now - cl[k].last_rx > PEER_TIMEOUT) {
@@ -1921,7 +2075,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                 lb.p[k].lan = cl[k].lan;
                 memcpy(lb.name[k], cl[k].name, NAME_BYTES);
             }
-            lb.battle = battle_bytes(netplay_battle_pick());
+            lb.choice = own_choice();
             for (int k = 1; k < count; k++) { lb.you = (u8)k; send_to(lb, cl[k].addr); }
             u32 ids[MAX_PLAYERS] = {};
             for (int k = 0; k < count && k < MAX_PLAYERS; k++) ids[k] = lb.p[k].id;
@@ -2035,13 +2189,12 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.rev = rev;
     s_start_pkt.ref = s_ref_timed ? START_REF_TIMED : s_ref_want ? START_REF : START_NO_REF;
     s_start_pkt.ref_frame_us = s_ref_frame_us;
-    s_battle = netplay_battle_pick();
-    s_battle.cpus = (u8)std::clamp<int>(s_battle.cpus, 0, tbmap::MOST_TEAMS - s_players);
-    while (s_battle.cpus && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) s_battle.cpus--;
-    if (!s_battle.on || !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) { // no launcher, or someone came in after its choice
+    s_battle = picked;
+    if (!s_battle.on) { // no launcher
         s_battle = battle_that_fits(s_players);
         plog("netplay: no battle picked for %d players: map %d\n", s_players, s_battle.map);
     }
+    s_battle.cpus = (u8)std::max(0, computers_beside(s_players, s_battle));
     s_session_pack = pack;
     s_start_pkt.pack = pack;
     s_start_pkt.wset = wset;
@@ -2274,9 +2427,11 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             last_send = now;
         }
         if (const int w = s_emote_req.exchange(0)) // this machine's quick chat: the host passes it on
-            if (have_host && me > 0 && emote_show(me, w)) send_to(emote_pkt(me, w), host);
-        std::string said;
-        if (have_host && me > 0 && chat_next(me, said) && chat_show(me, said, 0)) send_to(chat_pkt(me, said), host);
+            if (have_host && me > 0 && emote_show(me, w, true)) send_to(emote_pkt(me, w), host);
+        if (have_host && me > 0) {
+            chat_say_next(me);
+            chat_send_due([&](const Chat& line, int) { send_to(line, host); });
+        }
         // to the other clients: punches to both their addresses, so both NATs open
         if (count && now - last_punch > 100) {
             last_punch = now;
@@ -2337,7 +2492,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             }
             if (type == P_CHAT) {
                 const Chat c = read_pkt<Chat>(buf, n);
-                if (c.player != me) chat_show(c.player, chat_clean(c.text, sizeof c.text), 0);
+                if (c.player != me) chat_came(c, c.player, false);
                 continue;
             }
             if (type == P_REJECT) {
@@ -2477,7 +2632,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 }
                 {
                     std::lock_guard<std::mutex> lk(s_pick_mtx);
-                    s_room_battle = battle_from(lb.battle);
+                    s_room_choice = lb.choice;
                 }
                 if (lb.you != me) plog("netplay: you are player %d now\n", lb.you + 1);
                 me = lb.you;
@@ -2664,12 +2819,13 @@ const size_t SAVED_SESSION_MOST = 64u << 20;  // more than a weapon set and a Bu
 
 std::string saved_session_path() { return g_ini_path + ".match"; }
 
-void saved_session_snap(Snap& s) {
+// what it finds: false: the session is of another version of the game, or of other data, and the rest of it is not read
+bool saved_session_snap(Snap& s) {
     s.section("SESS");
     u64 build = build_id(), disc = s_disc;
     s.value(build);
     s.value(disc);
-    if (build != build_id() || disc != s_disc) s.ok = false; // another version of the game, or another disc
+    if (s.ok && (build != build_id() || disc != s_disc)) return false;
     s.section("ROOM");
     s.value(s_mm.server);
     s.value(s_mm.ticket);
@@ -2693,6 +2849,7 @@ void saved_session_snap(Snap& s) {
     s.value(s_ref_frame_us);
     s.list(s_session_wset);
     s.list(s_session_moves);
+    return true;
 }
 
 void save_session() {
@@ -2720,25 +2877,27 @@ void forget_saved_session() {
     if (file_exists(saved_session_path())) file_delete(saved_session_path());
 }
 
-bool load_session() {
+// nullptr: it is read; else why there is no going back to it
+const char* load_session() {
+    const char* const none = "There is no match to go back to.";
     FILE* f = fopen(saved_session_path().c_str(), "rb");
-    if (!f) return false;
+    if (!f) return none;
     std::vector<u8> packed, bytes;
     u8 part[4096];
     while (const size_t n = fread(part, 1, sizeof part, f)) packed.insert(packed.end(), part, part + n);
     fclose(f);
-    if (!unpack_bytes(packed, bytes, SAVED_SESSION_MOST)) return false;
+    if (!unpack_bytes(packed, bytes, SAVED_SESSION_MOST)) return none;
     Snap s(bytes, true);
-    saved_session_snap(s);
-    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players;
+    if (!saved_session_snap(s)) return "That match was played with another version of the game: you can't go back to it.";
+    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players ? nullptr : none;
 }
 
 // The lobby thread of --rejoin: the seat in the room, and with it all a session needs to begin.
 bool rejoin_session() {
     s_mm = {};
-    if (!load_session()) {
+    if (const char* why = load_session()) {
         forget_saved_session();
-        fail("There is no match to go back to.");
+        fail(why);
         return false;
     }
     if (!open_socket(0)) { fail("Cannot open a UDP socket."); return false; }
@@ -2920,6 +3079,21 @@ void ping_publish(u32 now) { // the chip's copy: the middle one of the last roun
     }
     std::lock_guard<std::mutex> lock(s_ping_mtx);
     s_ping_info = info;
+}
+
+// The host, between the battles of a session: what it picks, to the others (Choice)
+void choice_send() {
+    static HostChoice s_said;
+    static u32 s_said_at;
+    if (s_slot != 0 || !session_between_battles()) return;
+    const u32 now = now_ms();
+    Choice c;
+    init_hdr(c, P_CHOICE);
+    c.choice = own_choice();
+    if (memcmp(&c.choice, &s_said, sizeof s_said) == 0 && now - s_said_at < CHOICE_AGAIN) return;
+    s_said = c.choice;
+    s_said_at = now;
+    for (int j = 1; j < s_players; j++) if (!dropped(j)) send_to(c, s_to[j]);
 }
 
 void ping_send() { // once a second: asks every other player
@@ -3108,12 +3282,14 @@ void check_hashes() {
                 const u32 now = now_ms();
                 if (!s_ref.desync_at) {
                     s_ref.desync_at = now | 1;
+                    session_watch_apart();
                     plog("netplay: fingerprints of players %d and %d differ at frame %u: waiting for the server's "
                          "vote\n", s_slot + 1, j + 1, f);
                 }
                 const u32 wait = s_ref.keep ? VOTE_WAIT_KEPT_MS : VOTE_WAIT_MS;
                 if ((s32)(now - s_ref.desync_at) < (s32)wait) continue; // (desync_at may be now + 1)
             }
+            session_watch_apart();
             char b[128];
             snprintf(b, sizeof b, "desync at frame %u (the games of players %d and %d diverged)", f, s_slot + 1, j + 1);
             end_session(b, b, BYE_FATAL);
@@ -3378,10 +3554,15 @@ void receive() {
         }
         if (type == P_CHAT) { // typed chat: the same way
             const Chat c = read_pkt<Chat>(buf, n);
-            const std::string t = chat_clean(c.text, sizeof c.text);
-            if (s_slot == 0 && k > 0 && chat_show(k, t, CHAT_RELAY_GAP))
-                for (int j = 1; j < s_players; j++) if (j != k && !dropped(j)) send_to(chat_pkt(k, t), s_to[j]);
-            if (s_slot != 0 && k == 0 && c.player != s_slot) chat_show(c.player, t, 0);
+            if (s_slot == 0 && k > 0) chat_came(c, k, true);
+            if (s_slot != 0 && k == 0 && c.player != s_slot) chat_came(c, c.player, false);
+            continue;
+        }
+        if (type == P_CHOICE) { // the host picks the next battle
+            if (n < (int)sizeof(Choice) || k != 0) continue;
+            const Choice said = read_pkt<Choice>(buf, n);
+            std::lock_guard<std::mutex> lk(s_pick_mtx);
+            s_room_choice = said.choice;
             continue;
         }
         if (type == P_PING) { // the ping chip's echo
@@ -3715,7 +3896,6 @@ static Plan parse_args(int argc, char** argv) {
         else if (a == "--server" && i + 1 < argc) server = argv[++i];
         else if (a == "--delay" && i + 1 < argc) delay = std::max<int>(0, std::min<int>(atoi(argv[++i]), MAX_DELAY));
         else if (a == "--exit-after-session") s_exit_after = true;
-        else if (a == "--version" && i + 1 < argc) s_version = argv[++i];
     }
     if (port <= 0 || port > 65535) port = DEFAULT_PORT;
     return pl;
@@ -3741,8 +3921,9 @@ static void start_lobby(const Plan& p) {
     s_start_req = false;
     s_emote_req = 0;
     memset(s_emote_at, 0, sizeof s_emote_at);
-    memset(s_chat_at, 0, sizeof s_chat_at);
-    { std::lock_guard<std::mutex> lk(s_chat_mtx); s_chat_req.clear(); s_chat_feed.clear(); }
+    { std::lock_guard<std::mutex> lk(s_chat_mtx); s_chat_req.clear(); }
+    s_chat_out.clear();
+    chat::forget();
     s_worker_done = false;
     s_worker_ok = false;
     publish([&](LobbyInfo& L) {
@@ -3763,6 +3944,8 @@ static u64 data_id() {
     const u64 of_maps = made_maps::hash(), of_files = disc_files_hash();
     return fnv(&of_files, sizeof of_files, fnv(&of_maps, sizeof of_maps));
 }
+
+void netplay_version(const std::string& version) { s_version = version; }
 
 void netplay_ids(u64& build, u64& data, int& proto) {
     proto = PROTO;
@@ -3808,34 +3991,38 @@ LobbyInfo netplay_lobby() {
 }
 
 void netplay_lobby_start() { s_start_req = true; }
+void netplay_kick(u32 id) { s_kick_req = id; }
 void netplay_set_battle(const BattleSetup& b) { std::lock_guard<std::mutex> lk(s_pick_mtx); s_battle_pick = b; }
 BattleSetup netplay_battle() { return s_active ? s_battle : BattleSetup{}; }
 void netplay_set_rules(const MatchRules& r) { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules_pick = r; s_rules_picked = true; }
 MatchRules netplay_rules() { return s_active ? s_rules : MatchRules{}; }
 BattleSetup netplay_battle_pick() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_battle_pick; }
 std::string netplay_room_set() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_room_set; }
-BattleSetup netplay_room_battle() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_room_battle; }
+RoomChoice netplay_room_choice() {
+    HostChoice said;
+    if (netplay_active() ? netplay_local_slot() == 0 : netplay_lobby().host) said = own_choice();
+    else { std::lock_guard<std::mutex> lk(s_pick_mtx); said = s_room_choice; }
+    RoomChoice choice;
+    choice.battle = battle_from(said.battle);
+    choice.rules = MatchRules{(u8)(std::min)(said.rules & 3, 2), (u8)(said.rules >> 2 & 1), (u8)(said.rules >> 3 & 1)};
+    choice.map = said.pack ? battle_maps::row_of_level_file(said.pack) : choice.battle.map;
+    choice.bases = std::min<int>(said.bases, tbmap::MOST_TEAMS);
+    choice.level.assign(said.level, strnlen(said.level, sizeof said.level));
+    return choice;
+}
 
 bool netplay_emote(int what) {
-    if (what < 1 || what > EMOTE_COUNT || !(s_active || s_worker.joinable())) return false;
+    if (what < 1 || what > chat::PHRASES || !(s_active || s_worker.joinable())) return false;
     s_emote_req = what;
     return true;
 }
 
 bool netplay_chat(const char* text) {
     if (!text || !(s_active || s_worker.joinable())) return false;
-    const std::string t = chat_clean(text, strlen(text));
-    if (t.empty()) return false;
+    const std::string t = chat_text::clean(text, strlen(text));
     std::lock_guard<std::mutex> lk(s_chat_mtx);
-    if (s_chat_req.size() < 4) s_chat_req.push_back(t);
-    return true;
-}
-
-bool netplay_chat_take(std::string& line) {
-    std::lock_guard<std::mutex> lk(s_chat_mtx);
-    if (s_chat_feed.empty()) return false;
-    line = s_chat_feed.front();
-    s_chat_feed.pop_front();
+    if (t.empty() || s_chat_req.size() >= CHAT_LINES_WAITING) return false;
+    s_chat_req.push_back(t);
     return true;
 }
 
@@ -4038,7 +4225,10 @@ void ref_dropped() { // the server says why (servers before 117 don't)
     case tbm::REF_WHY_TOO_FAR:
     case tbm::REF_WHY_BEHIND: why = "this machine fell too far behind the others (slow PC or connection)"; break;
     case tbm::REF_WHY_LOADING: why = "this machine took too long to load"; break;
-    case tbm::REF_WHY_DESYNC: why = "this machine's game went out of step with the others (desync)"; break;
+    case tbm::REF_WHY_DESYNC:
+        session_watch_apart();
+        why = "this machine's game went out of step with the others (desync)";
+        break;
     default: break;
     }
     end_session(why, nullptr, BYE_LOST);
@@ -4870,14 +5060,16 @@ void netplay_sync() {
     if (s_warp && warp_frame()) return;
     if (!s_active) return;
     if (const int w = s_emote_req.exchange(0)) // this machine's quick chat: the host to everyone, a client to it
-        if (emote_show(s_slot, w)) {
+        if (emote_show(s_slot, w, true)) {
             for (int j = s_slot ? 0 : 1; j < (s_slot ? 1 : s_players); j++)
                 if (!dropped(j)) send_to(emote_pkt(s_slot, w), s_to[j]);
         }
-    std::string said;
-    if (chat_next(s_slot, said) && chat_show(s_slot, said, 0))
+    choice_send();
+    chat_say_next(s_slot);
+    chat_send_due([](const Chat& line, int except) {
         for (int j = s_slot ? 0 : 1; j < (s_slot ? 1 : s_players); j++)
-            if (!dropped(j)) send_to(chat_pkt(s_slot, said), s_to[j]);
+            if (j != except && !dropped(j)) send_to(line, s_to[j]);
+    });
     if (s_steps.is_on()) { steps_vblank(); return; }
     if (s_ref.on) { ref_sync(); return; } // the match server decides the inputs
     // 1. schedule this machine's pad for frame + delay

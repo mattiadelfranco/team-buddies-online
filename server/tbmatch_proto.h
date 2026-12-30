@@ -54,6 +54,14 @@
 //                        the room of a match that sends the server nothing else.
 //   BATTLES    maps server->s 54   as HISTORY: the battles that changed since the last one it had.
 //   BATTLES_PAGE s->maps server    those battles: see "history" below.
+//   HOST_CAN   s->c 19   answers the host's ABOUT: what this server does for a room's host (HostCan).
+//   KICK       c->s 39   host only: puts the player with this id (IDENT) out of the room, which it can't enter again: neither
+//                        its address nor, if it is registered, its account. Sent again until KICKED.
+//   KICKED     s->c 22   that player is out. The player itself hears ERROR KICKED, at once and whenever it asks again.
+//   SEATS      c->s 43   the room's host says how many players it takes and who has its map's bases (Seats). No reply; when it
+//                        changes, and again now and then in the lobby. QUICK then finds only rooms with a base for one more.
+//   LIST_SEATS c->s 110  LIST_ALL's request again, for that. Answered with ROOMS_SEATS alone.
+//   ROOMS_SEATS s->c 111 the Seats of each room of ROOMS_ALL, as HOSTS.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
@@ -63,7 +71,9 @@
 //   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
 //   BATTLE, BATTLES and BATTLES_PAGE too: an older server drops them, and an older game's matches have no battles.
 //   REF_TIMED_INPUTS too: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
-//   REF_OWN_TICK came last: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
+//   SEATS, LIST_SEATS and ROOMS_SEATS too: an older server drops them, and an older game's room has no Seats (all 0).
+//   REF_OWN_TICK came later: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
+//   HOST_CAN, KICK and KICKED came last: an older server never says HOST_CAN (don't offer it then), an older game drops it.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -152,6 +162,12 @@ enum Type : uint8_t {
     T_BATTLE,
     T_BATTLES,
     T_BATTLES_PAGE,
+    T_HOST_CAN,
+    T_KICK,
+    T_KICKED,
+    T_SEATS,
+    T_ROOMS_SEATS,
+    T_LIST_SEATS,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -175,6 +191,7 @@ enum ErrorCode : uint8_t {
     ERR_NOT_HOST,        // START from a non-host
     ERR_NEED_PLAYERS,    // START with fewer than 2 members
     ERR_LOBBY_EXPIRED,   // the lobby never started in time: sent just before ERR_ROOM_CLOSED (older games skip it)
+    ERR_KICKED,          // the host put you out of that room (KICK), for good
 };
 
 #pragma pack(push, 1)
@@ -202,7 +219,7 @@ struct Find {
     uint64_t cookie;
     uint8_t mode;
     char code[CODE_LEN]; // MODE_JOIN only
-    uint64_t build;      // game build fingerprint (must match the room's)
+    uint64_t build;      // fingerprint of the game's version and build (must match the room's)
     uint64_t disc;       // disc fingerprint (must match the room's)
     Addr4 lan;           // the game's LAN address; only private ranges are passed on
 };
@@ -306,9 +323,12 @@ struct Others {        // players waiting in open public rooms (as ROOMS counts 
     uint8_t both;      // build and disc differ: the other region's disc (USA / Europe), or another version
 };
 
+const int BETA_BITS = 5, PROTO_BITS = 16 - BETA_BITS;
 struct About {         // what a game runs, for people: the fingerprints alone decide who can play together
     uint8_t version[3]; // the launcher's version (0.15.0); 0.0.0 = not known (a game started without the launcher)
-    uint16_t proto;    // the game's online protocol (PROTO, game/online/netplay.cpp); 0 = nothing is known (an older game)
+    uint16_t proto : PROTO_BITS; // the game's online protocol (PROTO, game/online/netplay.cpp); 0 = nothing is known (an older game)
+    uint16_t beta : BETA_BITS;   // the 3 of 0.20.0-beta3; 0 = no beta. Games before it read both as one number: a beta's is a larger one,
+                                 // so they say that the host is newer; theirs says 0 for a beta too
     char disc[10];     // the disc's code ("SLUS-00869"), zero-filled
 };
 struct AboutReq {      // ABOUT: a MemberReq that carries it
@@ -319,6 +339,28 @@ struct AboutReq {      // ABOUT: a MemberReq that carries it
     uint8_t slot;
     About about;
     uint64_t mac;
+};
+enum HostCan : uint8_t { HOST_CAN_KICK = 1 };
+struct HostCanDo {     // HOST_CAN
+    Header h;
+    uint64_t ticket;
+    uint32_t room;
+    uint8_t what;      // HostCan
+};
+struct KickReq {       // KICK: a MemberReq that carries it
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    uint32_t id;       // the player's, as its IDENT said it: a seat may be another's by the time this comes
+    uint64_t mac;
+};
+struct Kicked {
+    Header h;
+    uint64_t ticket;
+    uint32_t room;
+    uint32_t id;
 };
 // The match's battle now, or its last one while the players are in the menus.
 const int LEVEL_ID = 64;                    // the most characters of a custom level's id
@@ -376,6 +418,32 @@ struct RoomsAll {
     uint16_t others;   // and those it can't
     uint8_t count;     // entries used in r
     AnyRoom r[LIST_ROOMS];
+};
+
+// Who has the bases of the map a room's host picked so far
+struct Seats {
+    uint8_t players;   // the most the room takes, on any map its host has; 0: it did not say
+    uint8_t bases;     // of the map; 0: none picked
+    uint8_t computers; // computer teams beside the players
+};
+struct SeatsReq {      // SEATS: a MemberReq that carries them
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    Seats seats;
+    uint64_t mac;
+};
+struct SeatsOfRoom {
+    char code[CODE_LEN];
+    Seats seats;
+};
+struct RoomsSeats {
+    Header h;
+    uint64_t ticket;
+    uint8_t count;     // entries used in r
+    SeatsOfRoom r[LIST_ROOMS];
 };
 
 struct Ident {         // IDENT: a MemberReq that carries it
@@ -651,6 +719,7 @@ static_assert(sizeof(Others) == 17, "wire size");
 static_assert(sizeof(About) == 15, "wire size");
 static_assert(sizeof(AboutReq) == 50, "wire size");
 static_assert(sizeof(RoomAbout) == 30, "wire size");
+static_assert(sizeof(HostCanDo) == 19 && sizeof(KickReq) == 39 && sizeof(Kicked) == 22, "wire size");
 static_assert(sizeof(ListAll) == 110, "wire size");
 static_assert(sizeof(RoomsAll) == 291, "wire size");
 static_assert(sizeof(RoomsAll) <= 3 * sizeof(ListAll), "amplification");
@@ -743,13 +812,15 @@ inline void name_clean(char (&name)[NAME_LEN]) {
 
 // ---------------------------------------------------------------- what a game runs, in words
 // The launcher's room list and the game's refusals (a code, an address) say the same thing, from here.
-inline About about_make(const char* version, uint16_t proto, const char* disc) { // version: "0.15.0" ("" = not known)
+inline About about_make(const char* version, uint16_t proto, const char* disc) { // version: "0.15.0", "0.20.0-beta3" ("" = not known)
     About a;
     memset(&a, 0, sizeof a);
-    unsigned v[3] = {};
-    if (sscanf(version, "%u.%u.%u", &v[0], &v[1], &v[2]) == 3 && v[0] < 256 && v[1] < 256 && v[2] < 256)
+    unsigned v[3] = {}, beta = 0;
+    if (sscanf(version, "%u.%u.%u-beta%u", &v[0], &v[1], &v[2], &beta) >= 3 && v[0] < 256 && v[1] < 256 && v[2] < 256) {
         for (int i = 0; i < 3; i++) a.version[i] = (uint8_t)v[i];
-    a.proto = proto;
+        a.beta = beta < 1u << BETA_BITS ? beta : (1u << BETA_BITS) - 1;
+    }
+    a.proto = proto & ((1u << PROTO_BITS) - 1);
     for (size_t i = 0; i < sizeof a.disc && disc[i]; i++) a.disc[i] = disc[i];
     return a;
 }
@@ -761,9 +832,18 @@ inline About about_clean(About a) { // from the wire: a disc code is capital let
     }
     return a;
 }
-inline std::string about_version(const About& a) { // "0.15.0", "" = not known
+inline std::string about_version(const About& a) { // "0.15.0", "0.20.0-beta3", "" = not known
     if (!a.version[0] && !a.version[1] && !a.version[2]) return "";
-    return std::to_string(a.version[0]) + "." + std::to_string(a.version[1]) + "." + std::to_string(a.version[2]);
+    return std::to_string(a.version[0]) + "." + std::to_string(a.version[1]) + "." + std::to_string(a.version[2]) +
+           (a.beta ? "-beta" + std::to_string(a.beta) : "");
+}
+inline int about_order(const About& a, const About& b) { // above 0: a's version came after b's
+    const int c = memcmp(a.version, b.version, sizeof a.version);
+    const int definitive = 1 << BETA_BITS; // it comes after all of its betas
+    return c ? c : (a.beta ? a.beta : definitive) - (b.beta ? b.beta : definitive);
+}
+inline bool about_newer(const About& a, const About& b) { // a's game came after b's, as far as the two say
+    return a.proto != b.proto ? a.proto > b.proto : about_order(a, b) > 0;
 }
 inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" = not known
     const std::string code(a.disc, strnlen(a.disc, sizeof a.disc));
@@ -771,6 +851,8 @@ inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" =
     const char* region = code.compare(0, 4, "SLUS") == 0 ? "USA " : code.compare(0, 4, "SCES") == 0 ? "European " : "";
     return region + ("disc (" + code + ")");
 }
+// what a player whom the host put out of its room is told (ERR_KICKED); the launcher knows it by these words
+inline const char* const KICKED_WORDS = "The host kicked you out of this room: you can't come back to it.";
 // Why `mine` can't join a room whose host runs `host`, and what to do about it; same: SameFlags
 inline std::string about_mismatch(const About& mine, const About& host, uint8_t same) {
     if (!host.proto) { // a game from before About: 0.15.0 or older
@@ -783,10 +865,10 @@ inline std::string about_mismatch(const About& mine, const About& host, uint8_t 
     if (other_disc) // the code of this one only where the region does not tell them apart
         s = "This room needs the " + hd + ": you have the " +
             (hd.substr(0, hd.find('(')) != md.substr(0, md.find('(')) ? md.substr(0, md.find(" (")) : md) + ".";
-    const int c = memcmp(host.version, mine.version, 3);
+    const int c = about_order(host, mine);
     const bool versions = !hv.empty() && !mv.empty() && c != 0;
     if (host.proto != mine.proto || (versions && !other_disc && !(same & SAME_BUILD))) {
-        const bool newer = host.proto != mine.proto ? host.proto > mine.proto : c > 0;
+        const bool newer = about_newer(host, mine);
         if (!s.empty()) s += " ";
         if (versions && newer == (c > 0))
             s += newer ? "The host has version " + hv + ", you have " + mv + ": update to play together."

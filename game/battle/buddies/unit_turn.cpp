@@ -22,7 +22,6 @@ const u32 SETUP = ra(0x8004B394u);                   // how the match was set up
 const u32 BATTLE_WAITS = ra(0x800C0460u);            // 1: while its only player looks about
 const u32 END_FLAGS = ra(0x800BDF7Cu);               // how the battle is ending, a bit each:
 constexpr u32 SHOWS_OUTCOME = 0x3000;                // either of these: its units show what they think of it
-const u32 LOUDNESS_OF_EFFECTS = ra(0x8004CF56u);     // s16, as the player set it
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 STEPS_A_COUNT = 32;                    // the numbers for the battle's end grow by one in so many
@@ -61,7 +60,7 @@ void chatter(CPU* c, u32 buddy) {
 void carry_shield_sound(u32 buddy) {
     if (!unit::shield_sound(buddy)) return;
     sounds::move(unit::shield_sound(buddy), unit::x.at(buddy));
-    played_sound::loudness.set(unit::shield_sound(buddy), (s16)((s16)mem_read16(LOUDNESS_OF_EFFECTS) / 2));
+    played_sound::loudness.set(unit::shield_sound(buddy), sounds::LOUDEST / 2);
 }
 
 void grow_older(u32 buddy) {

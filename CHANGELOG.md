@@ -2,9 +2,43 @@
 
 ## Unreleased
 
+### Added
+- **The host can kick a player out of the room**: in the waiting room of the launcher, the X beside each player, which asks before it
+  does. Whoever is kicked is told so and can't come back to that room, and neither can anyone on the same internet connection.
+- **Problem reports, if you want them**: the first time, the launcher asks whether it may send us a report when the game closes by
+  itself, stops, runs slowly or loses an online match. A report says what went wrong, the framerate, the ping and what the PC is made of
+  (processor, memory, graphics card), never who you are, your files or your chat. Nothing is sent unless you say yes. *Settings* has
+  the switch, and shows you the last report as it was sent.
+- **The room's chat is in the battle too**: press T, write, Enter. What the others say shows for a few seconds above *MENU*, and the
+  conversation goes on in the room after the battle. With a controller: Start, *Write in the chat*, and one of the four phrases. You can
+  mute a player, change the key, or turn it off (*Settings > Game > Chat in battle*). Accented letters work, in the launcher too. Online:
+  every player needs this version.
+
 ### Changed
+- **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join
+  says which version its host has, with the beta's number. When yours is the older one and an update is out, *Update* is beside the room.
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
+- **The seats of a room say what is going on**: one for each base of the map, with who has it: a player, a computer team, or nobody yet.
+  A line under them counts them. The open rooms say the same, once the match server is updated.
+- **Computer teams are never more than the bases left**: the choice stops at what the map has room for and says why, online and in
+  Offline Battle. When someone comes in, or the map changes, the teams too many go by themselves and the launcher says so.
+- **A match no longer starts when you are more than the map's bases**, and the map is no longer changed behind your back: everyone in the room reads why
+  nothing starts. The map picker says how many bases each map has and which ones are too small for you.
+- Quick Match looks for a room whose map has a base for you.
+- The others in a room see the match's rules too, and what the host changes has a mark for a few seconds.
+- The battle's menu no longer has *Controls: Type A, B or C*, which swapped jump, fire and break crate whatever the keys chosen in the launcher.
+  What each key and button does is chosen in *Settings*, *Buttons* alone. Online: every player needs this version.
+
+### Fixed
+- **After a battle, the others in the room see what the host picks for the next one**: map, type, limit, everything. It stayed at the battle before.
+- A map that you do not have shows with its own name while the host picks it, not with another map's. After a battle on a custom map, the host is offered only
+  the maps that everyone in the match can play.
+- In the battle's menu a volume that is dragged with the mouse no longer changes the ones above and below it.
+- **The Death Ray turret goes quiet when it stops shooting.** Every shot left behind a hum that never ended, and after a dozen of them other sounds
+  went missing. The same goes for every turret, vehicle and weapon that sounds for as long as it shoots: the sound ends when whoever
+  shoots lets go, gets out, dies or runs out of ammunition, and when the turret is destroyed.
+- The effects and speech volumes of a battle count at once for the sounds that are playing too, not only for the next ones: at zero they are silent.
 
 ## 0.20.0-beta2 - 2026-12-30
 

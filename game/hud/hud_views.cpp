@@ -244,6 +244,12 @@ bool hud_view_orders_place(int& right, int& top) {
 }
 float hud_view_boxes_unit(double vh) { return unit_of(hud_hd_unit(vh), s_shown.empty() ? 0 : s_layout, 0.5f); }
 
+ChatPlace hud_view_chat_place() {
+    const float MARGIN = 34, RADAR_ENDS = 28 + 2 * 122 + 26, COUNTER = 88, MENU_BUTTON = 14 + 54, SPACE = 14, ZONES = 76;
+    const bool has_zones = !s_shown.empty() && !s_shown.front().zones.empty();
+    return {MARGIN + (has_zones ? ZONES : 0), RADAR_ENDS, MARGIN + (float)hud_view_rows() * COUNTER + MENU_BUTTON + SPACE};
+}
+
 ListPlace hud_view_list_place(int px0, int py0, double vw, double vh, int rows) {
     const float MANY_ROWS_UNIT = 0.8f, LEAST_BESIDE_SCORES = 0.7f;
     const int FEW_ROWS = 6;

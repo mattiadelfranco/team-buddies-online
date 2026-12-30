@@ -37,7 +37,7 @@ PlayStation file name and holding its raw 8 KB blocks. The game sees an ordinary
 files; the previous version of a save it overwrites or deletes goes to `backup\`. Old `memcards\cardN.mcd`
 images are split into files on the first start and kept as `cardN.mcd.migrated`.
 
-The story alone uses them. What the pause menu of a battle sets (controls, vibration, camera, sound levels) is in
+The story alone uses them. What the pause menu of a battle sets (vibration, camera, sound levels) is in
 `teambuddies.ini`, in the `battle_` lines; the first time, it is taken from the story's save.
 
 ## Settings (`teambuddies.ini`)
@@ -146,7 +146,7 @@ between PlayStation, Xbox and keyboard glyphs to match the device you last used.
 Hotkeys: F1 anti-aliasing, F2/F3 internal resolution, F4 widescreen hack, F5 smooth output, F6 aspect ratio,
 F7 texture filtering and F8 true color (both in Story Mode only), F9 online play, F10 frame rate (original / the configured rate),
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
-Online, Shift+F1 to F4 are quick chat (below).
+Online, T opens the chat, and Shift+F1 to F4 are quick chat (below).
 
 ### Orders with the mouse
 
@@ -212,8 +212,9 @@ for the scores above it, the points are a column of the list.
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
-report it with every player's `teambuddies.log`. Everyone needs the same version of the game; an older version
-cannot join a newer one. Nobody needs the disc, and who has it plays with who has not.
+report it with every player's `teambuddies.log`. Everyone needs exactly the same version of the game, to the
+last number and the same beta: with another one you can't join, and the launcher says which version the host has.
+Nobody needs the disc, and who has it plays with who has not.
 
 ### Getting into a game
 
@@ -242,6 +243,9 @@ the battle. After the battle (and its results) the game window goes away and the
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
 it; *Leave* ends the session.
 
+Until the match starts the host can kick a player out with the X beside them. That player can't come back to the room by its code, the
+list or Quick Match, and neither can anyone on the same internet connection. A match server that is too old for this shows no X.
+
 ### Waiting room
 
 A room opened with F9 or the command line has its waiting room in the game's window. It shows the room
@@ -254,8 +258,18 @@ The same window says why a session ended, and, when the game was opened without 
 chosen in the launcher.
 
 Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room;
-Shift+F1 to F4 say the same at any time, battles included. Everyone sees it at the top of the screen for a few
-seconds.
+Shift+F1 to F4 say the same at any time, battles included.
+
+### Chat in battle
+
+The room's conversation goes on in the battle and back in the room after it. What the others say shows at the left of the screen,
+above *MENU*, for a few seconds. T opens the chat (*Settings > Buttons* in the launcher changes the key): it shows the last lines said,
+Enter sends what you write, Esc closes. While it is open your keys and controller do not move your buddy; the battle goes on for everyone.
+
+- With a controller: Start, then *Write in the chat*; left and right choose one of the four quick chat phrases, Cross / A says it.
+- Click a player's name beside *MUTE* to read them no more, until you leave the room; click it again to undo.
+- A line has up to 80 letters, accented ones too. After four lines in a row, one goes out every second and a half.
+- *Settings > Game > Chat in battle* in the launcher, or *Show the chat* in the battle's menu, turns it off (`online_chat`).
 
 ### Picking the battle
 
@@ -293,7 +307,7 @@ seconds.
 - Over the buddy each player steers, everyone sees that player's nickname (your own in yellow; `[GUEST]` before it without an account).
 - START (or the MENU button above health and ammo) in a battle does not pause the game: it opens the menu only on
   your screen (CONTINUE, EFFECTS and MUSIC for your PC's sound, LEAVE MATCH) and the battle goes on for everyone,
-  your buddies standing still until you close it. The game's own options (camera, controls, its sound levels) are
+  your buddies standing still until you close it. The game's own options (camera, its sound levels) are
   the match's, so they are set offline. Leaving lets the others play on;
   the host's leaving ends the match for everyone. The battle against the computer started from the launcher has the
   same menu (LEAVE BATTLE goes back to the launcher).

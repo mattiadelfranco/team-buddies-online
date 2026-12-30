@@ -706,7 +706,7 @@ void poll_input() {
     const bool focus = plat_focused();
     wheel_tick();
     mouse_hud_tick();
-    if (focus) {
+    if (focus && !chat_box_is_open()) { // else they are letters
         for (int a = 0; a < BA_FAST; a++) if (bind_key_held(a)) g_pads[0].buttons |= bind_bit(a);
     }
     // button prompts follow whichever device was used last (or the ini choice)
@@ -823,6 +823,7 @@ void poll_input() {
     if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
+    chat_box_input();     // while the player writes in the online chat the battle gets nothing from here
     order_pointer_input(); // orders with the mouse: the orders button and the pause's are its own while one is given
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick

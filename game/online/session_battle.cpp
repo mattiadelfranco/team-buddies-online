@@ -6,6 +6,7 @@
 #include "game/battle/match/next_frame.h"
 #include "game/recompiled/region.h"
 #include "snapshot.h"
+#include "shared/battle_places.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
 #include "game/menus/waiting_screen.h"
@@ -44,7 +45,7 @@ BattleSetup battle_in(const PadState& pad, const tbmap::TeamStars& stars) {
 
 bool can_be_played(const BattleSetup& battle, int players) {
     return battle.on && battle.type < tbmap::BATTLE_TYPE_COUNT && battle.limit < BATTLE_LENGTHS && battle.toys <= TOYS_SET &&
-           most_teams_of(battle.map, battle.type) >= players;
+           computers_beside(players, battle) != battle_places::TOO_MANY;
 }
 
 // The host's next battle, a frame of its pad; the two frames before said the stars, if a team has any
@@ -61,10 +62,6 @@ BattleSetup wait_for_host(int players) {
         plog("session: map %d has no battle of type %d for %d players: another one is waited for\n", battle.map, battle.type, players);
         stars = {};
     }
-}
-
-int computers_beside(int players, const BattleSetup& battle) {
-    return std::clamp(std::min(most_teams_of(battle.map, battle.type), TEAMS_AT_MOST) - players, 0, (int)battle.cpus);
 }
 
 // Of two to four players, one who left has a team of the computer's in the next battle. Of five or six, a team that stands still
@@ -102,7 +99,7 @@ void session_battle_start() {
 
     s_now.players = players;
     s_now.battle = battle;
-    s_now.battle.cpus = (u8)computers_beside(players, battle);
+    s_now.battle.cpus = (u8)std::max(0, computers_beside(players, battle));
     s_now.teams = players + s_now.battle.cpus;
     s_now.computers = teams_left_to_computer(players);
     std::vector<BattleTeam> teams = teams_of(players, s_now.battle.cpus, battle.stars);

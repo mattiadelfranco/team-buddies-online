@@ -33,6 +33,12 @@ constexpr SpokenVoice voice_numbered(s16 number) {
 // The next step starts it, as loud as that -> played_sound, 0: no place is free
 u32 start(s16 number, u32 position, s16 loudness);
 
+// s16, of 4096: how loud the player wants what the units say, or the other sounds. It counts for those that are heard already too
+inline s32 volume_of(s16 number) {
+    const u32 OF_EFFECTS = ra(0x8004CF56u), OF_VOICES = ra(0x8004CF58u);
+    return (s16)mem_read16(is_voice(number) ? OF_VOICES : OF_EFFECTS);
+}
+
 inline bool is_over(u32 sound) { return played_sound::pitch(sound) == played_sound::OVER; }
 
 // How many steps a sound that starts now lasts; a step that has begun counts. NEVER_ENDS: it repeats

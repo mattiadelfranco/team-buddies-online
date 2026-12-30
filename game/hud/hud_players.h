@@ -6,3 +6,5 @@
 
 // The rows, in the order of the teams: the players' first, then the computer's. Empty when there is none to show
 std::vector<HdRow> players_of_battle();
+// The colour to write with, on a dark plate, for a player of the session: the team's. Outside a battle, white
+u32 colour_of_player(int player);

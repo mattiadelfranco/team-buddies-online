@@ -510,7 +510,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         InvalidateRect(h, nullptr, FALSE);
         return 0;
     case WM_CHAR:
-        if (plat::s_text_input && w < 128) { app_char((wchar_t)w); InvalidateRect(h, nullptr, FALSE); }
+        if (plat::s_text_input) { app_char((wchar_t)w); InvalidateRect(h, nullptr, FALSE); }
         return 0;
     case WM_DROPFILES: { // files dragged onto the window: the first, a custom level (.tbmap) or the disc
         const HDROP drop = (HDROP)w;

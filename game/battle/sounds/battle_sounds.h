@@ -12,7 +12,7 @@
 
 namespace sounds {
 
-// How loud a sound is, of 4096, before the player's own setting. From this on that setting alone counts
+// How loud a sound is, of 4096, before the player's own setting, which counts as it is heard (sounds::volume_of). None is louder than this
 constexpr s32 LOUDEST = 4095;
 
 // Two lists of sounds, each with its own numbers from 0: the sounds of a battle, and those of its vehicles and special crates
@@ -22,6 +22,9 @@ u32 play_of_vehicle(u32 which, u32 position, s32 loudness = LOUDEST);
 // One of the few sounds a weapon has of its own; not every weapon has them all
 enum WeaponSound : u32 { SHOT = 0, LOADING = 1, HIT = 2, BURST = 4 };
 u32 play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudness = LOUDEST);
+
+// Whether that sound repeats until it is stopped: whoever plays it has to keep its address
+bool goes_on(u32 which, u32 weapon_number);
 
 // Something a unit says, in the voice of its people or of its type. Each voice has a pause of its own, longer or shorter by
 // chance, in which no one says the same again

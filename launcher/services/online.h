@@ -15,6 +15,7 @@ enum OnlineState { ONL_OFF, ONL_ASKING, ONL_OK, ONL_NO_ANSWER, ONL_NO_SERVER };
 struct OnlineRoom {
     std::string code; // 5 letters of tbm::CODE_ALPHABET
     int players = 0;
+    tbm::Seats seats = {};    // how many it takes, and who has its map's bases; all 0: not known
     std::string host;         // the host's name, "" not known; reg: a registered player's
     bool reg = false;
     bool can_join = true;     // the same game build and disc as this game's
@@ -51,11 +52,15 @@ struct RoomView {
     int players = 0;                       // the session's players (the waiting room's count before it)
     int pick[7] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies
     tbmap::TeamStars stars = {};           // and its teams' strength stars
+    int bases = 0;                         // those of its map, 0 not known
+    std::string level;                     // the custom level it is on, by name (pick's map is -1 when it is not on this PC); empty: a map of the game
+    int rules[3] = {1, 0, 1};              // the host's rules: radar, the rivals' health, the server as referee
     int pads = 0;                          // solo: the controllers the game sees
     int count = 0, me = 0, slots = 6, percent = 0;
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms
     std::string code, error;
     std::string name[6]; // nicknames ("" = none chosen)
+    uint32_t kick[6] = {}; // the players that this host can put out of the room: their ids for "kick ID", 0 the others
     bool reg[6] = {};    // the match server knows that player as registered; else a guest
 };
 // BATTLE SELECT's choices as the game sends them (TBMAPS, TBTEXT): each map's records (battle type as the records
@@ -88,10 +93,10 @@ void room_battles_feed(const char* line); // a line as the game sends them, from
 int room_link_open();                 // a local port for the game; 0: none
 std::vector<std::string> room_link_args(int port); // the game's command line for it: unseen, the port, whose child it is
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
-void room_link_send(const char* cmd); // "start", "leave", "emote N"
+void room_link_send(const char* cmd); // "start", "leave", "kick ID", "emote N"
 void room_link_close();
 std::string room_bye();               // why the game's session ended, as it said ("": it did not)
-// the room's chat as the game passes it on (TBCHAT): who (0..5), kind (0 typed, 1 quick chat), the text (ASCII)
+// the room's chat as the game passes it on (TBCHAT): who (0..5), kind (0 typed, 1 quick chat), the text (shared/chat_text.h)
 struct RoomChat { int player = 0, kind = 0; std::string text; };
 const std::vector<RoomChat>& room_chat(); // oldest first, the last 50 (cleared when a game is started)
 void room_chat_feed(int player, int kind, const char* text); // test harness: a line as if the game sent it; player -1: none any more

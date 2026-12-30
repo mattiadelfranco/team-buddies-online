@@ -48,6 +48,7 @@ void plat_yield() { SDL_CPUPauseInstruction(); }
 void plat_debug_out(const char*) {}
 void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Team Buddies", s, s_window); }
 void plat_exit(int code) {
+    session_watch_end(code);
     fflush(stdout);
     _Exit(code); // no static destructors: the audio and watchdog threads are still running
 }
@@ -132,6 +133,14 @@ double platform_refresh_exact() {
 }
 
 // ---------------------------------------------------------------- events
+void plat_text_input(bool is_on) {
+    if (!s_window) return;
+    if (is_on) SDL_StartTextInput(s_window);
+    else SDL_StopTextInput(s_window);
+}
+static void tell_letters(const char* utf8) {
+    while (const Uint32 letter = SDL_StepUTF8(&utf8, nullptr)) chat_letter(letter);
+}
 static void handle_event(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT:
@@ -153,8 +162,9 @@ static void handle_event(const SDL_Event& e) {
         platform_mouse_wheel(n);
         break;
     }
+    case SDL_EVENT_TEXT_INPUT: tell_letters(e.text.text); break;
     case SDL_EVENT_KEY_DOWN:
-        if (e.key.repeat) break;
+        if (chat_key_down(key_by_sdl(e.key.key), e.key.repeat) || e.key.repeat) break;
         if (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)) { platform_toggle_fullscreen(); break; }
         if (e.key.key >= SDLK_F1 && e.key.key <= SDLK_F12) hotkey((int)(e.key.key - SDLK_F1) + 1, (e.key.mod & SDL_KMOD_SHIFT) != 0);
         break;
@@ -195,6 +205,18 @@ Renderer* renderer_create_hardware() {
     return r;
 }
 // SDL GPU does not report video memory: the FPS counter leaves it out
+int graphics_memory_mb() {
+    int most = 0; // Linux, the driver of AMD's cards: of several cards, the one with the most
+    for (int card = 0; card < 8; card++) {
+        const std::string path = "/sys/class/drm/card" + std::to_string(card) + "/device/mem_info_vram_total";
+        FILE* const file = fopen(path.c_str(), "r");
+        if (!file) continue;
+        unsigned long long bytes = 0;
+        if (fscanf(file, "%llu", &bytes) == 1) most = std::max(most, (int)(bytes >> 20));
+        fclose(file);
+    }
+    return most;
+}
 int present_vram_mb() { return -1; }
 double sdl_vram_budget() { return 0; }
 const char* present_backend() { return sdl_backend(); }
@@ -302,8 +324,14 @@ static void watchdog() {
         bool moving = g_dbg_frames != last_frames || alive != last_alive;
         last_frames = g_dbg_frames;
         last_alive = alive;
-        if (moving) { stuck = 0; dumped = false; continue; }
-        if (++stuck < 3 || dumped) continue;
+        if (moving) {
+            if (dumped) plog("watchdog: frames again after %d s\n", stuck);
+            stuck = 0;
+            dumped = false;
+            continue;
+        }
+        stuck++;
+        if (stuck < 3 || dumped) continue;
         dumped = true;
         plog("watchdog: no frame for 3 s, main thread stack:\n");
 #if defined(__linux__) || defined(__APPLE__)

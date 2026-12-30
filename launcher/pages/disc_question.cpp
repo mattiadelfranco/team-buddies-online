@@ -4,10 +4,13 @@
 #include "launcher/ui/plat.h"
 #include "launcher/ui/ui.h"
 #include "launcher/ui/words.h"
+#include "question.h"
 #include <algorithm>
 #include <cmath>
 
-enum { ID_FIRST = 930, ID_SECOND }; // a step's two buttons; app.cpp leaves them free
+using question::given, question::head, question::NO, question::SOON, question::YES;
+
+enum { ID_FIRST = 930 }; // and 931; app.cpp leaves them free
 
 enum Step { CLOSED, ASK, FIND, READY };
 static Step s_step = CLOSED;
@@ -15,13 +18,11 @@ static bool s_have;                           // a CD that works is chosen
 static bool s_just_found;                     // it was chosen here, not in an earlier version
 static std::wstring s_trouble;                // ASK: what is wrong with the CD of an earlier version
 static std::wstring s_refused, s_refused_why; // FIND: the file just chosen is not the CD
-static int s_focus;                           // the button the keys are on: 0 or 1
-static bool s_keys, s_pressed;                // the keys are in use; they pressed it
+static question::Answers s_answers = {ID_FIRST}; // a step's two buttons
 
 static void go(Step step) {
     s_step = step;
-    s_focus = 0;
-    s_pressed = false;
+    s_answers.again();
     s_refused.clear();
     s_refused_why.clear();
     ui::close_popup();
@@ -32,7 +33,7 @@ void disc_question_open(bool have, const std::wstring& trouble) {
     s_have = have;
     s_just_found = false;
     s_trouble = trouble;
-    s_keys = false;
+    s_answers.keys = false;
     go(have ? READY : ASK);
 }
 
@@ -50,46 +51,7 @@ void disc_question_refused(const std::wstring& title, const std::wstring& what) 
     s_refused_why = what;
 }
 
-void disc_question_key(int key) {
-    if (key == NK_BACK || key == NK_PAGE_UP || key == NK_PAGE_DOWN) return;
-    if (key == NK_CHOOSE) s_pressed = s_keys; // the first key only shows where they are
-    else if (s_keys) s_focus = key == NK_LEFT || key == NK_UP ? 0 : key == NK_RIGHT || key == NK_DOWN ? 1 : 1 - s_focus;
-    s_keys = true;
-    ui::request_frame();
-}
-
-// ---------------------------------------------------------------- what the steps are made of
-static bool step_button(int which, Rc r, const std::wstring& label, wchar_t glyph, bool main) {
-    const int id = ID_FIRST + which;
-    const bool clicked = main ? ui::button_hero(id, r, label, glyph) : ui::button_text(id, r, label, glyph);
-    const bool focused = s_keys && s_focus == which;
-    if (focused) ui::stroke(r.inset(-4, -4), col::tertiary, 16, 3);
-    return clicked || (focused && s_pressed);
-}
-
-// The question's own page over the whole window; returns where what is under its title begins
-static float head(const std::wstring& title, const std::wstring& sub, float top) {
-    using namespace ui;
-    look::use_night();
-    fill({0, 0, W, H}, col::surface);
-    look::art("logo", {W / 2 - 110, top, 220, 84});
-    text(title, {40, top + 92, W - 80, 40}, F_HEADLINE, col::on_surface, A_CENTER);
-    const float width = 860, height = text_height(sub, F_BODY, width);
-    text(sub, {(W - width) / 2, top + 136, width, height}, F_BODY, col::on_surface_variant, A_CENTER, true);
-    return top + 136 + height + 18;
-}
-
-// One line of what a way gives, doesn't, or will give soon; returns the next one's top
-enum Given { YES, NO, SOON };
-static float given(Given is, const std::wstring& what, const std::wstring& more, float x, float y, float width) {
-    using namespace ui;
-    circle(x + 13, y + 13, 13, is == YES ? col::success : is == NO ? col::error : col::tertiary);
-    icon(is == YES ? ic::check : is == NO ? ic::close : ic::hourglass, {x, y, 26, 26}, 0xFFFFFFFF);
-    text(what, {x + 38, y, width - 38, 24}, F_TITLE, col::on_surface);
-    const float height = text_height(more, F_BODY_SMALL, width - 38);
-    text(more, {x + 38, y + 24, width - 38, height}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
-    return y + 24 + height + 13;
-}
+void disc_question_key(int key) { s_answers.key(key); }
 
 // ---------------------------------------------------------------- the steps
 // One way to play, on a board of its own, with its button at the foot
@@ -109,7 +71,7 @@ static bool way_board(int which, Rc r, const Way& way) {
                : given(NO, T(L"No original voices"), T(L"The Buddies don't speak. Music and effects are there"), x, y, width);
     way.cd ? given(YES, T(L"Story Mode"), T(L"The missions of the original game"), x, y, width)
            : given(NO, T(L"No Story Mode"), T(L"Its missions are on the CD"), x, y, width);
-    return step_button(which, {x, r.b() - 70, width, 48}, way.button, way.glyph, true);
+    return s_answers.button(which, {x, r.b() - 70, width, 48}, way.button, way.glyph, true);
 }
 
 static DiscQuestionWay ask() {
@@ -176,9 +138,9 @@ static DiscQuestionWay find() {
     y += 72;
     numbered(3, T(L"Choose the file that ends in .cue"), T(L"You can also drag it onto this window."), tx, y, inner);
     const float by = board.b() - 72;
-    const bool chooses = step_button(0, {tx + 44, by, 300, 48}, T(L"Choose the file"), ic::folder, true);
+    const bool chooses = s_answers.button(0, {tx + 44, by, 300, 48}, T(L"Choose the file"), ic::folder, true);
     const std::wstring back = T(L"Back");
-    const bool backs = step_button(1, {tx + 44 + 300 + 16, by + 4, text_width(back, F_LABEL) + 32, 40}, back, 0, false);
+    const bool backs = s_answers.button(1, {tx + 44 + 300 + 16, by + 4, text_width(back, F_LABEL) + 32, 40}, back, 0, false);
     look::use_night();
     text(T(L"Only have the CD itself? First save a copy of it on this PC, with a program that makes BIN and CUE files."),
          {(W - width) / 2, board.b() + 16, width, 44}, F_BODY, col::on_surface_variant, A_CENTER, true);
@@ -201,9 +163,9 @@ static DiscQuestionWay ready() {
     gy = given(SOON, T(L"The original voices"), T(L"They get ready by themselves while you use the launcher"), tx, gy, inner);
     given(SOON, T(L"Story Mode"), T(L"It gets ready after the voices: its page tells you when"), tx, gy, inner);
     const float by = board.b() - 72;
-    const bool plays = step_button(0, {tx, by, 260, 48}, T(L"Go to the game"), ic::play, true);
+    const bool plays = s_answers.button(0, {tx, by, 260, 48}, T(L"Go to the game"), ic::play, true);
     const std::wstring other = T(L"Choose another file");
-    const bool changes = step_button(1, {tx + 276, by + 4, text_width(other, F_LABEL) + 32, 40}, other, 0, false);
+    const bool changes = s_answers.button(1, {tx + 276, by + 4, text_width(other, F_LABEL) + 32, 40}, other, 0, false);
     if (changes) go(FIND);
     return plays ? DISC_WAY_WITH : DISC_WAY_NONE;
 }
@@ -214,6 +176,6 @@ DiscQuestionWay disc_question_draw() {
     const Step step = s_step;
     const DiscQuestionWay way = step == ASK ? ask() : step == FIND ? find() : ready();
     ui::modal_drawing(false);
-    s_pressed = false;
+    s_answers.pressed = false;
     return way;
 }

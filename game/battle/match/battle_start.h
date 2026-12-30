@@ -8,6 +8,9 @@ constexpr int TEAMS_IN_RECORD = 4;                   // the record of a battle h
 constexpr int TEAMS_AT_MOST = tbmap::MOST_TEAMS;
 
 int most_teams_of(int map, int type);                // the bases that map has in a battle of that type, 0: it has none
+// The computer teams of a battle with so many players: of those it asks for, as many as its map has bases left.
+// battle_places::TOO_MANY: the players themselves are more than its bases, and it can't start
+int computers_beside(int players, const BattleSetup& battle);
 
 // The battle that comes next, of `players` players and its computer teams. `record` are the first four, the players' first
 void write_next_battle(const BattleSetup& battle, int players, const std::vector<BattleTeam>& record);

@@ -58,12 +58,12 @@ void quick_resolve() {
         map = fits.map;
         type = fits.type;
     }
-    const int most = std::max({most_teams_of(map, type), 2, players}), room = most - players;
-    const int asked = g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room;
-    const int computers = std::clamp(asked, players > 1 ? 0 : 1, TEAMS_AT_MOST - players);
     q.battle.on = 1;
     q.battle.type = (u8)type;
     q.battle.map = (u8)map;
+    const int alone = players > 1 ? 0 : 1;           // a player alone has a team against them at least
+    q.battle.cpus = (u8)(g_quick.cpus < 0 ? TEAMS_AT_MOST : std::max(g_quick.cpus, alone));
+    const int computers = std::max(alone, computers_beside(players, q.battle));
     q.battle.limit = (u8)std::clamp(g_quick.limit, 0, (int)BATTLE_LENGTHS - 1);
     q.battle.toys = (u8)std::clamp(g_quick.toys, 0, TOYS_SET);
     q.battle.cpus = (u8)computers;
@@ -75,7 +75,7 @@ void quick_resolve() {
         six_offline(q.teams_beyond);
         machine_request_reset();
     }
-    plog("quick battle: map %d, battle type %d, %d players, %d computer teams (the map holds %d)\n", map, type, players, computers, most);
+    plog("quick battle: map %d, battle type %d, %d players, %d computer teams (the map holds %d)\n", map, type, players, computers, most_teams_of(map, type));
 }
 
 // What was played last is over: a battle on this PC, or the rest of one whose session ended. The game goes back to its own

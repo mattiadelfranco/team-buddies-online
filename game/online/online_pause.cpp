@@ -14,13 +14,14 @@
 //   CONTINUE   closes it (so do START, CIRCLE and TRIANGLE)
 //   CAMERA     NORMAL or OVERHEAD         AUTOSWITCH  ON or OFF
 //   EFFECTS, MUSIC, SPEECH                the game's sound levels
-//   CONTROLS   TYPE A, B or C             VIBRATION   ON or OFF
+//   VIBRATION  ON or OFF
 //   MOUSE AIM, AIM ASSIST, MOVE TOWARDS AIM   player 1's mouse (battle_mouse.cpp); online too
 //   EXIT GAME  asks first, then ends the battle as the game's own EXIT GAME did (the battle's state 3)
 // Its words are in the game's language where the disc has more than one (SCES-02986: English, Italian, Spanish).
-// The game's SCREEN POSITION is not there: it moved the PlayStation's picture on a TV and does nothing in a window.
+// The game's CONTROLS, TYPE A, B or C, is not there: it changed what the buttons do behind the launcher's Buttons page, which is where
+// they are chosen. Nor is its SCREEN POSITION: it moved the PlayStation's picture on a TV and does nothing in a window.
 // Online the game's options are the match's, the same on every machine, so they stay as they are; the menu holds the
-// sound this machine plays (effects_volume, music_volume: battle_sound.cpp) and LEAVE MATCH, and the battle goes on under it:
+// sound this machine plays (effects_volume, music_volume: battle_sound.cpp), the chat (chat_box.cpp) and LEAVE MATCH, and the battle goes on under it:
 // while it is open this machine's pad has nothing pressed (its buddies stand still). LEAVE MATCH asks first, then
 // leaves the session (netplay_leave): this game restarts offline and the others play on (when the host leaves the
 // session ends for everyone: the question says so). The launcher's battle against the computer goes on under the
@@ -57,11 +58,11 @@ const u32 OPTIONS = ra(0x8004A9C4u);      // the game's options (six.cpp): see t
 // 80117364, 1 once the level's rules decided it (GAME 800EE79C). Both are cleared when the next battle starts.
 const u32 END_FLAGS = ra(0x800BDF7Cu), END_FRAMES = ra(0x800BDF86u), RULES_DONE = ra(0x80117364u);
 const int END_PROMPT = 176;               // END_FRAMES (u16, since the end) from which CROSS goes on (USA: 211)
-const int CAMERA_OVERHEAD = 4, CONTROL_TYPES = BattleOptions::CONTROL_TYPES, PLAYERS_WITH_MENU = 4;
+const int CAMERA_OVERHEAD = 4, PLAYERS_WITH_MENU = 4;
 
 enum Mode { M_NONE = -1, M_ONLINE, M_SOLO, M_WAIT }; // M_WAIT: the game waits while the menu is open
-enum Row { R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION, R_AIM, R_ASSIST, R_AIM_MOVE,
-           R_EXIT, R_LEAVE,
+enum Row { R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_VIBRATION, R_AIM, R_ASSIST, R_AIM_MOVE,
+           R_WRITE, R_CHAT, R_EXIT, R_LEAVE,
            R_NO, R_YES, R_COUNT };
 
 // what the menu shows: the game thread writes it, the presenter draws it
@@ -94,15 +95,15 @@ u16 s_held;   // buttons down when the menu closed: kept from the game until let
 
 std::vector<int> rows_of(int mode, bool ask, bool mouse) {
     if (ask) return {R_NO, R_YES};
-    std::vector<int> r = mode == M_ONLINE ? std::vector<int>{R_CONTINUE, R_EFFECTS, R_MUSIC}
-                         : std::vector<int>{R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION};
+    std::vector<int> r = mode == M_ONLINE ? std::vector<int>{R_CONTINUE, R_WRITE, R_CHAT, R_EFFECTS, R_MUSIC}
+                         : std::vector<int>{R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_VIBRATION};
     if (mouse) r.insert(r.end(), {R_AIM, R_ASSIST, R_AIM_MOVE});
     r.push_back(mode == M_ONLINE ? R_LEAVE : R_EXIT);
     return r;
 }
 bool mouse_rows() { return s_mode == M_ONLINE || s_player == 0; } // the mouse is player 1's
 bool slider(int r) { return r == R_EFFECTS || r == R_MUSIC || r == R_SPEECH; }
-bool choice(int r) { return r == R_CAMERA || r == R_AUTOSWITCH || r == R_CONTROLS || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
+bool choice(int r) { return r == R_CHAT || r == R_CAMERA || r == R_AUTOSWITCH || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
 // the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting, also online,
 // where the game itself runs in English; in English when the disc's own screen asks)
 int language() { return std::max(0, g_settings.language); }
@@ -117,11 +118,12 @@ const char* row_text(int r, const View& v) {
     case R_EFFECTS: return in(l, "EFFECTS", "EFFETTI", "EFECTOS");
     case R_MUSIC: return in(l, "MUSIC", "MUSICA", "MUSICA");
     case R_SPEECH: return in(l, "SPEECH", "VOCI", "VOCES");
-    case R_CONTROLS: return in(l, "CONTROLS", "COMANDI", "CONTROLES");
     case R_VIBRATION: return in(l, "VIBRATION", "VIBRAZIONE", "VIBRACION");
     case R_AIM: return in(l, "MOUSE AIM", "MIRA COL MOUSE", "APUNTAR CON RATON");
     case R_ASSIST: return in(l, "AIM ASSIST", "MIRA ASSISTITA", "AYUDA AL APUNTAR");
     case R_AIM_MOVE: return in(l, "MOVE TOWARDS AIM", "MUOVI VERSO MIRA", "MOVER HACIA LA MIRA");
+    case R_WRITE: return in(l, "WRITE IN THE CHAT", "SCRIVI IN CHAT", "ESCRIBIR EN EL CHAT"); // online only, as the next
+    case R_CHAT: return in(l, "SHOW THE CHAT", "MOSTRA LA CHAT", "MOSTRAR EL CHAT");
     case R_EXIT: return in(l, "EXIT GAME", "ESCI DAL GIOCO", "SALIR DEL JUEGO");
     case R_LEAVE: return in(l, "LEAVE MATCH", "LASCIA LA PARTITA", "DEJAR LA PARTIDA"); // online only
     case R_NO: return "NO";
@@ -129,11 +131,9 @@ const char* row_text(int r, const View& v) {
     }
 }
 const char* value_text(int r, int v, int l) {
-    static const char* const types[3][3] = {{"TYPE A", "TYPE B", "TYPE C"}, {"TIPO A", "TIPO B", "TIPO C"}, {"TIPO A", "TIPO B", "TIPO C"}};
     switch (r) {
     case R_CAMERA: return v ? in(l, "OVERHEAD", "DALL'ALTO", "ELEVADA") : in(l, "NORMAL", "NORMALE", "NORMAL");
-    case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: return v ? in(l, "ON", "SI", "SI") : in(l, "OFF", "NO", "NO");
-    case R_CONTROLS: return types[l][std::clamp(v, 0, CONTROL_TYPES - 1)];
+    case R_CHAT: case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: return v ? in(l, "ON", "SI", "SI") : in(l, "OFF", "NO", "NO");
     default: return "";
     }
 }
@@ -185,6 +185,7 @@ Titles titles(const View& v) {
 // ---------------------------------------------------------------- the settings
 // a row's setting now: the game's options offline (player s_player), this machine's sound online
 int get_value(int r, int mode) {
+    if (r == R_CHAT) return g_settings.online_chat;
     if (r == R_AIM) return g_settings.mouse_aim;
     if (r == R_ASSIST) return g_settings.aim_assist;
     if (r == R_AIM_MOVE) return g_settings.move_to_aim;
@@ -193,7 +194,6 @@ int get_value(int r, int mode) {
     switch (r) {
     case R_CAMERA: return mem_read8(OPTIONS + 84 + p) != 0;
     case R_AUTOSWITCH: return g_settings.battle.player[p].autoswitch;
-    case R_CONTROLS: return g_settings.battle.player[p].controls;
     case R_VIBRATION: return g_settings.battle.player[p].vibration;
     case R_EFFECTS: return g_settings.battle.effects;
     case R_MUSIC: return g_settings.battle.music;
@@ -202,6 +202,7 @@ int get_value(int r, int mode) {
     }
 }
 void set_value(int r, int v) {
+    if (r == R_CHAT) g_settings.online_chat = v != 0;
     if (r == R_AIM) g_settings.mouse_aim = v != 0;
     if (r == R_ASSIST) g_settings.aim_assist = v != 0;
     if (r == R_AIM_MOVE) g_settings.move_to_aim = v != 0;
@@ -216,7 +217,6 @@ void set_value(int r, int v) {
     const u8 level = (u8)std::clamp(v, 0, 100);
     switch (r) {
     case R_AUTOSWITCH: player.autoswitch = v != 0; break;
-    case R_CONTROLS: player.controls = (u8)((v + CONTROL_TYPES) % CONTROL_TYPES); break;
     case R_VIBRATION: player.vibration = v != 0; break;
     case R_EFFECTS: options.effects = level; break;
     case R_MUSIC: options.music = level; break;
@@ -225,11 +225,8 @@ void set_value(int r, int v) {
     }
     put_options_in_memory(options);
 }
-// a choice row one step on (dir +1 or -1)
-void step_choice(int r, int dir) {
-    const int v = get_value(r, s_mode);
-    set_value(r, r == R_CONTROLS ? v + dir : !v);
-}
+// a choice row goes to its other value
+void step_choice(int r) { set_value(r, !get_value(r, s_mode)); }
 
 // ---------------------------------------------------------------- layout, in window pixels
 // in units of the window's height; a letter takes 6 at most
@@ -408,7 +405,12 @@ void close_menu(u16 now) {
 bool pick(int r, u16 now) {
     switch (r) {
     case R_CONTINUE: close_menu(now); break;
-    case R_CAMERA: case R_AUTOSWITCH: case R_CONTROLS: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: step_choice(r, 1); break;
+    case R_WRITE:
+        close_menu(now);
+        g_settings.online_chat = true; // who hid it and writes wants to see it
+        chat_box_open(platform_pad_used());
+        break;
+    case R_CHAT: case R_CAMERA: case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: step_choice(r); break;
     case R_EXIT: case R_LEAVE: s_ask = true; s_sel = 0; break; // asked first (NO chosen)
     case R_NO: s_ask = false; s_sel = (int)rows_of(s_mode, false, mouse_rows()).size() - 1; break;
     case R_YES:
@@ -437,7 +439,7 @@ void menu_step(u16 now, u16 edge, bool have_mouse, int mx, int my, bool click, b
         const int r = rows[s_sel], cur = get_value(r, s_mode);
         set_value(r, edge & PAD_LEFT ? (cur + 9) / 10 * 10 - 10 : cur / 10 * 10 + 10);
     }
-    if (choice(rows[s_sel]) && (edge & (PAD_LEFT | PAD_RIGHT))) step_choice(rows[s_sel], edge & PAD_LEFT ? -1 : 1);
+    if (choice(rows[s_sel]) && (edge & (PAD_LEFT | PAD_RIGHT))) step_choice(rows[s_sel]);
     if (have_mouse) {
         View v = view_now();
         v.mode = s_mode;
@@ -453,7 +455,7 @@ void menu_step(u16 now, u16 edge, bool have_mouse, int mx, int my, bool click, b
             r.h += 2 * L.unit;
             if (r.in(mx, my)) over = (int)i;
         }
-        if (over >= 0 && (moved || click)) s_sel = over;
+        if (over >= 0 && !(s_dragging && down) && (moved || click)) s_sel = over;   // a slider that is dragged stays the chosen row
         if (click && over >= 0 && slider(rows[over])) s_dragging = true;
         if (!down) s_dragging = false;
         if (s_dragging && slider(rows[s_sel]))

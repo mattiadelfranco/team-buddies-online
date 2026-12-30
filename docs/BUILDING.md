@@ -207,6 +207,9 @@ The scripts write `dist/TeamBuddies-<version>-<system>` and its line in `dist/SH
 files, so settings, logs, saves and anything from the disc never end up in it, and stop when a program is older than its
 source or is the one for tests. They drop the old `SHA256SUMS.txt.sig`: sign after the last one.
 
+Keep the `.pdb` files of every Windows release, and the unstripped programs of the others: the players' problem reports say where the game
+stopped as `TeamBuddiesEU.exe+0x1A2B3C`, and only those files tell which routine it is.
+
 The package also holds the launcher a second time as `TeamBuddies`, once the USA disc's game: the launchers up to 0.17.0
 refuse an update without a program of that name.
 
