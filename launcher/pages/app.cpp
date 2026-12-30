@@ -902,6 +902,11 @@ static void nav() {
         const float pic = it.main ? 34.0f : 22.0f;
         look::art(it.art, {r.x + 30 - 20, r.y + (r.h - pic) / 2, 40, pic});
         text(it.label, {r.x + 60, r.y, r.w - 64, r.h}, it.main ? F_HEAD : F_LABEL, col::on_surface);
+        if (const int waiting = it.page == 6 ? community::waiting_for_update() : 0) { // the player's maps that wait for them
+            const Rc c = {r.r() - 46, r.y + (r.h - 20) / 2, 24, 20};
+            fill(c, col::tertiary_container, 10);
+            text(std::to_wstring(waiting), c, F_LABEL_SMALL, col::on_tertiary_container, A_CENTER);
+        }
         if (sel) look::use_night();
         if (clicked(ID_NAV + it.page, r) && !sel) {
             s_page = it.page;
@@ -4094,7 +4099,25 @@ void app_map_chosen(const std::wstring& path) {
     ui::request_frame();
 }
 
-static community::Files community_files() { return {s_dir, maps_dir(), s_disc.state == 1 ? s_disc.track : std::wstring()}; }
+static std::filesystem::path fs_path(const std::wstring& p) {
+#ifdef _WIN32
+    return std::filesystem::path(p);
+#else
+    return std::filesystem::path(plat::to_utf8(p));
+#endif
+}
+static std::wstring wide_path(const std::filesystem::path& p) {
+#ifdef _WIN32
+    return p.wstring();
+#else
+    return plat::from_utf8(p.string());
+#endif
+}
+
+static community::Files community_files() {
+    const std::filesystem::path earlier = earlier_install_folder(fs_path(s_dir));
+    return {s_dir, maps_dir(), earlier.empty() ? std::wstring() : wide_path(earlier / "maps") + plat::kSep, s_disc.state == 1 ? s_disc.track : std::wstring(), plat::to_utf8(s_version)};
+}
 
 // a file dragged onto the window: a custom level, one to be checked, or the disc
 void app_file_dropped(const std::wstring& path) {
@@ -4182,13 +4205,6 @@ static std::wstring ed_python() {
     return ed_root() + L"python\\python.exe";
 #else
     return ed_root() + L"python/bin/python3";
-#endif
-}
-static std::filesystem::path fs_path(const std::wstring& p) {
-#ifdef _WIN32
-    return std::filesystem::path(p);
-#else
-    return std::filesystem::path(plat::to_utf8(p));
 #endif
 }
 static std::string read_text(const std::wstring& path, size_t most) {
@@ -5237,7 +5253,6 @@ static CommunityApp community_app() {
     a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
     for (const MapRow& m : s_maps)
         if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + T(L"  \u00B7  based on ") + m.made_from, m.base_map, m.host});
-    a.has_disc = s_disc.state == 1;
     a.can_play = !s_game;
     a.map_name = map_name;
     a.base_type = base_type;
@@ -5249,6 +5264,10 @@ static CommunityApp community_app() {
     };
     a.play = solo_open;
     a.make = [] { s_page = 4; community_leave(); ui::request_frame(); };
+    a.update_game = [] {
+        if (s_update == UPD_AVAILABLE) update_dialog_open();
+        else check_updates(); // the menu's foot says how it goes
+    };
     a.remove = [](const std::wstring& file, const std::wstring& name) { map_remove(file, name); };
     return a;
 }

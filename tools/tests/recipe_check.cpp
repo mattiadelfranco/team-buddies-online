@@ -1,10 +1,10 @@
 // recipe_check.cpp - custom levels to recipes and back (launcher/services/recipe.h):
 //   c++ -std=c++17 -O2 -fsanitize=address,undefined -I. -o /tmp/recipe_check tools/tests/recipe_check.cpp
 //       launcher/services/recipe.cpp shared/*.cpp shared/ground/*.cpp      (but shared/settings.cpp and shared/discord_ipc.cpp)
-//   recipe_check [--out <folder>] [--fuzz <n>] [--disc <disc.bin>] <file.tbmap or file.tbrecipe>...
+//   recipe_check [--out <folder>] [--fuzz <n>] [--disc <disc.bin>] [--published <recipe>] <file.tbmap or file.tbrecipe>...
 // Each map: its recipe is made, put together again, compared with the map, and damaged n times (none may crash or give a
 // package other than the recipe's). --out keeps the recipes and what they make. Of a recipe of the first version, which needs the disc,
-// the level is put together first. The exit status is 1 when a map failed.
+// the level is put together first. --published: the recipe that 0.19 made of the next map, whose package must be worked out again from it. The exit status is 1 when a map failed.
 #include "launcher/services/recipe.h"
 #include "shared/level_of_ours.h"
 
@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
     if (sha256((const u8*)abc.data(), 3)[0] != 0xba || sha256((const u8*)two.data(), two.size())[31] != 0xc1) return printf("SHA-256 is wrong\n"), 1;
     if (argc < 2) return 2;
     std::string err, out;
+    std::vector<u8> published;
     FILE* f = nullptr;
     Disc image(nullptr);
     const Source disc = [&](u32 s, std::vector<u8>& b) { return f && image.read(s, b); };
@@ -36,6 +37,7 @@ int main(int argc, char** argv) {
     std::mt19937 rnd(1);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--out")) { out = argv[++i]; continue; }
+        if (!strcmp(argv[i], "--published")) { published = read_all(argv[++i]); continue; }
         if (!strcmp(argv[i], "--fuzz")) { rounds = atol(argv[++i]); continue; }
         if (!strcmp(argv[i], "--disc")) {
             f = fopen(argv[++i], "rb");
@@ -47,6 +49,12 @@ int main(int argc, char** argv) {
         if (needs_disc(map)) {
             const std::vector<u8> of_disc = map;
             if (!build(of_disc, disc, nullptr, map, err)) { printf("FAILED %s: %s\n", argv[i], err.c_str()); bad++; continue; }
+        }
+        if (!published.empty()) {
+            std::vector<u8> of_019;
+            const bool same = published.size() > 44 && package_with_disc(map, of_019, err) && !memcmp(sha256(of_019.data(), of_019.size()).data(), &published[12], 32);
+            published.clear();
+            if (!same) { printf("FAILED %s: not what 0.19 published\n", argv[i]); bad++; continue; }
         }
         Made made;
         const std::vector<u8>& r = made.recipe;

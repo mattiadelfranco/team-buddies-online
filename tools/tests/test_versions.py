@@ -41,6 +41,7 @@ class Versions(unittest.TestCase):
         cls.built = tempfile.TemporaryDirectory()
         cls.check = os.path.join(cls.built.name, "check")
         sources = [os.path.join(ROOT, *p.split("/")) for p in ("launcher/services/update_common.cpp", "launcher/services/earlier_install.cpp",
+                                                               "launcher/services/map_needs.cpp",
                                                                "shared/tbmap.cpp", "shared/tbmap_level.cpp")]
         subprocess.run([CXX, "-std=c++17", "-O1", os.path.join(HERE, "versions_check.cpp"), *sources, "-I" + ROOT, "-o", cls.check], check=True)
 
@@ -75,6 +76,15 @@ class Versions(unittest.TestCase):
 
     def test_a_definitive_version_is_offered_no_beta(self):
         self.assertEqual(self.offered("0.20.0", "v0.21.0-beta1", "v0.20.0"), "v0.20.0")
+
+    def test_a_level_needs_the_newest_of_what_it_uses(self):
+        self.assertEqual(self.ask("needs"), "0.20.0-beta1")
+        self.assertEqual(self.ask("needs", "0.21.0", "no"), "0.20.0-beta1")
+        self.assertEqual(self.ask("needs", "0.21.0", "yes", "0.20.0-beta2", "yes", "0.22.0", "no"), "0.21.0")
+
+    def test_versions_as_players_read_them(self):
+        for version, words in (("0.20.0-beta2", "0.20 beta 2|0.20"), ("0.21.0", "0.21|0.21"), ("0.21.3", "0.21.3|0.21.3"), ("x", "|")):
+            self.assertEqual(self.ask("words", version), words)
 
     def test_the_start_programs_read_the_changelog(self):
         path = os.path.join(self.folder, "CHANGELOG.md")

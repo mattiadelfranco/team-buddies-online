@@ -5,11 +5,15 @@
 ### Added
 - **Random maps**: on the *Maps* page, *Random* has the level editor make a whole map from a seed, without AI and without a connection. A
   slider goes from calm to crazy, and each map has a code: whoever types it gets the same map.
+- **Community maps say which version they are for**. One that needs a newer game is shown with *Update to play it*.
+- **Update for 0.20**, for who shared a map from 0.19: one button on *Share yours* makes it a map that needs no disc and sends it. Whoever still
+  has 0.19 keeps the one before.
 
 ### Changed
 - The *Maps* page shows in one block the ways to make a map by hand and, beside them, those that generate it: *Random* and *With AI*, each
   saying what it takes. It asks for version 0.6.0 of the level editor, which the launcher downloads by itself.
 - Story settings: the texture filter that uses a neural network says that it runs on this PC and sends nothing.
+- A Community map shared from 0.19 can be downloaded with 0.20 only once its author has updated it, with the disc too. Until then it is in the list and says so.
 
 ## 0.20.0-beta1 - 2026-12-30
 
