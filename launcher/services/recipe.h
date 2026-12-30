@@ -71,6 +71,10 @@ struct Made {
 // A package's recipe. False with err set when it can't be made.
 bool make(const std::vector<u8>& package, Made& out, std::string& err);
 
+// The package that a recipe of the first version made of this level: launchers up to 0.19 shared the level with the disc's files in it,
+// and without its weapons, units and models. By its SHA-256 a published map is known to be this one, without the disc.
+bool package_with_disc(const std::vector<u8>& package, std::vector<u8>& out, std::string& err);
+
 bool needs_disc(const std::vector<u8>& recipe);                 // it is of the first version
 
 // The files a recipe needs beside it. False for a damaged recipe.

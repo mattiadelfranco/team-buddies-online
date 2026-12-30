@@ -42,10 +42,15 @@ static bool take(const fs::path& from, const fs::path& to) {
     return false;
 }
 
+fs::path earlier_install_folder(const fs::path& here) {
+    const fs::path folder = (here / "").parent_path();
+    return folder.filename() == INSTALL_FOLDER ? folder.parent_path() / EARLIER_INSTALL_FOLDER : fs::path(); // unpacked by hand elsewhere: on its own
+}
+
 EarlierInstall earlier_install_take_over(const fs::path& here) {
-    const fs::path folder = (here / "").parent_path(), earlier = folder.parent_path() / EARLIER_INSTALL_FOLDER;
+    const fs::path folder = (here / "").parent_path(), earlier = earlier_install_folder(here);
     std::error_code error;
-    if (folder.filename() != INSTALL_FOLDER || fs::exists(folder / kDone, error)) return EARLIER_NONE; // unpacked by hand elsewhere: on its own
+    if (earlier.empty() || fs::exists(folder / kDone, error)) return EARLIER_NONE;
     bool copied = false, failed = false;
     for (const char* name : kPlayers) {
         if (!fs::exists(earlier / name, error) || fs::exists(folder / name, error)) continue;

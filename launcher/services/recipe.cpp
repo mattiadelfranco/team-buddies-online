@@ -391,33 +391,82 @@ bool clean_mp3(const std::vector<u8>& in, std::vector<u8>& out) {
 }
 
 // ---------------------------------------------------------------- recipes
+namespace {
+
+// A level's package, and its files as they are named in it: at its top, or in one folder (tbmap::parse)
+class Package {
+public:
+    tbmap::Map map;
+
+    bool open(const std::vector<u8>& package, std::string& err) {
+        if (!tbmap::parse(package, "", map, err) || !tbmap::unzip(package, m_files, err)) return false;
+        for (const auto& f : m_files) {
+            const size_t name = f.first.find_last_of('/') + 1;
+            if (lower(f.first.substr(name)) == k_manifest) { m_top = f.first.substr(0, name); break; }
+        }
+        return true;
+    }
+    std::vector<u8> named(const char* name) const {
+        std::vector<u8> found;
+        for (const auto& f : m_files)
+            if (!f.first.compare(0, m_top.size(), m_top) && lower(f.first.substr(m_top.size())) == name) found = f.second;
+        return found;
+    }
+    // the first files of what is shared: the manifest, the level (as it is given) and the battles' scripts
+    std::vector<File> first_files(const std::vector<u8>& level) const {
+        std::vector<File> files = {{k_manifest, named(k_manifest)}, {k_level, level}};
+        for (size_t type = 0; type < (size_t)tbmap::BATTLE_TYPE_COUNT; type++)
+            for (const auto& r : map.rules)
+                if (r.first == tbmap::BATTLE_TYPES[type].mode) { files.push_back({script_name(type), r.second}); break; }
+        return files;
+    }
+private:
+    static std::string lower(std::string s) {
+        for (char& c : s) if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        return s;
+    }
+    std::vector<std::pair<std::string, std::vector<u8>>> m_files;
+    std::string m_top;
+};
+
+bool clean_media(u32 kind, const std::string& name, const std::vector<u8>& in, std::vector<u8>& out, std::string& err) {
+    if (kind == 1 ? clean_mp3(in, out) : clean_png(in, out)) return true;
+    err = name + " is not one that can be shared";
+    return false;
+}
+
+}  // namespace
+
+bool package_with_disc(const std::vector<u8>& package, std::vector<u8>& out, std::string& err) {
+    Package p;
+    if (!p.open(package, err)) return false;
+    std::vector<File> files = p.first_files(p.map.level);
+    const auto add = [&](u32 kind, u64 hash, const std::vector<u8>& data) {
+        File f{media_name(kind, hash), {}, true};
+        if (!clean_media(kind, f.name, data, f.data, err)) return false;
+        files.push_back(std::move(f));
+        return true;
+    };
+    if (p.map.loading && !add(0, 0, p.named(k_loading))) return false;
+    if (!p.map.song.empty() && !add(1, 0, p.map.song)) return false;
+    std::sort(p.map.textures.begin(), p.map.textures.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    for (size_t i = 0; i < p.map.textures.size(); i++) {
+        const auto& [hash, picture] = p.map.textures[i];
+        if ((!i || hash != p.map.textures[i - 1].first) && !add(2, hash, picture)) return false;
+    }
+    out = zip(files);
+    return true;
+}
+
 bool make(const std::vector<u8>& package, Made& out, std::string& err) {
     out = Made();
-    tbmap::Map m;
-    std::vector<std::pair<std::string, std::vector<u8>>> all;
-    if (!tbmap::parse(package, "", m, err) || !tbmap::unzip(package, all, err)) return false;
+    Package p;
+    if (!p.open(package, err)) return false;
+    const tbmap::Map& m = p.map;
     level_of_ours::Made level;
     if (!level_of_ours::of(m.level, m.textures, level, err)) return false;
     out.left_out = level.left_out;
-    // the package's files as they are named in it: at its top, or in one folder (tbmap::parse)
-    auto lower = [](std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c = (char)(c + 32); return s; };
-    std::string top;
-    for (const auto& f : all) {
-        const size_t name = f.first.find_last_of('/') + 1;
-        if (lower(f.first.substr(name)) == k_manifest) { top = f.first.substr(0, name); break; }
-    }
-    auto named = [&](const char* name) {
-        std::vector<u8> d;
-        for (const auto& f : all) if (!f.first.compare(0, top.size(), top) && lower(f.first.substr(top.size())) == name) d = f.second;
-        return d;
-    };
-
-    std::vector<File> files;
-    files.push_back({k_manifest, named(k_manifest)});
-    files.push_back({k_level, level.level});
-    for (size_t type = 0; type < (size_t)tbmap::BATTLE_TYPE_COUNT; type++)
-        for (const auto& r : m.rules)
-            if (r.first == tbmap::BATTLE_TYPES[type].mode) { files.push_back({script_name(type), r.second}); break; }
+    std::vector<File> files = p.first_files(level.level);
     if (!m.weapons.empty()) files.push_back({k_weapons, m.weapons});
     const auto add_folder = [&](const char* folder, std::vector<std::pair<std::string, std::vector<u8>>> its) {
         std::sort(its.begin(), its.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
@@ -444,7 +493,7 @@ bool make(const std::vector<u8>& package, Made& out, std::string& err) {
     auto add = [&](u32 kind, u64 hash, const std::vector<u8>& data) {
         const std::string name = media_name(kind, hash);
         std::vector<u8> d;
-        if (!(kind == 1 ? clean_mp3(data, d) : clean_png(data, d))) { err = name + " is not one that can be shared"; return false; }
+        if (!clean_media(kind, name, data, d, err)) return false;
         const Media what{name, (u32)d.size(), sha256(d.data(), d.size())};
         put(beside, kind, 1);
         put(beside, (u32)hash, 4);
@@ -454,7 +503,7 @@ bool make(const std::vector<u8>& package, Made& out, std::string& err) {
         out.media.emplace_back(what, std::move(d));
         return true;
     };
-    if (m.loading && !add(0, 0, named(k_loading))) return false;
+    if (m.loading && !add(0, 0, p.named(k_loading))) return false;
     if (!m.song.empty() && !add(1, 0, m.song)) return false;
     for (const auto& [name, picture] : level.pictures) if (!add(2, name, picture)) return false;
     if (out.media.size() > MAX_MEDIA) { err = "the level has too many pictures"; return false; }
