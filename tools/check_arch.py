@@ -4,7 +4,7 @@
   python3 tools/check_arch.py            check the repository this script is in
   python3 tools/check_arch.py <root>     check another checkout
 
-Four kinds of rule:
+Five kinds of rule:
   includes        the files matched by "sources" may #include "..." only files under "allowed" (path prefixes);
                   a quoted include is looked up next to the file, then in "search" (the builds' -I folders); "exempt" files
                   are not looked at
@@ -12,6 +12,9 @@ Four kinds of rule:
                   whose condition names one of "guards" (and not in its #else)
   addresses       game RAM and code addresses (literals from "low" up to "high") in "sources" only as ra(literal),
                   except in "exempt" files; active only when "requires" exists (game/recompiled/region.h, the European build)
+  forbidden       in "sources", outside "exempt" files, no code matches the regular expression "pattern" (comments and
+                  strings are not looked at); "instead" says what to write, and is printed with each failure. A file's
+                  uses of one text are one line with their number, so that one more of them is a failure too
 A violation listed in the policy's "baseline" (rule id -> list of "file: what") is reported as known, not as a
 failure; a baseline entry no longer found fails, so the baseline only shrinks. Only the standard library is used.
 """
@@ -152,6 +155,20 @@ def check_addresses(root, rule):
     return sorted(set(found))
 
 
+def check_forbidden(root, rule):
+    pattern = re.compile(rule["pattern"])
+    found = []
+    for rel in files_matching(root, rule["sources"]):
+        if any(fnmatch.fnmatchcase(rel, p) for p in rule.get("exempt", [])):
+            continue
+        times = {}
+        for m in pattern.finditer(strip_comments_and_strings(read(root, rel))):
+            what = m.group(1) if pattern.groups else m.group(0)
+            times[what] = times.get(what, 0) + 1
+        found += ["%s: %s x%d" % (rel, what, n) for what, n in sorted(times.items())]
+    return found
+
+
 def second_argument(code, at):
     """the text of a call's second argument; at is just after its opening bracket. '' if it has only one"""
     depth, start, number = 0, at, 0
@@ -176,7 +193,7 @@ PAIR_RE = re.compile(r"\{\s*0x([0-9A-Fa-f]{8})u?\s*,\s*0x([0-9A-Fa-f]{8})u?\s*\}
 
 
 CHECKS = {"includes": check_includes, "guarded_headers": check_guarded_headers,
-          "addresses": check_addresses}
+          "addresses": check_addresses, "forbidden": check_forbidden}
 
 
 def run(root, policy):
@@ -190,7 +207,10 @@ def run(root, policy):
             continue
         allowed = set(baseline.get(rule["id"], []))
         for v in found:
-            (known if v in allowed else failures).append("%s  %s" % (rule["id"], v))
+            if v in allowed:
+                known.append("%s  %s" % (rule["id"], v))
+            else:
+                failures.append("%s  %s%s" % (rule["id"], v, " - " + rule["instead"] if "instead" in rule else ""))
         for stale in sorted(allowed - set(found)):
             failures.append("%s  baseline entry no longer found, remove it: %s" % (rule["id"], stale))
     return failures, known, inactive

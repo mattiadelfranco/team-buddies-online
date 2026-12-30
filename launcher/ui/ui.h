@@ -134,5 +134,9 @@ void close_popup();
 
 // test harness: draw frames into a PNG instead of the window (frame() runs begin/draw/end itself)
 bool snapshot(const std::wstring& png, void (*frame)(), int frames = 1);
+// of what the last frame offered to the selection, how many the arrows never reach (which: where they are; of: out of how many).
+// With TB_LAUNCHER_REACH=1 every snapshot() asks, and says on stderr which screen has some: reach_failed() is true from then on
+int unreachable(std::vector<Rc>* which = nullptr, int* of = nullptr);
+bool reach_failed();
 Rc last_rect(int id);         // where a widget was drawn in the previous frame
 } // namespace ui

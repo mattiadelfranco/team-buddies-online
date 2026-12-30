@@ -9,6 +9,8 @@ namespace ui::detail {
 void frame_start(double dt, bool snap);
 // end_frame: input of this frame used up; true while something animates or asked to be drawn again
 bool frame_finish();
+// snapshot() has drawn the frames of the picture png: what they offer is checked (ui::unreachable)
+void snapshot_drawn(const std::wstring& png);
 // the backend's part of push_clip() and pop_clip(), which ui.cpp keeps count of
 void clip_push(Rc r);
 void clip_pop();

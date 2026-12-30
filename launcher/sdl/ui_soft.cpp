@@ -554,6 +554,7 @@ bool snapshot(const std::wstring& png, void (*frame)(), int frames) {
     s_snap = true;
     for (int i = 0; i < frames; i++) frame();
     s_snap = false;
+    detail::snapshot_drawn(png);
     s_cv = saved;
     return write_png(png, buf.data(), pw, ph);
 }

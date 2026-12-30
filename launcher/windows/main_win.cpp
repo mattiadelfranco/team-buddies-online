@@ -597,7 +597,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (!d.empty() && d.back() != L'\\' && d.back() != L'/') d += L'\\';
         app_shots(d);
         ui::shutdown();
-        return 0;
+        return ui::reach_failed() ? 1 : 0; // TB_LAUNCHER_REACH: a screen has something the arrows do not reach
     }
     ShowWindow(s_hwnd, g_settings.launcher_maximized && show == SW_SHOWNORMAL ? SW_MAXIMIZE : show);
     s_opened = true;

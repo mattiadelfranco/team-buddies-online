@@ -668,7 +668,7 @@ int main(int argc, char** argv) {
         app_shots(plat::from_utf8(d));
         ui::shutdown();
         app_shutdown();
-        return 0;
+        return ui::reach_failed() ? 1 : 0; // TB_LAUNCHER_REACH: a screen has something the arrows do not reach
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "TeamBuddiesLauncher: no display (%s)\n", SDL_GetError());
