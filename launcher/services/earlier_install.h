@@ -11,3 +11,5 @@ enum EarlierInstall {
 };
 // here: the launcher's folder
 EarlierInstall earlier_install_take_over(const std::filesystem::path& here);
+// that version's own folder, only to be read; empty: here is not the folder of an installed launcher
+std::filesystem::path earlier_install_folder(const std::filesystem::path& here);

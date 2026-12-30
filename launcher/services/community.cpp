@@ -24,6 +24,7 @@ static void closesocket(SOCKET s) { close(s); }
 #include "http.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
+#include "map_needs.h"
 #include "recipe.h"
 #include "shared/settings.h"
 #include <algorithm>
@@ -84,7 +85,12 @@ std::string server() {
     return port > 0 && port <= 65535 ? pre + std::to_string(port) : kServer;
 }
 std::string api(const std::string& path) { return server() + "/api/v1/" + path; }
-const std::string kReads = "recipe=" + std::to_string(recipe::VERSION);   // the newest recipes this launcher reads: the server gives older ones without it
+// what the server has to know to choose for this launcher: the newest recipes it reads, and its version. It gives older maps without
+std::string reads() {
+    const std::string recipes = "recipe=" + std::to_string(recipe::VERSION);
+    Lock l(s_mutex);
+    return s_files.version.empty() ? recipes : recipes + "&launcher=" + s_files.version;
+}
 
 void changed() { if (s_changed) s_changed(); }
 void news(const std::wstring& s) { { Lock l(s_mutex); s_news = s; } changed(); }
@@ -140,6 +146,13 @@ const char* const kId = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS
 const char* const kKey = "abcdefghijklmnopqrstuvwxyz0123456789.-_";
 const char* const kLower = "abcdefghijklmnopqrstuvwxyz";
 
+// a recipe of the disc, or one that a later launcher made: this one can't use it
+Barred barred(long long recipe_version, const std::string& needs) {
+    if (recipe_version == recipe::VERSION_OF_DISC) return BY_AUTHOR;
+    Lock l(s_mutex);
+    return recipe_version > recipe::VERSION || map_needs::newer(needs, s_files.version) ? BY_VERSION : FREE;
+}
+
 bool entry(const Json& j, Entry& e) {
     e.id = word(j.get("id"), kId, 1, 40);
     e.key = word(j.get("key"), kKey, 1, 128);
@@ -160,7 +173,8 @@ bool entry(const Json& j, Entry& e) {
     e.base = (int)number(j.get("base"), -1, 45);
     e.downloads = (int)number(j.get("downloads"), 0, 1000000000);
     e.version = (int)number(j.get("version"), 0, 1000000);
-    e.needs_disc = number(j.get("recipe_version"), recipe::VERSION_OF_DISC, recipe::VERSION) == recipe::VERSION_OF_DISC;
+    e.needs = word(j.get("needs"), "0123456789.-beta", 5, 24);
+    e.barred = barred(number(j.get("recipe_version"), recipe::VERSION_OF_DISC, 100), e.needs);
     e.recipe_size = number(j.get("recipe_size"), 0, recipe::MAX_RECIPE_BYTES);
     e.media_size = number(j.get("media_size"), 0, tbmap::MAX_PACKAGE_BYTES);
     return !e.id.empty() && !e.key.empty() && !e.package.empty() && !e.recipe.empty() && e.version > 0;
@@ -378,7 +392,7 @@ void list_page(int page) {
     changed();
     queue(ASKS, [a, page, run] {
         { Lock l(s_mutex); if (run != s_list_run) return; }
-        std::string url = api("maps?page=" + std::to_string(page) + "&sort=" + (a.popular ? "popular" : "new") + "&" + kReads);
+        std::string url = api("maps?page=" + std::to_string(page) + "&sort=" + (a.popular ? "popular" : "new") + "&" + reads());
         if (!a.text.empty()) url += "&q=" + escaped(a.text);
         if (!a.mode.empty()) url += "&mode=" + a.mode;
         if (!a.graphics.empty()) url += "&graphics=" + a.graphics;
@@ -386,47 +400,63 @@ void list_page(int page) {
         int status;
         std::wstring err;
         const bool ok = ask("GET", url, "", "", false, j, status, err);
+        std::vector<Entry> came;
+        if (const Json* m = j.get("maps"))
+            for (const Json& x : m->arr) {
+                Entry e;
+                if (entry(x, e)) came.push_back(std::move(e));
+            }
         Lock l(s_mutex);
         if (run != s_list_run) return; // something else was asked meanwhile
         s_view.loading = false;
         if (!ok) { s_view.error = err; return; }
         if (page == 1) s_view.maps.clear();
-        if (const Json* m = j.get("maps"))
-            for (const Json& x : m->arr) {
-                Entry e;
-                const auto same = [&](const Entry& o) { return o.id == e.id; };
-                if (entry(x, e) && s_view.maps.size() < 5000 && std::none_of(s_view.maps.begin(), s_view.maps.end(), same)) s_view.maps.push_back(e);
-            }
+        for (Entry& e : came) {
+            const auto same = [&](const Entry& o) { return o.id == e.id; };
+            if (s_view.maps.size() < 5000 && std::none_of(s_view.maps.begin(), s_view.maps.end(), same)) s_view.maps.push_back(std::move(e));
+        }
         s_view.more = yes(j.get("more"));
         s_page = page;
     });
+}
+
+// a published recipe, whole; false: it did not come so, and err says it
+bool take_recipe(const std::string& map, int version, const std::string& its_sha, Bytes& recipe, std::wstring& err) {
+    http::Reply r;
+    const std::string url = api("maps/" + map + "/versions/" + std::to_string(version) + "/recipe");
+    if (!send_file("GET", url, "", "", recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200) { err = T(kNoAnswer); return false; }
+    if (!its_sha.empty() && sha(r.body.data(), r.body.size()) != its_sha) { err = T(L"The map didn't arrive whole. Try again."); return false; }
+    recipe.assign(r.body.begin(), r.body.end());
+    return true;
+}
+// the pictures and the music beside it, asked for one by one; answered: false when one did not come
+recipe::Fetch from_server(bool& answered) {
+    return [&answered](const recipe::Media& m, Bytes& out) {
+        http::Reply f;
+        answered = send_file("GET", api("media/" + hex(m.sha)), "", "", m.size, f, &s_done) && f.status == 200;
+        out.assign(f.body.begin(), f.body.end());
+        return answered;
+    };
+}
+std::wstring not_put_together(bool answered, const std::string& why) {
+    return answered ? TF(L"The map couldn't be put together: {0}", {said(why)}) : std::wstring(T(kNoAnswer));
 }
 
 std::wstring do_get(const Entry& want, const std::wstring& instead_of) { // what to say
     Json j;
     int status;
     std::wstring err;
-    if (!ask("GET", api("maps/" + want.id + "?" + kReads), "", "", false, j, status, err)) return status == 404 ? T(L"This map is no longer in the catalogue") : err;
+    if (!ask("GET", api("maps/" + want.id + "?" + reads()), "", "", false, j, status, err)) return status == 404 ? T(L"This map is no longer in the catalogue") : err;
     Entry e; // as it is now: a newer version may be out
     if (!entry(j, e) || e.key != want.key) return T(kNoAnswer);
+    if (e.barred == BY_AUTHOR) return T(L"This map was made with 0.19: its author has to update it first");
+    if (e.barred == BY_VERSION) return T(L"This map needs a newer version of the game: update it first");
     { Lock l(s_mutex); s_view.total = e.recipe_size + e.media_size; }
-    Track disc;
-    if (e.needs_disc && !disc.open(err)) return err;
-    http::Reply r;
-    if (!send_file("GET", api("maps/" + e.id + "/versions/" + std::to_string(e.version) + "/recipe?" + kReads), "", "", recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200)
-        return T(kNoAnswer);
-    if (sha(r.body.data(), r.body.size()) != e.recipe) return T(L"The map didn't arrive whole. Try again.");
+    Bytes rec, package;
+    if (!take_recipe(e.id, e.version, e.recipe, rec, err)) return err;
     bool answered = true;
-    const recipe::Fetch fetch = [&](const recipe::Media& m, Bytes& out) {
-        http::Reply f;
-        answered = send_file("GET", api("media/" + hex(m.sha)), "", "", m.size, f, &s_done) && f.status == 200;
-        out.assign(f.body.begin(), f.body.end());
-        return answered;
-    };
-    Bytes package;
     std::string why;
-    if (!recipe::build(Bytes(r.body.begin(), r.body.end()), disc.source, fetch, package, why))
-        return answered ? TF(L"The map couldn't be put together: {0}", {said(why)}) : std::wstring(T(kNoAnswer));
+    if (!recipe::build(rec, nullptr, from_server(answered), package, why)) return not_put_together(answered, why);
     tbmap::Map m;
     if (sha(package.data(), package.size()) != e.package || !tbmap::parse(package, "", m, why) || m.id != e.key)
         return T(L"The map is not the one that was approved: it was left out");
@@ -593,23 +623,27 @@ void do_mine() {
         m.hd = word(last.get("graphics"), kLower, 1, 2) == "hd";
         m.base = (int)number(last.get("base"), -1, 45);
         m.version = (int)number(last.get("version"), 0, 1000000);
-        for (const Json& o : v->arr) m.published = m.published || (!m.withdrawn && word(o.get("state"), kLower, 1, 16) == "approved");
+        const auto up = std::find_if(v->arr.begin(), v->arr.end(), [](const Json& o) { return word(o.get("state"), kLower, 1, 16) == "approved"; });
+        m.published = up != v->arr.end() && !m.withdrawn;
+        if (m.published && number(up->get("recipe_version"), 0, 100) == recipe::VERSION_OF_DISC) {
+            m.only_for_019 = (int)number(up->get("version"), 0, 1000000);
+            m.package_for_019 = word(up->get("package_sha256"), kHex, 64, 64);
+        }
         s_view.mine.push_back(m);
     }
 }
 
 // ---------------------------------------------------------------- sharing
-std::wstring do_make(const std::wstring& file, const std::wstring& name) {
-    std::wstring path, err;
-    { Lock l(s_mutex); path = s_files.maps + file; }
-    Bytes b;
-    if (!read_file(path, b, tbmap::MAX_PACKAGE_BYTES)) return T(L"The map can't be read");
+// a level's recipe and its files, kept until the author says to send them
+std::wstring make_ready(const Bytes& b, const std::wstring& name, Share::What what) {
     recipe::Made made;
     tbmap::Map m;
     std::string why;
     if (!tbmap::parse(b, "", m, why) || !recipe::make(b, made, why)) return TF(L"This map can't be shared: {0}", {said(why)});
     Share s;
+    s.what = what;
     s.key = m.id;
+    s.needs = map_needs::oldest_game(m);
     s.name = name;
     s.left_out = made.left_out;
     s.bytes = (long long)made.recipe.size();
@@ -628,6 +662,52 @@ std::wstring do_make(const std::wstring& file, const std::wstring& name) {
     return L"";
 }
 
+std::wstring do_make(const std::wstring& file, const std::wstring& name) {
+    std::wstring dir;
+    { Lock l(s_mutex); dir = s_files.maps; }
+    Bytes b;
+    if (!read_file(dir + file, b, tbmap::MAX_PACKAGE_BYTES)) return T(L"The map can't be read");
+    return make_ready(b, name, Share::MAP);
+}
+
+// A map that only 0.19 gets, made anew. Its package is looked for here, in this version's maps and in 0.19's, and known by the
+// SHA-256 that it was published with; or it is made from what was published, with the disc. Else the author's own
+// file with its id, changed since, can go in its place
+std::wstring do_update(const Mine& mine) {
+    std::wstring maps, earlier;
+    { Lock l(s_mutex); maps = s_files.maps; earlier = s_files.earlier_maps; }
+    Bytes changed_since;
+    for (const std::wstring& dir : {maps, earlier}) {
+        if (dir.empty()) continue;
+        for (const std::wstring& file : plat::list_files(dir, L".tbmap")) {
+            Bytes b, published;
+            tbmap::Map m;
+            std::string why;
+            if (!read_file(dir + file, b, tbmap::MAX_PACKAGE_BYTES) || !tbmap::parse(b, "", m, why) || m.id != mine.key) continue;
+            if (recipe::package_with_disc(b, published, why) && sha(published.data(), published.size()) == mine.package_for_019)
+                return make_ready(published, mine.name, Share::UPDATE);
+            if (changed_since.empty()) changed_since = std::move(b);
+        }
+    }
+    Track disc;
+    std::wstring err;
+    if (disc.open(err)) {
+        Bytes rec, published;
+        bool answered = true;
+        std::string why;
+        if (!take_recipe(mine.id, mine.only_for_019, "", rec, err)) return err;
+        if (!recipe::build(rec, disc.source, from_server(answered), published, why)) return not_put_together(answered, why);
+        return make_ready(published, mine.name, Share::UPDATE);
+    }
+    if (!changed_since.empty()) return make_ready(changed_since, mine.name, Share::UPDATE_CHANGED);
+    Lock l(s_mutex);
+    s_view.share = Share();
+    s_view.share.what = Share::UPDATE_NOT_HERE;
+    s_view.share.name = mine.name;
+    s_view.share_ready = true;
+    return L"";
+}
+
 std::wstring do_send() {
     Bytes rec;
     std::vector<std::pair<std::string, Bytes>> media;
@@ -640,6 +720,7 @@ std::wstring do_send() {
         key = s_view.share.key;
         name = s_view.share.name;
         for (const Mine& m : s_view.mine) if (m.key == key) path = "maps/" + m.id + "/versions";
+        path += "?needs=" + s_view.share.needs;
     }
     const std::string body(rec.begin(), rec.end());
     for (int turn = 0; turn < 3; turn++) { // the server says which files it has not
@@ -878,6 +959,13 @@ void refresh_mine() {
 }
 void share_make(const std::wstring& file, const std::wstring& name) {
     if (job_start(READYING, "")) queue(JOBS, [file, name] { job_end(do_make(file, name)); });
+}
+void update_make(const Mine& m) {
+    if (job_start(READYING, m.key)) queue(JOBS, [m] { job_end(do_update(m)); });
+}
+int waiting_for_update() {
+    Lock l(s_mutex);
+    return (int)std::count_if(s_view.mine.begin(), s_view.mine.end(), [](const Mine& m) { return m.to_update(); });
 }
 void share_send() {
     std::string key;
