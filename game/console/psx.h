@@ -308,10 +308,17 @@ BattleSetup netplay_battle();                  // the session's
 struct MatchRules { u8 radar = 1, stats = 0, referee = 0; };
 void netplay_set_rules(const MatchRules& r); // this machine's choice for a room it hosts (before START)
 MatchRules netplay_rules();                  // the session's (offline: the defaults)
-bool launcher_battle_fits(const BattleSetup& b, int players); // launcher_link.cpp: at START, for the room as it is
 BattleSetup netplay_battle_pick();             // this machine's choice (the solo room's battle, the host's next one)
 std::string netplay_room_set();                // the recipes of the room's or the session's set (weapon_set_words); empty: none
-BattleSetup netplay_room_battle();             // a client in a waiting room: the host's choice so far
+// What the host has picked so far, in the waiting room and between the battles of a session: on every machine
+struct RoomChoice {
+    BattleSetup battle;
+    MatchRules rules;
+    int map = 0;          // the battle's, by this machine's list of maps; -1: a custom level that is not here
+    int bases = 0;        // of the map, 0: none picked yet
+    std::string level;    // the custom level's name, empty: a map of the game
+};
+RoomChoice netplay_room_choice();
 bool netplay_active();
 // the ping chip (display only): this machine's round trip to each other player of the session, in ms (-1 not
 // known: no answer yet, or an older build), renewed about once a second. via: 0 direct, 1 through the host,

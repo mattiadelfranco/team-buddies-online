@@ -7,6 +7,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/data/battle_maps.h"
 #include "game/recompiled/region.h"
+#include "shared/battle_places.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
@@ -34,6 +35,10 @@ int most_teams_of(int map, int type) {
     for (const BattleOffered& battle : battles_offered((u32)map))
         if (battle.record == tbmap::BATTLE_TYPES[type].record) most = std::max(most, (int)battle.most_teams);
     return most;
+}
+
+int computers_beside(int players, const BattleSetup& battle) {
+    return battle_places::computers(battle.cpus, players, std::min(most_teams_of(battle.map, battle.type), TEAMS_AT_MOST), battle_places::always_full(battle.map));
 }
 
 BattleSetup battle_that_fits(int players) {
