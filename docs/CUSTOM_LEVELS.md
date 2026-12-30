@@ -55,8 +55,14 @@ maps and changes them.
 
 The **Community** page (`launcher/pages/community_page.cpp`, `launcher/services/community.cpp`) shows the maps players shared, takes them
 and shares yours. Its server (`https://maps.tbonline.it`, a repository of its own) holds nothing of the game's disc: a
-level's recipe (`docs/RECIPE_FORMAT.md`) and the pictures and music its author added. None of what follows needs the disc, but for the maps
-shared from launchers up to 0.19, which say so until they are made anew.
+level's recipe (`docs/RECIPE_FORMAT.md`) and the pictures and music its author added. None of what follows needs the disc.
+
+- **Which version a map is for**: every map says the oldest version of the game it plays on (`launcher/services/map_needs.h`). One that needs
+  a newer game is shown with **Update to play it**. One shared from 0.19 is shown too, and can be taken only once its author has updated it, by
+  who has the disc as well. Who has 0.19 keeps the one before.
+- **Update for 0.20**: on **Share yours**, for the author of such a map. The launcher finds the map among those of this version or of 0.19, or makes
+  it from the disc, and sends it (`docs/RECIPE_FORMAT.md`, "Made anew"). If there is only a file changed since, it says so
+  before sending it; if there is none, it says where to put it. A number beside **Community** says how many wait.
 
 - **Get maps**: no account needed. Get asks for the recipe and its files, checks each one's SHA-256, puts the level together,
   checks that the package is the one that was approved and writes `maps/<id>.tbmap`. A level of your
@@ -82,7 +88,7 @@ nothing to install (`launcher/pages/app.cpp`, `ed_*`):
 It never changes the game's own maps: **From a game map** (the map picker, the
 game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the editor makes Death Match maps
 without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Create with AI** an
-empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
+empty one with the editor open on its Generate section, With AI (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
 
 1. The first time the editor's newest release for this launcher (from `kEditorMin` on) and this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
@@ -94,7 +100,9 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
 2. The game gives the files that the editor reads (`--editor-data <dir>`, `game/app/launcher_files.cpp`). Without a disc: those that its
    battles are played with, into `leveleditor/data/game/`, again after each update of the game; the maps are then made for the HD graphics.
    With the disc: BUDDIES.DAT and the code files, once, into `leveleditor/data/<disc code>/`. The editor's `prepare.py` unpacks the levels and
-   draws their terrain (the first time: a minute). The editor only reads that folder.
+   draws their terrain (the first time: a minute). The editor only reads that folder. With a disc the game writes its own files too
+   (`--editor-data-ours`), and the editor finds them in `TB_GAME_DATA`: random maps are made from those alone, for a seed to give the
+   same map on every PC.
 3. The map goes into an empty `leveleditor/work/` (`TB_EDITOR_WORK`): `tb_tbmap.py --new <entry> --name ...` copies one
    of the game's maps there under a new id and writes it at once into `maps/` as a custom map; `tb_tbmap.py --import
    <file.tbmap>` puts one of yours there.
@@ -108,10 +116,10 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
    cookie and never in an address. The address the launcher opens has a key instead (`?key=`), good once: the
    launcher adds a new one to `leveleditor/keys.txt` (`TB_EDITOR_KEYS_FILE`) each time it opens the page and the
    server swaps it for the cookie, so the address in the browser's history opens nothing. The launcher runs editor
-   v0.5.0 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
+   v0.6.0 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
    and that its edit is its own folder inside the data folder; an older one is replaced before a map opens.
 
-No disc is needed. `TB_EDITOR_TEST=new:<map>|<file.tbmap>`
+No disc is needed. `TB_EDITOR_TEST=new:<map>|empty|random|ai|<file.tbmap>`
 runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start for tests (the address goes to
 `TB_UPDATE_LOG` instead of the browser).
 

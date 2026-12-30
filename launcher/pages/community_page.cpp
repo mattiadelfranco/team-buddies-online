@@ -1,6 +1,7 @@
 // community_page.cpp - see community_page.h.
 #include "community_page.h"
 #include "launcher/services/community.h"
+#include "launcher/services/map_needs.h"
 #include "launcher/ui/look.h"
 #include "launcher/ui/plat.h"
 #include "shared/tbmap.h"
@@ -15,7 +16,7 @@ using community::Mine;
 using community::View;
 
 enum { ID_CM = 20000, ID_CM_TAB, ID_CM_SEARCH, ID_CM_MODE, ID_CM_SORT, ID_CM_MORE, ID_CM_AGAIN, ID_CM_BACK, ID_CM_GET, ID_CM_REPORT,
-       ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR, ID_CM_GRAPHICS, ID_CM_MAKE,
+       ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR, ID_CM_GRAPHICS, ID_CM_MAKE, ID_CM_MINE,
        ID_CM_ROW = 21000 }; // + 4 * row: its button, a second one, the row
 
 // the choices of the battle type's list: 0 all of them, then each of tbmap::BATTLE_TYPES
@@ -79,13 +80,25 @@ enum Act { A_GET, A_PLAY, A_UPDATE };
 Act act_of(const CommunityApp& a, const Entry& e) {
     if (!local(a, e.key)) return A_GET;
     const std::string g = community::got(e.key);
-    return g.empty() || g == e.package ? A_PLAY : A_UPDATE;
+    return g.empty() || g == e.package || e.barred ? A_PLAY : A_UPDATE; // one that was got before still plays
 }
 void act(const CommunityApp& a, const Entry& e, Act what) {
     if (what == A_PLAY) a.play(e.key);
     else community::get(e, L"");
 }
-bool can_get(const CommunityApp& a, const Entry& e) { return a.has_disc || !e.needs_disc; }
+// why it can't be got here, or "": in a line, and with what to do
+std::wstring barred_line(const Entry& e) {
+    if (e.barred == community::BY_AUTHOR) return T(L"Made with 0.19: its author has to update it");
+    if (e.barred != community::BY_VERSION) return L"";
+    const std::wstring needs = map_needs::in_words(e.needs);
+    return needs.empty() ? T(L"It needs a newer version") : TF(L"It needs version {0}", {needs});
+}
+std::wstring barred_note(const Entry& e) {
+    if (e.barred == community::BY_AUTHOR) return T(L"This map was made with 0.19. You can get it here as soon as its author updates it for 0.20.");
+    const std::wstring needs = map_needs::in_words(e.needs);
+    return needs.empty() ? T(L"This map uses something that your version doesn't have yet. Update the game to play it.")
+                         : TF(L"This map uses something that your version doesn't have yet. Update the game to {0} to play it.", {needs});
+}
 void bar(Rc r, const View& v) {
     using namespace ui;
     const float share = v.total > 0 ? (float)std::min(1.0, (double)v.done / (double)v.total) : 0;
@@ -102,11 +115,18 @@ float act_button(const CommunityApp& a, const View& v, const Entry& e, int id, R
         return b.w;
     }
     const Act what = act_of(a, e);
+    if (what == A_GET && e.barred == community::BY_AUTHOR) return 0; // nothing that the player can do: the line and the note say why
+    if (what == A_GET && e.barred == community::BY_VERSION) {
+        const wchar_t* label = T(L"Update to play it");
+        const float w = text_width(label, F_LABEL) + 26 + 48;
+        if (button_tonal(id, {big ? r.x : r.r() - w, r.y, w, r.h}, label, ic::sync)) a.update_game();
+        return w;
+    }
     const wchar_t* label = what == A_PLAY ? T(L"Play") : what == A_UPDATE ? T(L"Update") : big ? T(L"Get this map") : T(L"Get");
     const wchar_t glyph = what == A_PLAY ? ic::play : ic::download;
     const float w = text_width(label, F_LABEL) + 26 + 48;
     const Rc b = {big ? r.x : r.r() - w, r.y, w, r.h};
-    const bool on = what == A_PLAY ? a.can_play : can_get(a, e) && v.job == community::NONE;
+    const bool on = what == A_PLAY ? a.can_play : v.job == community::NONE;
     if (what == A_UPDATE || big ? button_filled(id, b, label, glyph, on) : button_tonal(id, b, label, glyph, on)) act(a, e, what);
     return w;
 }
@@ -158,6 +178,17 @@ void explore(const CommunityApp& a, const View& v) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w, bottom = a.page.b();
     float y = 122;
+    if (const int waiting = community::waiting_for_update()) { // the player's own: they are updated in Share yours
+        const std::wstring says = waiting == 1 ? T(L"One of your maps can't be downloaded with 0.20 until you update it.")
+                                               : TF(L"{0} of your maps can't be downloaded with 0.20 until you update them.", {std::to_wstring(waiting)});
+        note({x, y, w, 49}, says);
+        look::use_board();
+        const wchar_t* label = T(L"See your maps");
+        const float bw = text_width(label, F_LABEL) + 32;
+        if (button_text(ID_CM_MINE, {x + w - bw - 12, y + 4, bw, 36}, label)) { s_tab = 2; community::refresh_mine(); request_frame(); }
+        look::use_ground();
+        y += 60;
+    }
     int mode = 0, graphics = 0, sort = s_asked.popular ? 1 : 0;
     for (int i = 0; i < MODE_CHOICES; i++) if (s_asked.mode == mode_key(i)) mode = i;
     for (int i = 0; i < 3; i++) if (s_asked.graphics == kGraphicsKeys[i]) graphics = i;
@@ -210,9 +241,9 @@ void explore(const CommunityApp& a, const View& v) {
         picture(a, {r.x + 12, r.y + 10, ph * 4 / 3, ph}, e.base, here ? e.key : "", e.name);
         a.fit(e.name, {tx, r.y + 5, tw, 24}, F_TITLE, col::on_surface);
         a.fit(modes(a, e) + T(L"  \u00B7  by ") + e.author, {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
-        const std::wstring disc = can_get(a, e) ? L"" : T(L"  \u00B7  still needs the disc");
-        a.fit((e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads")) + disc,
-              {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
+        const std::wstring about = (e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads"));
+        const bool barred = e.barred && !here;
+        a.fit(barred ? barred_line(e) : about, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, barred ? col::on_surface : col::on_surface_variant);
         if (hovered(view) && clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
     }
     look::use_ground();
@@ -255,17 +286,19 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     if (e.base >= 0) fact(ic::map, TF(L"Based on {0}", {a.map_name(e.base)}));
     if (e.media_size) fact(ic::image, T(L"Has its own pictures or music"));
     fact(ic::download, size);
+    if (e.barred == community::BY_AUTHOR) fact(ic::info, T(L"Only for 0.19, for now"));
+    else if (!e.needs.empty()) fact(ic::info, TF(L"Works from version {0}", {e.barred ? map_needs::in_words(e.needs) : map_needs::release_in_words(e.needs)}));
     y = std::max(y + 14, 284.0f);
     const float bw = act_button(a, v, e, ID_CM_GET, {tx, y, tw, 40}, true);
     const bool getting = v.job == community::GETTING && v.job_key == e.key;
-    if (button_text(ID_CM_REPORT, {getting ? tx : tx + bw + 8, y, 90, 40}, T(L"Report"))) {
+    if (button_text(ID_CM_REPORT, {getting ? tx : bw ? tx + bw + 8 : tx - 16, y, 90, 40}, T(L"Report"))) {
         s_dialog = D_REPORT;
         s_reason = 0;
         s_about = e.id;
         s_about_name = e.name;
     }
-    y = 344;
-    if (!can_get(a, e)) { note({x, y, w, 44}, T(L"This map was shared before the maps could do without the disc. Until it's made anew, choose yours down in the corner to get it.")); y += 56; }
+    y = std::max(y + 40 + 20, 344.0f);
+    if (e.barred && !here) { note({x, y, w, 44}, barred_note(e)); y += 56; }
     else if (here && community::got(e.key).empty() && !here->host) {
         note({x, y, w, 44}, T(L"You have a map of your own with this id. Play starts yours."));
         if (button_text(ID_CM_ROW - 1, {x + w - 170, y + 4, 160, 36}, T(L"Get this one"), 0, v.job == community::NONE)) { s_dialog = D_REPLACE; s_about = e.id; s_about_name = e.name; }
@@ -401,6 +434,7 @@ void my_maps(const CommunityApp& a, const View& v) {
         const float mid = r.y + r.h / 2;
         const std::string state = o.mine ? o.mine->withdrawn ? "withdrawn" : o.mine->state : "";
         std::wstring detail = o.map ? o.map->detail : T(L"Not on this computer");
+        const bool to_update = o.mine && o.mine->to_update();
         const bool sending = v.job == community::SENDING && o.map && v.job_key == o.map->id;
         if (sending) {
             text(T(L"Sending"), {right - 120, mid - 18, 120, 18}, F_BODY_SMALL, col::on_surface_variant);
@@ -413,7 +447,13 @@ void my_maps(const CommunityApp& a, const View& v) {
                 if (button_text(id + 1, {right, mid - 20, tw, 40}, T(L"Take down"), 0, idle)) { s_dialog = D_WITHDRAW; s_about = o.mine->id; s_about_name = name; }
                 right -= 4;
             }
-            if (o.map) {
+            if (to_update) { // the map's file may be elsewhere: it is looked for
+                const wchar_t* label = T(L"Update for 0.20");
+                const float bw = text_width(label, F_BUTTON) + 66;
+                right -= bw;
+                if (button_filled(id, {right, mid - 20, bw, 40}, label, ic::sync, idle)) community::update_make(*o.mine);
+                right -= 10;
+            } else if (o.map) {
                 const wchar_t* label = !o.mine ? T(L"Share") : state == "rejected" || state == "withdrawn" ? T(L"Send again") : T(L"Send update");
                 const float bw = text_width(label, F_BUTTON) + 66;
                 right -= bw;
@@ -426,6 +466,7 @@ void my_maps(const CommunityApp& a, const View& v) {
         if (o.mine) {
             float cw = 0;
             if (state == "pending") chip(right, mid, T(L"Being checked"), col::tertiary_container, col::on_tertiary_container, cw);
+            else if (state == "approved" && to_update) chip(right, mid, T(L"Only for 0.19"), col::tertiary_container, col::on_tertiary_container, cw);
             else if (state == "approved") chip(right, mid, T(L"Published"), 0xFFD9EFB4, col::success, cw);
             else if (state == "rejected") chip(right, mid, T(L"Not accepted"), col::error_container, col::on_error_container, cw);
             else if (state == "revoked") chip(right, mid, T(L"Taken down"), col::error_container, col::on_error_container, cw);
@@ -433,11 +474,12 @@ void my_maps(const CommunityApp& a, const View& v) {
             right -= cw + 10;
             detail = TF(L"Version {0}", {std::to_wstring(o.mine->version)}) + (o.mine->hd ? L"  \u00B7  HD" : L"  \u00B7  SD") + L"  \u00B7  " + count(o.mine->downloads, T(L" download"), T(L" downloads"));
             if (state == "pending" && o.mine->published) detail += T(L"  \u00B7  the version before stays up");
+            if (to_update) detail = T(L"Who has 0.20 can't download it yet");
             if ((state == "rejected" || state == "revoked") && !o.mine->reason.empty()) detail = o.mine->reason;
         }
         const float ph = r.h - 20, tx = r.x + 12 + ph * 4 / 3 + 18, tw = right - tx - 4;
         picture(a, {r.x + 12, r.y + 10, ph * 4 / 3, ph}, o.map ? o.map->base : o.mine->base, o.map ? o.map->id : "", name);
-        const float th = state == "rejected" || state == "revoked" ? 38.0f : 20.0f; // a reason may take two lines
+        const float th = to_update || state == "rejected" || state == "revoked" ? 38.0f : 20.0f; // two lines
         a.fit(name, {tx, r.y + (th > 20 ? 5 : 14), tw, 24}, F_TITLE, col::on_surface);
         a.fit(detail, {tx, r.y + (th > 20 ? 29 : 40), tw, th}, F_BODY_SMALL, col::on_surface_variant);
     }
@@ -519,6 +561,25 @@ void community_dialog(const CommunityApp& a) {
         if (say < 0) community::review_drop();
         return;
     }
+    if (v.share_ready && v.share.what == community::Share::UPDATE_NOT_HERE) {
+        if (question(TF(L"{0} isn't on this computer", {v.share.name}), T(L"To update it, the launcher needs the map's file or your Team Buddies disc:\n\n"
+                     L"\u2022  drop the .tbmap file on this window, if you still have it on another computer or in a backup;\n"
+                     L"\u2022  or choose your disc in Story Mode: the map is made again from the one you published.\n\n"
+                     L"Then press Update for 0.20 again. Until then, who has 0.19 can still get it."), L"", T(L"Close"))) community::share_drop();
+        return;
+    }
+    if (v.share_ready && v.share.what != community::Share::MAP) {
+        const community::Share& s = v.share;
+        const bool changed = s.what == community::Share::UPDATE_CHANGED;
+        std::wstring b = changed ? T(L"The map on this computer isn't the one you published: it was changed since. Who has 0.20 will get this one, who has 0.19 keeps the one before.")
+                                 : T(L"It's the map you published, with the same texts, pictures and music. From 0.20 it no longer needs the disc. Who has 0.19 keeps the one before.");
+        if (s.left_out) b += T(L" Pictures of yours drawn over the game's old models stay out: others see our models there.");
+        b += T(L"\n\nSomeone checks it before it can be downloaded with 0.20.");
+        const int say = question(TF(L"Update {0} for 0.20?", {s.name}), b, changed ? T(L"Send this one") : T(L"Send the update"), T(L"Cancel"));
+        if (say > 0) community::share_send();
+        if (say < 0) community::share_drop();
+        return;
+    }
     if (v.share_ready) {
         const community::Share& s = v.share;
         std::wstring b = TF(L"What is sent, {0}: what you changed in the level", {size_of(s.bytes)});
@@ -585,8 +646,10 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
     v.error = L"The maps server isn't answering. Try again in a while.";
     shot(L"no_answer");
     v.error.clear();
-    const struct { const char* key; const wchar_t *name, *author; int base, n; const char* mode; } list[] = {
+    const struct { const char* key; const wchar_t *name, *author; int base, n; const char* mode; community::Barred barred = community::FREE; const char* needs = "0.20.0-beta1"; } list[] = {
         {"red-quarry", L"Red Quarry", L"PlayerOne", 6, 128, ""}, {"frozen-bases", L"Frozen Bases", L"Snowy", 17, 74, ""},
+        {"old-harbour", L"Old Harbour", L"Alan", 11, 63, "bombball", community::BY_AUTHOR, ""},
+        {"sky-bridges", L"Sky Bridges", L"Marta", 31, 12, "", community::BY_VERSION, "0.21.0"},
         {"pyramid-rush", L"Pyramid Rush", L"Alan", 8, 51, "deathmatch"}, {"crate-canyon", L"Crate Canyon", L"Marta", 38, 1, "capture"},
         {"long", L"A map with a very long name that somebody had to write all the way to the end", L"A player whose name is long as well", 0, 0, ""}};
     for (const auto& e : list) {
@@ -596,6 +659,8 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
         m.author = e.author;
         m.description = L"A narrow quarry with one bridge in the middle: whoever holds it gets the mega crates. Best with four teams.";
         m.base = e.base;
+        m.barred = e.barred;
+        m.needs = e.needs;
         m.downloads = e.n;
         m.version = 2;
         m.date = "2026-12-21";
@@ -618,6 +683,10 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
     s_about_name = L"Red Quarry";
     shot(L"report");
     s_dialog = D_NONE;
+    s_open = "old-harbour";
+    shot(L"map_waits_for_author");
+    s_open = "sky-bridges";
+    shot(L"map_needs_newer");
     s_open.clear();
     s_tab = 1;
     shot(L"downloaded");
@@ -643,6 +712,31 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
         v.mine.push_back(o);
     }
     shot(L"mine");
+    const std::vector<Mine> mine_was = v.mine;
+    for (const auto& [name, downloads] : {std::pair{L"Red Quarry", 128}, {L"Snowy Harbour", 41}}) { // one is on this computer, the other is not
+        Mine o;
+        o.id = o.key = plat::to_utf8(name);
+        o.name = name;
+        o.state = "approved";
+        o.published = true;
+        o.version = o.only_for_019 = 1;
+        o.downloads = downloads;
+        if (downloads == 128) v.mine[0] = o;
+        else v.mine.insert(v.mine.begin() + 1, o);
+    }
+    shot(L"mine_to_update");
+    s_tab = 0;
+    shot(L"explore_to_update");
+    s_tab = 2;
+    v.share_ready = true;
+    v.share.name = L"Red Quarry";
+    for (const auto& [what, name] : {std::pair{community::Share::UPDATE, L"update"}, {community::Share::UPDATE_CHANGED, L"update_changed"}, {community::Share::UPDATE_NOT_HERE, L"update_not_here"}}) {
+        v.share.what = what;
+        shot(name);
+    }
+    v.share = community::Share();
+    v.share_ready = false;
+    v.mine = mine_was;
     v.job = community::SENDING;
     v.job_key = "snow-fort";
     v.done = 60;

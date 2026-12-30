@@ -74,6 +74,7 @@ How the build works: `docs/BUILDING.md`.
   `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
 - An effect heard in battles: its WAV in `sounds/`, put there by `tools/new_sounds.py put`. How long it lasts is part of the rules (`PROTO`).
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
+- Something new that a custom level can have: a line in `launcher/services/map_needs.cpp` too, with the version that brings it.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`) and the words of a battle (`game/hud/battle_words.cpp`, `game/menus/map_names.cpp`): English in
   the code, Italian and Spanish in `game/hud/notice_words.inc`. A message of a battle: its number in `game/battle/match/messages.h`.
