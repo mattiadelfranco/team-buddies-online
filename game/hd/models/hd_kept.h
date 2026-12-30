@@ -70,5 +70,6 @@ void hd_solid_all(const HdShown& s, std::vector<HdVertex>& out);      // ... of 
 struct HdFlash { u8 r = 255, g = 255, b = 255; bool is_white() const { return r == 255 && g == 255 && b == 255; } };
 HdFlash hd_flash_of(u32 light);                 // the light the game puts on it then (800BCB74: white hit, red to attack, green to defend, yellow to build), 0x80 being all
 void hd_flash_in(HdShown& s, HdFlash colour);   // what was drawn all white, in that colour: on the processor, the card has only white
+void hd_line_in(HdShown& s, HdFlash colour);    // the line around its solids (SOLID_INK), in that colour: on the processor, the card has only the dark one
 HdBodySeen hd_seen_between(const HdBodySeen& a, const HdBodySeen& b, float t);
 void hd_seen_ride(const HdBodySeen& from, const HdBodySeen& to, HdVertex* v, size_t n); // triangles seen as in `from`, as they are in `to`

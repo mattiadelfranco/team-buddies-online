@@ -129,6 +129,7 @@ bool order_pointer_under(int x, int y);                          // its panel or
 bool order_pointer_on_menu();                                    // the pointer is on one of them: the Buddy does not turn to it
 struct OrderPods { bool numbered = false; u32 gold = 0; };       // the pods wear numbers; whose are on gold, a bit for each place
 OrderPods order_pointer_pods();                                  // for hud_views.cpp
+bool order_pointer_marks(u32 viewer, u32 buddy);                 // in that unit's view the Buddy whose pod is on gold is pointed out (HdBuddy::pointed)
 bool hud_view_orders_place(int& right, int& top);                // hud_views.cpp: the panel's top right corner, under the pods
 const int ORDER_OVERLAYS = 17;                                   // the panel, corners, 12 numbers over the Buddies, the word, two menus
 int order_pointer_overlays(int ww, int wh, const FpsOverlay** out); // ORDER_OVERLAYS places, some of them nullptr

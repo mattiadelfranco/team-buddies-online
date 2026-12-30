@@ -156,7 +156,9 @@ orders button is about what the pointer is on, not about what his buddy has ahea
 thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended, a crate is fetched, an empty
 vehicle is got into, a tree or a bench is destroyed, the ground is a place to go to and stay at, and a teammate, or
 yourself, is followed. While the button is down the order's word is at the pointer, the thing has yellow corners and the
-buddies wear their numbers, the same as on their pods at the top.
+buddies wear their numbers, the same as on their pods at the top. The one who would go has his number and his pod on
+gold and, with HD graphics, a gold line around him; so has the one an order has just gone to, for a moment, and those of
+a row of the panel when the pointer is on it.
 
 | You do | What happens |
 |---|---|

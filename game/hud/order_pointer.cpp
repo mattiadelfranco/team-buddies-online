@@ -4,7 +4,8 @@
 // A tap sends the free Buddy nearest to it. Held for half a second and let go, it sends them all. Held with a click on the
 // thing, a menu asks who goes, and a click on a number there sends him. The right button, or the pause's, takes it back.
 // While the button is down the order's word is at the pointer, what it is about has yellow corners and the Buddies wear
-// their numbers, the one who would go on gold; the pods at the top have those numbers all the time.
+// their numbers, the one who would go on gold, and with a gold line around him in the HD look (order_pointer_marks); the pods
+// at the top have those numbers all the time.
 //
 // A teammate, or his pod, is spoken to himself: a tap calls him, and the click opens his own menu, where each row is something
 // he can be told and a click on it tells him at once. Under the pods a panel says who is at what, as long as someone is: a
@@ -816,6 +817,12 @@ bool order_pointer_on_menu() {
 OrderPods order_pointer_pods() {
     std::lock_guard<std::mutex> g(s_mx);
     return s_shown.pods;
+}
+
+bool order_pointer_marks(u32 viewer, u32 buddy) {
+    if (!viewer || viewer != s_me || unit::team(buddy) != unit::team(viewer)) return false;
+    const int place = place_in_team(buddy);
+    return place >= 0 && (order_pointer_pods().gold >> place & 1);
 }
 
 order_hud::Shown order_hud::shown_now() {

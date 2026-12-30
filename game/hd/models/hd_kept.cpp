@@ -147,6 +147,22 @@ void hd_flash_in(HdShown& s, HdFlash colour) {
     if (s.rides < 0 && !s.seen.empty()) s.rides = (int)s.seen.size() - 1;
 }
 
+void hd_line_in(HdShown& s, HdFlash colour) {
+    static std::vector<HdVertex> all;            // kept for its memory only
+    all.clear();
+    for (HdShown::Run& r : s.runs) {
+        if (r.solid && r.solid->picture) continue; // the card's alone: its line stays as it is
+        const u32 first = (u32)all.size();
+        hd_solid_run(s, r, all);
+        if (r.solid) for (u32 k = 0; k < r.n; k++) {
+            const HdBodyPoint& p = r.solid->points[r.fixed ? r.solid->order[r.first + k] : s.order[r.first + k]];
+            if ((p.slot & 7) == SOLID_INK) { HdVertex& q = all[first + k]; q.r = colour.r; q.g = colour.g; q.b = colour.b; }
+        }
+        r = {nullptr, 0, first, (u32)all.size() - first, false};
+    }
+    s.v = all;
+}
+
 HdBodySeen hd_seen_between(const HdBodySeen& a, const HdBodySeen& b, float t) {
     HdBodySeen o = b;
     auto to = [t](float& v, float p) { v = p + (v - p) * t; };
