@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join
+  says which version its host has, with the beta's number. When yours is the older one and an update is out, *Update* is beside the room.
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
 
