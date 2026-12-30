@@ -93,11 +93,13 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/data/the_disc.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
+#include "game/hud/hud_hd.h"
 #include "game/platform/platform_common.h"
 #include "shared/files.h"
 #include "match_pieces.h"
 #include "game/battle/match/loading_progress.h"
 #include "game/battle/match/match_turn.h"
+#include "chat.h"
 #include "online_battle.h"
 #include "pack_bytes.h"
 #include "snapshot.h"
@@ -472,9 +474,9 @@ const char* const HOST_PLAYED_OUT = "the host left: the battle was played to the
 struct Bye { Hdr h; char reason[96]; u8 kind; };
 // quick chat: player (0 = the host) says EMOTES[what - 1]; clients send theirs to the host, which passes it on
 struct Emote { Hdr h; u8 player, what; };
-// typed chat (the launcher's waiting room): player says text (printable ASCII, zero-filled); passed on as an Emote
-const int CHAT_BYTES = 81;
-struct Chat { Hdr h; u8 player; char text[CHAT_BYTES]; };
+// typed chat (the launcher's waiting room, the battle): player says text (UTF-8, zero-filled); passed on as an Emote. number:
+// the line's own, the same each time it is sent
+struct Chat { Hdr h; u8 player; u32 number; char text[chat_text::BYTES + 1]; };
 // the ping chip's echo, about once a second (display only; a build that does not know it skips it). from: who
 // asks or answers, to: for whom (the host passes it on for a pair that only reaches each other through it);
 // t: the asker's clock (0 in an answer), t_echo: the t this answers
@@ -592,7 +594,6 @@ std::atomic<bool> s_cancel{false}, s_start_req{false}, s_worker_done{false};
 std::atomic<int> s_emote_req{0}; // quick chat this machine's player asked for (1..EMOTE_COUNT), not sent yet
 std::mutex s_chat_mtx;
 std::deque<std::string> s_chat_req;  // typed chat this machine's player asked for, not sent yet (s_chat_mtx)
-std::deque<std::string> s_chat_feed; // what was said, for the launcher: "PLAYER KIND HEX" (s_chat_mtx; netplay_chat_take)
 bool s_worker_ok = false;      // written by the lobby thread before s_worker_done
 thread_local bool t_lobby = false; // this is the lobby thread
 u64 s_disc = 0;                // what battles are made from, fingerprinted (data_id)
@@ -721,78 +722,89 @@ template <class T> void init_hdr(T& p, u8 type) { p = T{}; p.h.magic = MAGIC; p.
 
 // Quick chat: a few fixed messages, a chip on every machine of the room or the session. It is not part of the
 // inputs and the game never sees it, so it cannot put anyone out of step; a copy without it ignores P_EMOTE.
-const char* const EMOTES[] = {"GG", "WAIT", "GO", "THANKS"};
-const int EMOTE_COUNT = 4;
 const u32 EMOTE_GAP = 1000;     // ms: one of a player's a second, more are dropped
 u32 s_emote_at[MAX_PLAYERS];    // when each player's last one was shown (the lobby's thread, then the game's)
 
-// what was said, for the launcher's waiting room (kind 0 typed, 1 quick chat)
-void chat_feed(int player, int kind, const char* text) {
-    char line[16 + 2 * CHAT_BYTES];
-    int n = snprintf(line, sizeof line, "%d %d ", player, kind);
-    for (const char* c = text; *c && n + 3 < (int)sizeof line; c++) n += snprintf(line + n, sizeof line - n, "%02x", (u8)*c);
-    std::lock_guard<std::mutex> lk(s_chat_mtx);
-    s_chat_feed.push_back(line);
-    while (s_chat_feed.size() > 32) s_chat_feed.pop_front();
+// player said it: it goes into the conversation, which a battle shows (chat_box.cpp). The waiting room in the game's own window
+// has only the notices
+void chat_heard(int player, bool mine, chat::Kind kind, const std::string& text) {
+    chat::Line line;
+    line.player = player;
+    line.mine = mine;
+    line.kind = kind;
+    line.text = text;
+    { std::lock_guard<std::mutex> lk(s_ping_mtx); line.who = name_shown(s_names[player], s_regs[player]); }
+    plog("netplay: chat: player %d (%s): %s\n", player + 1, line.who.c_str(), text.c_str());
+    if (!s_active) {
+        const std::string who = kind == chat::QUICK || line.who.empty() ? "PLAYER " + std::to_string(player + 1) : latin1(line.who.c_str());
+        notice_show((who + ": " + latin1(text.c_str())).c_str());
+    }
+    chat::hear(std::move(line));
 }
-// shows player's message; false: not one of ours, or that player's last one was too recent
-bool emote_show(int player, int what) {
-    if (player < 0 || player >= MAX_PLAYERS || what < 1 || what > EMOTE_COUNT) return false;
+
+// shows player's message, of this machine's own if mine; false: not one of ours, or that player's last one was too recent
+bool emote_show(int player, int what, bool mine = false) {
+    if (player < 0 || player >= MAX_PLAYERS || what < 1 || what > chat::PHRASES) return false;
     const u32 now = now_ms();
     if (s_emote_at[player] && now - s_emote_at[player] < EMOTE_GAP) return false;
     s_emote_at[player] = now ? now : 1;
-    char t[32];
-    snprintf(t, sizeof t, "PLAYER %d: %s", player + 1, EMOTES[what - 1]);
-    notice_show(t, 3);
-    plog("netplay: quick chat %s\n", t);
-    chat_feed(player, 1, EMOTES[what - 1]);
+    chat_heard(player, mine, chat::QUICK, chat::PHRASE[what - 1]);
     return true;
 }
 
-// Typed chat: a line of up to CHAT_BYTES - 1 printable ASCII characters (the game's font), from the launcher's waiting
-// room. Like the quick chat it is not part of the inputs. This machine sends its player's lines at least CHAT_GAP apart
-// (more wait their turn, chat_next); the host passes a player's on if they are CHAT_RELAY_GAP apart as they arrive (a
-// guard against floods that network jitter cannot trip); a line the host passed on is always shown.
-const u32 CHAT_GAP = 400, CHAT_RELAY_GAP = 100;
-u32 s_chat_at[MAX_PLAYERS];
-std::string chat_clean(const char* from, size_t most) {
-    std::string s;
-    for (size_t i = 0; i < most && from[i] && s.size() < CHAT_BYTES - 1; i++)
-        if (from[i] >= ' ' && from[i] <= '~') s += from[i];
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    return s;
+// Typed chat. Like the quick chat it is not part of the inputs. This machine lets its player say a few lines at once and then one
+// every CHAT_EACH (more wait their turn); the host passes on a player's with a little more room, so that only a game that was
+// tampered with loses any. A datagram may get lost and nobody asks for it again: every line is sent CHAT_COPIES times, and
+// counts once (Chat.number).
+const int CHAT_AT_ONCE = 4, CHAT_COPIES = 4;
+const size_t CHAT_LINES_WAITING = 4;
+const u32 CHAT_EACH = 1500, CHAT_COPY_GAP = 120;
+struct ChatOut { Chat line; int except, copies; u32 at; }; // except: the player it comes from
+std::vector<ChatOut> s_chat_out;                           // the lobby's thread, then the game's, as the two below
+chat::Seen s_chat_seen;
+chat::Pace s_chat_own(CHAT_AT_ONCE, CHAT_EACH);
+std::vector<chat::Pace> s_chat_others(MAX_PLAYERS, chat::Pace(CHAT_AT_ONCE + 2, CHAT_EACH * 3 / 4));
+
+void chat_out(const Chat& line, int except) { s_chat_out.push_back({line, except, CHAT_COPIES, now_ms()}); }
+
+// this machine's next typed line, once player me may speak again; the rest wait in s_chat_req
+void chat_say_next(int me) {
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lk(s_chat_mtx);
+        if (me < 0 || me >= MAX_PLAYERS || s_chat_req.empty() || !s_chat_own.allows(now_ms())) return;
+        text = s_chat_req.front();
+        s_chat_req.pop_front();
+    }
+    Chat line;
+    init_hdr(line, P_CHAT);
+    line.player = (u8)me;
+    line.number = chat::new_number();
+    memcpy(line.text, text.data(), (std::min)(text.size(), sizeof line.text - 1));
+    chat_heard(me, true, chat::TYPED, text);
+    chat_out(line, me);
 }
-bool chat_show(int player, const std::string& text, u32 gap) {
-    if (player < 0 || player >= MAX_PLAYERS || text.empty()) return false;
+
+// a line came. player: whose it is, as the host knows by its address, or as the host says. pass_on: this machine is the host
+void chat_came(Chat line, int player, bool pass_on) {
+    const std::string text = chat_text::clean(line.text, sizeof line.text);
+    if (player < 0 || player >= MAX_PLAYERS || text.empty() || !s_chat_seen.is_new(line.number)) return;
+    if (pass_on && !s_chat_others[player].allows(now_ms())) return;
+    line.player = (u8)player;
+    chat_heard(player, false, chat::TYPED, text);
+    if (pass_on) chat_out(line, player);
+}
+
+// the copies that are due: send(line, the player it does not go to)
+template <class Send> void chat_send_due(Send send) {
     const u32 now = now_ms();
-    if (gap && s_chat_at[player] && now - s_chat_at[player] < gap) return false;
-    s_chat_at[player] = now ? now : 1;
-    std::string who;
-    { std::lock_guard<std::mutex> lk(s_ping_mtx); who = name_shown(s_names[player], s_regs[player]); }
-    if (who.empty()) who = "PLAYER " + std::to_string(player + 1);
-    const std::string t = who + ": " + text;
-    notice_show(t.c_str(), 6);
-    plog("netplay: chat %s\n", t.c_str());
-    chat_feed(player, 0, text.c_str());
-    return true;
-}
-Chat chat_pkt(int player, const std::string& text) {
-    Chat c;
-    init_hdr(c, P_CHAT);
-    c.player = (u8)player;
-    memcpy(c.text, text.data(), (std::min)(text.size(), sizeof c.text - 1));
-    return c;
-}
-// this machine's next typed line, once player me may speak again (CHAT_GAP); the rest wait in s_chat_req. false: none due
-bool chat_next(int me, std::string& line) {
-    if (me < 0 || me >= MAX_PLAYERS) return false;
-    const u32 now = now_ms();
-    if (s_chat_at[me] && now - s_chat_at[me] < CHAT_GAP) return false;
-    std::lock_guard<std::mutex> lk(s_chat_mtx);
-    if (s_chat_req.empty()) return false;
-    line = s_chat_req.front();
-    s_chat_req.pop_front();
-    return true;
+    for (ChatOut& out : s_chat_out)
+        if ((s32)(now - out.at) >= 0) {
+            send(out.line, out.except);
+            out.copies--;
+            out.at = now + CHAT_COPY_GAP;
+        }
+    s_chat_out.erase(std::remove_if(s_chat_out.begin(), s_chat_out.end(), [](const ChatOut& out) { return out.copies <= 0; }), s_chat_out.end());
 }
 Emote emote_pkt(int player, int what) {
     Emote e;
@@ -1847,11 +1859,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                     for (int j = 1; j < MAX_PLAYERS; j++)
                         if (j != k && cl[j].used) send_to(emote_pkt(k, e.what), cl[j].addr);
             } else if (type == P_CHAT) {
-                const Chat c = read_pkt<Chat>(buf, n);
-                const std::string t = chat_clean(c.text, sizeof c.text);
-                if (chat_show(k, t, CHAT_RELAY_GAP))
-                    for (int j = 1; j < MAX_PLAYERS; j++)
-                        if (j != k && cl[j].used) send_to(chat_pkt(k, t), cl[j].addr);
+                chat_came(read_pkt<Chat>(buf, n), k, true);
             } else if (type == P_BYE) {
                 plog("netplay: player %d left\n", k + 1);
                 cl[k].used = false;
@@ -1859,12 +1867,12 @@ bool host_session(int port, int forced_delay, u64 disc) {
             }
         }
         if (const int w = s_emote_req.exchange(0)) // this machine's quick chat, to everyone in
-            if (emote_show(0, w))
+            if (emote_show(0, w, true))
                 for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) send_to(emote_pkt(0, w), cl[k].addr);
-        std::string t;
-        if (chat_next(0, t)) // its typed chat
-            if (chat_show(0, t, 0))
-                for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) send_to(chat_pkt(0, t), cl[k].addr);
+        chat_say_next(0); // its typed chat
+        chat_send_due([&](const Chat& line, int except) {
+            for (int k = 1; k < MAX_PLAYERS; k++) if (k != except && cl[k].used) send_to(line, cl[k].addr);
+        });
         // a client that went silent has gone; the others move up so the players stay 1..n
         for (int k = 1; k < MAX_PLAYERS; k++)
             if (cl[k].used && now - cl[k].last_rx > PEER_TIMEOUT) {
@@ -2274,9 +2282,11 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             last_send = now;
         }
         if (const int w = s_emote_req.exchange(0)) // this machine's quick chat: the host passes it on
-            if (have_host && me > 0 && emote_show(me, w)) send_to(emote_pkt(me, w), host);
-        std::string said;
-        if (have_host && me > 0 && chat_next(me, said) && chat_show(me, said, 0)) send_to(chat_pkt(me, said), host);
+            if (have_host && me > 0 && emote_show(me, w, true)) send_to(emote_pkt(me, w), host);
+        if (have_host && me > 0) {
+            chat_say_next(me);
+            chat_send_due([&](const Chat& line, int) { send_to(line, host); });
+        }
         // to the other clients: punches to both their addresses, so both NATs open
         if (count && now - last_punch > 100) {
             last_punch = now;
@@ -2337,7 +2347,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             }
             if (type == P_CHAT) {
                 const Chat c = read_pkt<Chat>(buf, n);
-                if (c.player != me) chat_show(c.player, chat_clean(c.text, sizeof c.text), 0);
+                if (c.player != me) chat_came(c, c.player, false);
                 continue;
             }
             if (type == P_REJECT) {
@@ -3378,10 +3388,8 @@ void receive() {
         }
         if (type == P_CHAT) { // typed chat: the same way
             const Chat c = read_pkt<Chat>(buf, n);
-            const std::string t = chat_clean(c.text, sizeof c.text);
-            if (s_slot == 0 && k > 0 && chat_show(k, t, CHAT_RELAY_GAP))
-                for (int j = 1; j < s_players; j++) if (j != k && !dropped(j)) send_to(chat_pkt(k, t), s_to[j]);
-            if (s_slot != 0 && k == 0 && c.player != s_slot) chat_show(c.player, t, 0);
+            if (s_slot == 0 && k > 0) chat_came(c, k, true);
+            if (s_slot != 0 && k == 0 && c.player != s_slot) chat_came(c, c.player, false);
             continue;
         }
         if (type == P_PING) { // the ping chip's echo
@@ -3741,8 +3749,9 @@ static void start_lobby(const Plan& p) {
     s_start_req = false;
     s_emote_req = 0;
     memset(s_emote_at, 0, sizeof s_emote_at);
-    memset(s_chat_at, 0, sizeof s_chat_at);
-    { std::lock_guard<std::mutex> lk(s_chat_mtx); s_chat_req.clear(); s_chat_feed.clear(); }
+    { std::lock_guard<std::mutex> lk(s_chat_mtx); s_chat_req.clear(); }
+    s_chat_out.clear();
+    chat::forget();
     s_worker_done = false;
     s_worker_ok = false;
     publish([&](LobbyInfo& L) {
@@ -3817,25 +3826,17 @@ std::string netplay_room_set() { std::lock_guard<std::mutex> lk(s_pick_mtx); ret
 BattleSetup netplay_room_battle() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_room_battle; }
 
 bool netplay_emote(int what) {
-    if (what < 1 || what > EMOTE_COUNT || !(s_active || s_worker.joinable())) return false;
+    if (what < 1 || what > chat::PHRASES || !(s_active || s_worker.joinable())) return false;
     s_emote_req = what;
     return true;
 }
 
 bool netplay_chat(const char* text) {
     if (!text || !(s_active || s_worker.joinable())) return false;
-    const std::string t = chat_clean(text, strlen(text));
-    if (t.empty()) return false;
+    const std::string t = chat_text::clean(text, strlen(text));
     std::lock_guard<std::mutex> lk(s_chat_mtx);
-    if (s_chat_req.size() < 4) s_chat_req.push_back(t);
-    return true;
-}
-
-bool netplay_chat_take(std::string& line) {
-    std::lock_guard<std::mutex> lk(s_chat_mtx);
-    if (s_chat_feed.empty()) return false;
-    line = s_chat_feed.front();
-    s_chat_feed.pop_front();
+    if (t.empty() || s_chat_req.size() >= CHAT_LINES_WAITING) return false;
+    s_chat_req.push_back(t);
     return true;
 }
 
@@ -4870,14 +4871,15 @@ void netplay_sync() {
     if (s_warp && warp_frame()) return;
     if (!s_active) return;
     if (const int w = s_emote_req.exchange(0)) // this machine's quick chat: the host to everyone, a client to it
-        if (emote_show(s_slot, w)) {
+        if (emote_show(s_slot, w, true)) {
             for (int j = s_slot ? 0 : 1; j < (s_slot ? 1 : s_players); j++)
                 if (!dropped(j)) send_to(emote_pkt(s_slot, w), s_to[j]);
         }
-    std::string said;
-    if (chat_next(s_slot, said) && chat_show(s_slot, said, 0))
+    chat_say_next(s_slot);
+    chat_send_due([](const Chat& line, int except) {
         for (int j = s_slot ? 0 : 1; j < (s_slot ? 1 : s_players); j++)
-            if (!dropped(j)) send_to(chat_pkt(s_slot, said), s_to[j]);
+            if (j != except && !dropped(j)) send_to(line, s_to[j]);
+    });
     if (s_steps.is_on()) { steps_vblank(); return; }
     if (s_ref.on) { ref_sync(); return; } // the match server decides the inputs
     // 1. schedule this machine's pad for frame + delay

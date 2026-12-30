@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- **The room's chat is in the battle too**: press T, write, Enter. What the others say shows for a few seconds above *MENU*, and the
+  conversation goes on in the room after the battle. With a controller: Start, *Write in the chat*, and one of the four phrases. You can
+  mute a player, change the key, or turn it off (*Settings > Game > Chat in battle*). Accented letters work, in the launcher too. Online:
+  every player needs this version.
+
 ### Changed
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.

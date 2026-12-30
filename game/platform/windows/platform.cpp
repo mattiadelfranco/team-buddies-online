@@ -147,7 +147,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         break;
+    case WM_CHAR: { // in the code page of the system, as the window's class is
+        const char byte = (char)w;
+        wchar_t letter = 0;
+        if (MultiByteToWideChar(CP_ACP, 0, &byte, 1, &letter, 1) == 1) chat_letter(letter);
+        return 0;
+    }
     case WM_KEYDOWN:
+        if (chat_key_down(key_by_vk((unsigned)w), (l & (1 << 30)) != 0)) return 0;
         if (!(l & (1 << 30)) && w >= VK_F1 && w <= VK_F12) hotkey((int)(w - VK_F1) + 1, GetKeyState(VK_SHIFT) < 0);
         return 0;
     case WM_MOUSEWHEEL: { // whole notches; a precise touchpad's small steps add up to them
@@ -412,6 +419,8 @@ double platform_refresh_exact() {
     platform_refresh_hz();
     return s_hz_exact;
 }
+
+void plat_text_input(bool) {} // the window gets the letters always (WM_CHAR)
 
 bool platform_pump_messages() {
     MSG msg;

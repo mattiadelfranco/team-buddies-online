@@ -179,6 +179,7 @@ void settings_load(const std::string& path) {
     B("vsync", s.vsync);
     B("show_fps", s.show_fps);
     B("timing_log", s.timing_log);
+    B("online_chat", s.online_chat);
     B("show_ping", s.show_ping);
     if (kv.count("frame_rate")) {
         const std::string& v = kv["frame_rate"];
@@ -288,6 +289,11 @@ void settings_load(const std::string& path) {
             for (int p = 0; p < PI_COUNT; p++) if (v == pad_info(p).ini) s.bind.pad[a] = p;
         }
     }
+    // from before the chat had a key: its own may already do something else, which stays
+    if (!kv.count("key_chat"))
+        for (int a = 0; a < BA_CHAT; a++)
+            for (int key : s.bind.key[a])
+                for (int& chat : s.bind.key[BA_CHAT]) if (chat == key) chat = -1;
     // 6: the Modern keys put breaking crates on Left Shift and the mouse's back button. Whoever has the old ones on all
     // the actions that changed gets the new ones once; with any of them changed by the player, all stay
     if (ini_version < 6) {
@@ -349,6 +355,8 @@ bool settings_save(const std::string& path) {
         f << "; timing_log: a line a second in timing.txt, beside this file: pictures shown, waits, what the graphics cost.\n";
         f << "; To send with a report of a slow game; nothing personal is in it\n";
         f << "timing_log = " << b(s.timing_log) << "\n";
+        f << "; online: what the players write shows in a battle too, and can be written there (key_chat)\n";
+        f << "online_chat = " << b(s.online_chat) << "\n";
         f << "; online: the other players' ping in the top-right corner\n";
         f << "show_ping = " << b(s.show_ping) << "\n";
         f << "; frame_rate: original (gameplay runs at 30), 60, 120, 144, 165, 240... or monitor: in-between frames are\n";

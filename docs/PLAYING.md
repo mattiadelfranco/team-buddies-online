@@ -146,7 +146,7 @@ between PlayStation, Xbox and keyboard glyphs to match the device you last used.
 Hotkeys: F1 anti-aliasing, F2/F3 internal resolution, F4 widescreen hack, F5 smooth output, F6 aspect ratio,
 F7 texture filtering and F8 true color (both in Story Mode only), F9 online play, F10 frame rate (original / the configured rate),
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
-Online, Shift+F1 to F4 are quick chat (below).
+Online, T opens the chat, and Shift+F1 to F4 are quick chat (below).
 
 ## Offline Battle (1-4 players on one PC)
 
@@ -210,8 +210,18 @@ The same window says why a session ended, and, when the game was opened without 
 chosen in the launcher.
 
 Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room;
-Shift+F1 to F4 say the same at any time, battles included. Everyone sees it at the top of the screen for a few
-seconds.
+Shift+F1 to F4 say the same at any time, battles included.
+
+### Chat in battle
+
+The room's conversation goes on in the battle and back in the room after it. What the others say shows at the left of the screen,
+above *MENU*, for a few seconds. T opens the chat (*Settings > Buttons* in the launcher changes the key): it shows the last lines said,
+Enter sends what you write, Esc closes. While it is open your keys and controller do not move your buddy; the battle goes on for everyone.
+
+- With a controller: Start, then *Write in the chat*; left and right choose one of the four quick chat phrases, Cross / A says it.
+- Click a player's name beside *MUTE* to read them no more, until you leave the room; click it again to undo.
+- A line has up to 80 letters, accented ones too. After four lines in a row, one goes out every second and a half.
+- *Settings > Game > Chat in battle* in the launcher, or *Show the chat* in the battle's menu, turns it off (`online_chat`).
 
 ### Picking the battle
 

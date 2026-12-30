@@ -23,6 +23,7 @@ static void closesocket(SOCKET s) { close(s); }
 #endif
 #include "online.h"
 #include "server/tbmatch_proto.h"
+#include "shared/chat_text.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -270,13 +271,15 @@ std::vector<RoomChat> s_chat; // the room's chat so far (the last CHAT_KEPT line
 const size_t CHAT_KEPT = 50;
 void take_chat(const char* s) { // "PLAYER KIND HEX"
     RoomChat c;
-    char hex[200] = {};
-    if (sscanf(s, "%d %d %199s", &c.player, &c.kind, hex) != 3 || c.player < 0 || c.player > 5) return;
-    for (size_t i = 0; hex[i] && hex[i + 1] && c.text.size() < 80; i += 2) {
+    char hex[2 * chat_text::BYTES + 1] = {};
+    static_assert(sizeof hex == 321, "the length that sscanf is given below");
+    if (sscanf(s, "%d %d %320s", &c.player, &c.kind, hex) != 3 || c.player < 0 || c.player > 5) return;
+    std::string text;
+    for (size_t i = 0; hex[i] && hex[i + 1]; i += 2) {
         const char two[3] = {hex[i], hex[i + 1], 0};
-        const int ch = (int)strtol(two, nullptr, 16);
-        if (ch >= ' ' && ch <= '~') c.text += (char)ch;
+        text += (char)strtol(two, nullptr, 16);
     }
+    c.text = chat_text::clean(text.c_str(), text.size());
     if (c.text.empty()) return;
     s_chat.push_back(c);
     if (s_chat.size() > CHAT_KEPT) s_chat.erase(s_chat.begin());

@@ -6,6 +6,7 @@
 #include "launcher/ui/words.h"
 #include "launcher/ui/look.h"
 #include "launcher/ui/ui.h"
+#include "shared/chat_text.h"
 #include "shared/settings.h"
 #include "shared/files.h"
 #include "launcher/services/buddy_voices.h"
@@ -769,7 +770,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
+    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -1405,7 +1406,7 @@ static void reset_tab() {
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; and the language is the player's, not a setting gone wrong
         s.volume = d.volume;
-        s.check_updates = d.check_updates; s.discord = d.discord; break;
+        s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
     case 4: s.bind = d.bind; break;
@@ -1549,6 +1550,7 @@ static void ps_mark(int a, float x, float y) {
     case BA_START: line(x - 5, y - 6, x + 6, y, grey, 2); line(x + 6, y, x - 5, y + 6, grey, 2); line(x - 5, y + 6, x - 5, y - 6, grey, 2); break;
     case BA_SELECT: stroke({x - 8, y - 3, 16, 6}, grey, 3, 2); break;
     case BA_FAST: for (float d : {-6.0f, 1.0f}) { line(x + d, y - 6, x + d + 6, y, grey, 2); line(x + d + 6, y, x + d, y + 6, grey, 2); } break;
+    case BA_CHAT: icon(ic::chat, {x - 10, y - 10, 20, 20}, grey); break;
     default: {
         static const wchar_t* sh[] = {L"L1", L"R1", L"L2", L"R2"};
         static const wchar_t* st[] = {L"L3", L"R3"};
@@ -1625,11 +1627,12 @@ static void tab_buttons() {
     // two columns: the d-pad, the face buttons and Start; Select, the shoulders and the sticks (fast-forward: ini only)
     const float y0 = 244, pitch = std::min(40.0f, std::floor((H - kFooterH - 26 - y0) / 9)), colw = (cw - 32) / 2;
     static const int order[2][9] = {{BA_UP, BA_DOWN, BA_LEFT, BA_RIGHT, BA_CROSS, BA_CIRCLE, BA_SQUARE, BA_TRIANGLE, BA_START},
-                                    {BA_SELECT, BA_L1, BA_R1, BA_L2, BA_R2, BA_L3, BA_R3, -1, -1}};
+                                    {BA_SELECT, BA_L1, BA_R1, BA_L2, BA_R2, BA_L3, BA_R3, BA_CHAT, -1}};
     bool hit = false;
     for (int c = 0; c < 2; c++)
     for (int n = 0; n < 9 && order[c][n] >= 0; n++) {
         const int a = order[c][n];
+        if (a == BA_CHAT && s_bind_dev == 1) continue; // a controller opens it from the online menu
         const float x = cx + c * (colw + 32), y = y0 + n * pitch;
         if (n > 0) line(x, y + 0.5f, x + colw, y + 0.5f, col::outline_variant);
         ps_mark(a, x + 14, y + pitch / 2);
@@ -1728,7 +1731,7 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 5 : 6; // Display has 8 rows, Game 5
+    s_rows = s_tab == 1 ? 8 : 6; // Display has 8 rows
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1891,6 +1894,11 @@ static void page_settings() {
                    row(4, T(L"Discord status"),
                        T(L"Shows your Discord friends what you're playing, from when the launcher opens"), 52),
                    s.discord))
+            save();
+        if (toggle(ID_ONLINE_CHAT,
+                   row(5, T(L"Chat in battle"),
+                       T(L"Online: read what the others write, and answer without leaving the battle"), 52),
+                   s.online_chat))
             save();
         break;
     }
@@ -2094,7 +2102,7 @@ static int s_room_tab; // the host's board: 0 the battle, 1 the match's rules
 static std::string s_rules_sent; // the "rules ..." line the game has, as s_pick_sent
 static unsigned long long s_rules_at;
 
-static std::string s_chat;       // the room's chat line being typed (printable ASCII; room_chat_box)
+static std::string s_chat;       // the room's chat line being typed (shared/chat_text.h; chat_section)
 static bool s_chat_on = true;    // keys go to it
 static void battles_known();
 static void room_ended() {
@@ -3159,7 +3167,6 @@ static void rules_send(bool now = false) {
     }
 }
 
-static const size_t kChatMost = 80;
 // the game passes chat on from the waiting room (its stages 3, 4 and 8) and between battles
 static bool chat_live(const RoomView& v) { return !v.solo && (v.stage == 4 || v.stage == 8 || v.between); }
 static void chat_send() {
@@ -3797,8 +3804,8 @@ void app_char(wchar_t c) {
     if (s_set_open) { set_char(c); return; }
     if (s_page == 3 && s_room && !s_rv.solo) { // the room's chat (the game runs in the background meanwhile)
         if (!s_chat_on) return;
-        if (c == L'\b') { if (!s_chat.empty()) s_chat.pop_back(); }
-        else if (c >= L' ' && c <= L'~' && s_chat.size() < kChatMost && !(c == L' ' && s_chat.empty())) s_chat += (char)c;
+        if (c == L'\b') chat_text::drop_last(s_chat);
+        else chat_text::add(s_chat, (char32_t)c);
         plat::redraw();
         return;
     }
@@ -3806,7 +3813,7 @@ void app_char(wchar_t c) {
     if (s_page == 7 || (s_page == 3 && account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER)) { account_char(c); return; }
     if (s_page != 3 || s_game) return;
     if (c == L'\b') { if (!s_code.empty()) s_code.pop_back(); }
-    else {
+    else if (c < 128) {
         const char u = (char)towupper(c);
         static const char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // tbm::CODE_ALPHABET
         if (u && strchr(kAlphabet, u) && s_code.size() < 5) s_code += u;

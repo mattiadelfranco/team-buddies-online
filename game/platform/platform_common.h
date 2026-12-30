@@ -29,6 +29,11 @@ extern bool g_pad_fast;               // a controller holds the fast-forward but
 [[noreturn]] void graphics_end(GameExit code, const char* fmt, ...); // the game can't be drawn: why goes to the log, the launcher tells the player
 bool hidden_run();                    // TB_HIDDEN: no window, sound or message boxes (test harness)
 bool undrawn_run();                   // TB_RENDERER=software: nothing is drawn (tests on a machine without a graphics card)
+// What is typed while the online chat is being written (game/hud/chat_box.cpp), as the window gets it. key: key_info(), keys.h, -1
+// one that is not there; true: it was the chat's. letter: what the keyboard's layout made of the keys, accents included
+bool chat_key_down(int key, bool is_repeat);
+void chat_letter(char32_t letter);
+void plat_text_input(bool is_on);     // the window is told letters, not only keys
 void hotkey(int f, bool shift = false); // F1..F12 pressed (f = 1..12), with Shift held or not
 void platform_mouse_wheel(int notches); // the wheel turned: > 0 up (away from the player), < 0 down
 void poll_input();                    // keyboard, controllers and scripted input -> g_pads, at every pump
@@ -83,6 +88,13 @@ void online_pause_input();                                       // every frame,
 void online_pause_pads();                                        // every frame, after it: the menu opens when a player's pad is missing
 const FpsOverlay* online_pause_overlay(int window_w, int window_h); // the menu, or the menu button; nullptr: neither
 bool online_pause_open();                                        // the menu is open
+bool player_is_busy();                                           // with the menu or the chat: the battle gets none of the keys
+
+// --- game/hud/chat_box.cpp: the online conversation in a battle ---
+void chat_box_input();                                           // every frame, before online_pause_input: the local pad
+bool chat_box_is_open();                                         // this player is writing
+void chat_box_open(bool by_pad);                                 // from the battle's menu; by_pad: the first phrase is chosen
+const FpsOverlay* chat_overlay(int window_w, int window_h);      // nullptr while there is nothing to show
 bool battle_over();                                              // the battle has ended, its last screen is up
 bool hud_mouse(int& x, int& y, bool& left);                      // plat_mouse, or the test harness's TB_MOUSE
 bool menu_button_under(int x, int y);                            // the MENU button is under window pixel x, y

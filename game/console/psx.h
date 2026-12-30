@@ -373,10 +373,9 @@ struct LobbyInfo {
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
 bool netplay_emote(int what);  // quick chat 1..4 (GG, WAIT, GO, THANKS); false: not in a room or a session
-bool netplay_chat(const char* text); // typed chat (printable ASCII, up to 80); false: not in a room or a session
-// what was said in the room or the session (typed and quick chat, this machine's too), oldest first, for the launcher:
-// "PLAYER KIND HEX" (player 0..5, kind 0 typed / 1 quick, the text in hex); false: nothing new
-bool netplay_chat_take(std::string& line);
+// typed chat (UTF-8, the letters of shared/chat_text.h); false: not in a room or a session, or too many lines wait already. What
+// was said: game/online/chat.h
+bool netplay_chat(const char* text);
 void netplay_lobby_leave();    // BACK: leave the waiting room (or dismiss its error)
 bool netplay_leave();          // leave the session: the game restarts offline; false: nothing to leave
 bool netplay_needs_leave();    // a session (or what it left: its settings, the host's cards) is on

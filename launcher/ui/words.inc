@@ -309,6 +309,8 @@ W(L"The one of the game and of the launcher", L"Quella del gioco e del launcher"
 W(L"Volume", L"Volume", L"Volumen")
 W(L"Music, voices and effects. 100% is how the game shipped.", L"Musica, voci ed effetti. 100% è come nel gioco originale.", L"Música, voces y efectos. 100% es como salió el juego.")
 W(L"Has a look on GitHub for a new version when the launcher opens", L"All'apertura del launcher guarda su GitHub se c'è una versione nuova", L"Mira en GitHub si hay una versión nueva al abrir el launcher")
+W(L"Chat in battle", L"Chat in battaglia", L"Chat en la batalla")
+W(L"Online: read what the others write, and answer without leaving the battle", L"Online: leggi quello che scrivono gli altri e rispondi senza uscire dalla battaglia", L"En línea: lee lo que escriben los demás y responde sin salir de la batalla")
 W(L"Discord status", L"Stato su Discord", L"Estado en Discord")
 W(L"Shows your Discord friends what you're playing, from when the launcher opens", L"Mostra ai tuoi amici su Discord a cosa giochi, da quando si apre il launcher", L"Muestra a tus amigos de Discord a qué juegas, desde que se abre el launcher")
 W(L"Auto", L"Auto", L"Auto")
