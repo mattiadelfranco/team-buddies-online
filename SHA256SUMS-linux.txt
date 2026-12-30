@@ -1,0 +1,2 @@
+4f7ab77f157faee32d1fcf7144dc280d03adc87a95fd599a2a8ef0aa54d47d21  TeamBuddies-0.20.0-beta1-linux-x86_64.tar.xz
+27ba61fe45c3fb1f42420ffc929f6f02fc01904b47ad8b1e6541d68162ea55ab  Team-Buddies-Online-Beta-Linux.AppImage
