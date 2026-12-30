@@ -775,8 +775,7 @@ inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" =
 inline std::string about_mismatch(const About& mine, const About& host, uint8_t same) {
     if (!host.proto) { // a game from before About: 0.15.0 or older
         if (same & SAME_BUILD) return "The host's game data is not the same as yours: you both need the same numbers in the folders values, animations and models.";
-        return same & SAME_DISC ? "The host has an older version of the game: they need to update."
-                                : "The host has an older version of the game, and maybe another disc: they need to update.";
+        return "The host has an older version of the game: they need to update.";
     }
     std::string s;
     const std::string hd = about_disc(host), md = about_disc(mine), hv = about_version(host), mv = about_version(mine);

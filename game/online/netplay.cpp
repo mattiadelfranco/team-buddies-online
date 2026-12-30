@@ -1386,7 +1386,7 @@ const char* mm_fatal() {
     case tbm::ERR_ROOM_STARTED: return "The game in that room has already started.";
     case tbm::ERR_INCOMPATIBLE: {
         static std::string why;
-        if (!s_mm.other.h.type) return "That room plays another version of the game or another disc image.";
+        if (!s_mm.other.h.type) return "That room plays another version of the game, or has other game data than yours.";
         why = tbm::about_mismatch(my_about(), s_mm.other.about, s_mm.other.same);
         return why.c_str();
     }
