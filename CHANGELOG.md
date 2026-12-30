@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta2 - 2026-12-30
 
 ### Added
 - **Random maps**: on the *Maps* page, *Random* has the level editor make a whole map from a seed, without AI and without a connection. A
@@ -23,6 +23,7 @@
   needs this version.
 
 ### Fixed
+- **Story Mode no longer closes as it starts** with a disc whose `.cue` doesn't say where its track begins.
 - The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.
 - Battles with many Buddies, planes and explosions are smoother: shadows are simpler where the ground is level, and marks and effects outside the picture are no longer drawn.
 - **Buddies that have lost their base go on the attack**: a computer's team without its base used to stand about and wave. Now they all go for
