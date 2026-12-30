@@ -97,6 +97,7 @@ enum Move { MV_LEFT, MV_RIGHT, MV_UP, MV_DOWN, MV_NEXT, MV_PREV, MV_PAGE_UP, MV_
             MV_ERASE, MV_SPACE };
 void move(Move m);            // a key or a controller's button went down; acted on in the next frame
 bool selection_shows();       // the keys or a controller were used last
+void mouse_in_use();          // as if the mouse had moved: the selection shows no more (the snapshots)
 bool selected(int id);        // and it shows
 void select(int id);          // from the next frame on
 void select_first(int id);    // say it each frame: where the selection goes when it is on nothing that is drawn

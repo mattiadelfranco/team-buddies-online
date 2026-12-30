@@ -209,6 +209,7 @@ void move(Move m) {
     if (s_moves.size() < 8) s_moves.push_back(m);
 }
 bool selection_shows() { return s_keys; }
+void mouse_in_use() { s_keys = s_pad = false; }
 bool selected(int id) { return s_keys && s_selected == id; }
 void select(int id) { s_selected = id; }
 void select_first(int id) { s_first = id; }

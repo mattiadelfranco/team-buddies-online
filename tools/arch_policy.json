@@ -99,11 +99,10 @@
     ],
     "pages-no-mouse": [
       "launcher/pages/app.cpp: in.down x2",
-      "launcher/pages/app.cpp: in.mx x4",
-      "launcher/pages/app.cpp: in.my x3",
+      "launcher/pages/app.cpp: in.mx x2",
+      "launcher/pages/app.cpp: in.my x2",
       "launcher/pages/app.cpp: in.pressed x3",
-      "launcher/pages/app.cpp: in.released x4",
-      "launcher/pages/community_page.cpp: in.pressed x1"
+      "launcher/pages/app.cpp: in.released x4"
     ]
   }
 }

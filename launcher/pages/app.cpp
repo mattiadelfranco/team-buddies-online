@@ -5794,7 +5794,6 @@ static void draw() {
 
 // ---------------------------------------------------------------- test harness snapshots
 // the mouse moves: the selection that the keys of a picture before brought is gone
-static void shots_mouse() { ui::in.mx = ui::in.mx == 1 ? 2.0f : 1.0f; ui::in.my = 1; }
 // TB_LAUNCHER_SHOTS_KEYS=ddrc: a picture again after those moves of the selection (l r u d, n next, c choose, b back, m main)
 static void shots_keys(const std::wstring& dir, const std::wstring& name) {
     const char* keys = getenv("TB_LAUNCHER_SHOTS_KEYS");
@@ -5803,7 +5802,7 @@ static void shots_keys(const std::wstring& dir, const std::wstring& name) {
     for (const char* k = keys; *k; k++)
         if (const char* at = strchr("lrudn...cbm", *k)) { ui::move((ui::Move)(at - "lrudn...cbm")); count++; }
     ui::snapshot(dir + L"launcher_" + name + L"_keys.png", draw, count + 2);
-    shots_mouse();
+    ui::mouse_in_use();
 }
 // the on-screen keyboard of a text field of the page just drawn, as a controller's A on it opens it, and after these moves
 static void shots_keyboard(const std::wstring& dir, const wchar_t* name, int field, const char* keys = "") {
@@ -5819,7 +5818,7 @@ static void shots_keyboard(const std::wstring& dir, const wchar_t* name, int fie
     ui::snapshot(file, draw, count + 2);
     ui::type_in(0);
     s_pad_last = false;
-    shots_mouse();
+    ui::mouse_in_use();
 }
 // the seats of a room online: every way the players, the computer teams and the map's bases can be
 static void seat_shots(const std::wstring& dir, float w, float h) {
@@ -6494,7 +6493,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::move(ui::MV_NEXT);
         ui::move(ui::MV_RIGHT);
         ui::snapshot(dir + L"launcher_cd_ask_keys.png", draw, 4);
-        shots_mouse();
+        ui::mouse_in_use();
         disc_question_open(false, T(L"Disc image not found") + std::wstring(L": D:\\Games\\Team Buddies\\Team Buddies.cue"));
         ui::snapshot(dir + L"launcher_cd_ask_gone.png", draw, 2);
         disc_question_refused(L"", L"");
@@ -6514,7 +6513,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_reports_ask.png", draw, 2);
         ui::move(ui::MV_NEXT);
         ui::snapshot(dir + L"launcher_reports_ask_keys.png", draw, 3);
-        shots_mouse();
+        ui::mouse_in_use();
         problem_question_close();
         last_report_open(R"json({"format": 1, "kind": "slow", "where": "Example Graphics 600", "version": "0.20.0", "game": "battles", "system": "Windows 11 (26100)",
             "cpu": "Example Processor 5", "threads": 12, "ram_mb": 16087, "gpu": "Example Graphics 600", "gpu_driver": "32.0.15", "gpu_api": "DX12", "vram_mb": 4096,
@@ -6586,7 +6585,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     ui::move(ui::MV_NEXT);
     ui::move(ui::MV_LEFT);
     ui::snapshot(dir + L"launcher_update_dialog_focus.png", draw, 4);
-    shots_mouse();
+    ui::mouse_in_use();
     s_dlg_scroll = 10000;
     ui::snapshot(dir + L"launcher_update_dialog_scrolled.png", draw, 3);
     s_update_notes.clear();

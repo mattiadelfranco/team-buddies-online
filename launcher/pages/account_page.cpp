@@ -233,7 +233,7 @@ void account_shots(const std::wstring& dir, void (*frame)(), int& page) {
     ui::select(ID_ACC_FIELD);
     ui::move(ui::MV_CHOOSE);
     ui::snapshot(dir + L"launcher_keyboard_name.png", frame, 3);
-    ui::in.mx = ui::in.mx == 1 ? 2.0f : 1.0f; // the mouse moves: the selection is gone
+    ui::mouse_in_use();
     v.signing_in = true;
     ui::type_in(0);
     shot(L"ask_browser");

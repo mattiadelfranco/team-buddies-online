@@ -670,7 +670,7 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
     ui::move(ui::MV_CHOOSE);
     ui::snapshot(dir + L"launcher_keyboard_search.png", frame, 3);
     ui::type_in(0);
-    ui::in.mx = ui::in.mx == 1 ? 2.0f : 1.0f; // the mouse moves: the selection is gone
+    ui::mouse_in_use();
     s_text.clear();
     s_open = "red-quarry";
     shot(L"map");
