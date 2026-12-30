@@ -397,7 +397,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     a line of the room's chat has a number, so that it can be sent more than once, and accented letters
 // 177: every view is taken to see as much as from the farthest a player may choose to see the battle from: the effects that are made
 //      are those in there, and each takes numbers by chance. What a player chose is that PC's alone, and is not sent
-const u16 PROTO = 177; // 4: the frames of a load take no input (netplay_sync);
+// 178: the host says whether orders can be given with the pointer (Start.rules, MatchRules.orders): such an order is a frame of its
+//     player's pad that every machine takes off it, or drops; a driver goes to the crate it is told to fetch (values/minds.txt)
+const u16 PROTO = 178; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -463,7 +465,7 @@ struct LobbyEntry { u32 id; NetAddr pub, lan; };
 constexpr size_t STARS_IN_BYTES = 7;
 using BattleBytes = std::array<u8, STARS_IN_BYTES + tbmap::MOST_TEAMS>;
 // what the host has picked so far (RoomChoice), for the others' launchers. bases: those of the battle's map, 0 none picked;
-// rules: radar | stats << 2 | referee << 3; pack: the custom level the battle is on, 0 none, and its name (UTF-8, zero-filled)
+// rules: radar | stats << 2 | referee << 3 | orders << 4 (rules_as_byte); pack: the custom level the battle is on, 0 none, and its name (UTF-8, zero-filled)
 struct HostChoice { BattleBytes battle; u8 bases, rules; u64 pack; char level[64]; };
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
              HostChoice choice; u8 slots;
@@ -476,7 +478,7 @@ struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // relay[a]: bit b = players a and b reach each other only through the host
 // ref: the match server decides the inputs (ref_sync), the delay is not used; ref_frame_us: how long each of its frames lasts
 // battle: the battle the host picked in the launcher (BattleSetup)
-// rules: the host's MatchRules (radar | stats << 2)
+// rules: the host's MatchRules, without the referee (rules_as_byte)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
 enum StartRef : u8 { START_NO_REF, START_REF, START_REF_TIMED };   // Start.ref: s_ref_want and s_ref_timed
 struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u32 ref_frame_us; BattleBytes battle; u8 rules; u64 pack; u64 wset; u64 moves; };   // wset, moves: the weapon set and the animations the session is played with, 0 none
@@ -712,6 +714,10 @@ BattleBytes battle_bytes(const BattleSetup& b) {
     return bytes;
 }
 
+// The host's rules as they travel, in a byte, and back
+u8 rules_as_byte(const MatchRules& r) { return (u8)(r.radar | r.stats << 2 | r.referee << 3 | r.orders << 4); }
+MatchRules rules_from_byte(u8 b) { return MatchRules{(u8)(std::min)(b & 3, 2), (u8)(b >> 2 & 1), (u8)(b >> 3 & 1), (u8)(b >> 4 & 1)}; }
+
 // this machine's choice, of the battle and the rules of a room it hosts
 HostChoice own_choice() {
     HostChoice choice = {};
@@ -723,7 +729,7 @@ HostChoice own_choice() {
         rules = s_rules_pick;
     }
     choice.battle = battle_bytes(battle);
-    choice.rules = (u8)(rules.radar | rules.stats << 2 | rules.referee << 3);
+    choice.rules = rules_as_byte(rules);
     if (!battle.on) return choice;
     choice.bases = (u8)most_teams_of(battle.map, battle.type);
     if (const tbmap::Map* const level = battle_maps::custom_level(battle.map)) {
@@ -2208,8 +2214,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.battle = battle_bytes(s_battle);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
-    s_start_pkt.rules = (u8)(s_rules.radar | s_rules.stats << 2);
-    plog("netplay: the match's rules: radar %d, others' stats %d\n", s_rules.radar, s_rules.stats);
+    s_rules.referee = 0; // not a rule of the match: Start.ref says it
+    s_start_pkt.rules = rules_as_byte(s_rules);
+    plog("netplay: the match's rules: radar %d, others' stats %d, orders with the pointer %d\n", s_rules.radar, s_rules.stats, s_rules.orders);
     memcpy(s_start_pkt.relay, s_relay, sizeof s_relay);
     for (int k = 1; k < s_players; k++) {
         s_to[k] = cl[k].addr;
@@ -2700,8 +2707,9 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     if (st.moves != moves) s_session_moves.clear(); // the same
     if (st.pack) plog("netplay: the battle is on the host's custom level\n");
     if (s_battle.on) plog("netplay: the host's battle: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
-    s_rules = MatchRules{(u8)(std::min)(st.rules & 3, 2), (u8)(st.rules >> 2 & 1)};
-    plog("netplay: the host's rules: radar %d, others' stats %d\n", s_rules.radar, s_rules.stats);
+    s_rules = rules_from_byte(st.rules);
+    s_rules.referee = 0;
+    plog("netplay: the host's rules: radar %d, others' stats %d, orders with the pointer %d\n", s_rules.radar, s_rules.stats, s_rules.orders);
     s_to[0] = host;
     s_has_to[0] = true;
     for (int j = 1; j < s_players; j++) {
@@ -4006,7 +4014,7 @@ RoomChoice netplay_room_choice() {
     else { std::lock_guard<std::mutex> lk(s_pick_mtx); said = s_room_choice; }
     RoomChoice choice;
     choice.battle = battle_from(said.battle);
-    choice.rules = MatchRules{(u8)(std::min)(said.rules & 3, 2), (u8)(said.rules >> 2 & 1), (u8)(said.rules >> 3 & 1)};
+    choice.rules = rules_from_byte(said.rules);
     choice.map = said.pack ? battle_maps::row_of_level_file(said.pack) : choice.battle.map;
     choice.bases = std::min<int>(said.bases, tbmap::MOST_TEAMS);
     choice.level.assign(said.level, strnlen(said.level, sizeof said.level));

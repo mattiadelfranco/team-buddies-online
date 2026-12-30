@@ -93,6 +93,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `guest` | 1: play online without an account, so the others see `[GUEST]` before the nickname |
 | `online_radar` | a room you host: `bases` (default: the map, every team's base and your own buddies, not the other players'), `all` (everything the game draws on it) or `off` (no radar for anyone) |
 | `online_stats` | a room you host: `true` shows every player's health and buddies in the player list, `false` (default) only each player's own |
+| `online_orders` | a room you host: `true` (default) lets everyone give orders with the mouse, `false` leaves only the game's own orders button |
 | `match_server` | matchmaking server (`host[:port]`, default port 7847) for Quick Match and room codes; default: the project's public server; empty = direct play only |
 | `log_level` | 0 = errors only, 1 = warnings (default), 2 = live status log + console window |
 
@@ -156,6 +157,51 @@ F7 texture filtering and F8 true color (both in Story Mode only), F9 online play
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, T opens the chat, and Shift+F1 to F4 are quick chat (below).
 
+### Orders with the mouse
+
+In an Offline Battle player 1's orders button is about what the pointer is on, not about what his buddy has ahead; in an
+online match every player's is, unless the host turned *Orders with the mouse* off in the room's rules, which is for
+everyone and for all the battles of that session. The order is the one that fits the thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended,
+a crate is fetched, an empty vehicle is got into, a tree or a bench is destroyed, the ground is a place to go to and stay
+at, and a teammate, or yourself, is followed. While the button is down the order's word is at the pointer, the thing has yellow corners and the
+buddies wear their numbers, the same as on their pods at the top. The one who would go has his number and his pod on
+gold and, with HD graphics, a gold line around him; so has the one an order has just gone to, for a moment, and those of
+a row of the panel when the pointer is on it.
+
+| You do | What happens |
+|---|---|
+| Point and tap the orders button (R, forward side button) | The nearest buddy with nothing to do goes |
+| Hold it for half a second, then let go | All of them go |
+| Hold it and click the left button | A menu asks who goes: click a number, or ALL |
+| The same on a teammate, or on his pod | His own menu: follow me, defend the base, stay there, switch to him |
+| Right button, or the pause's, while it is held | The order is taken back |
+
+Under the pods the panel ORDERS has a row for each order with the numbers of the buddies at it. The cross of a row calls
+them back, FOLLOW ME, ALL calls everyone, and a click on a number opens that buddy's menu. A buddy that is called drops
+what he did and comes with you. With QUEUE ticked a new order waits for its turn after what the buddy is doing, instead
+of replacing it: up to three jobs that end (attack, destroy, fetch) and, after them, one order that does not (defend the
+base, stay there). His row shows the signs of what comes next; the pointer on a sign says what it is and marks its thing
+in the battle, and a click takes it out. While you steer a buddy yourself his orders wait, and he takes them up again
+when you go on to another.
+
+A buddy who drives a vehicle fetches crates with it: tanks and bikes hold two, planes, saucers and the rocket three. He
+goes to the crate you pointed at and takes it to the pad, with whatever else he ran over on the way. With QUEUE ticked,
+crates told one after the other are loaded on the same trip while the vehicle has room, and the pad comes after the last
+or when it is full; a crate the full vehicle had no room for is fetched on the next trip. His row has a square for each
+crate the vehicle holds, gold for those it has. (In the game as it was a driver could not be sent to a crate: he gave up
+at once, and went to the pad as soon as he had run over any.)
+
+With a controller, or with the keys alone, the binoculars point: while they are up (R2, V) the middle of the picture is
+the pointer. Tap the orders button (L1) and the nearest buddy goes; hold it and the menu comes, the directions go through
+it and letting the button go answers. ○ takes the order back and □ turns QUEUE. The right stick's button (R3) puts the
+controller on the panel: the directions go through it, ✕ does what a click would, and a line under the panel says what
+that is; ○ or R3 leaves. On a menu or on the panel the directions are not your buddy's, who stands still meanwhile; the
+battle does not wait.
+
+With the pointer at rest for six seconds, or with a controller and the binoculars down, the orders button is the game's
+own again. In split screen all of this is player 1's, in his own view; the others give orders as the game has them. A
+controller shakes shortly when an order goes, if *Vibration* is on.
+
 ## Offline Battle (1-4 players on one PC)
 
 The launcher's *Offline Battle* page sets up a battle on this PC, for friends, computer teams or both. *Players*: 1 to
@@ -202,7 +248,7 @@ Command line: `--quick [port]`, `--room [port]`, `--listed [port]`, `--code <COD
 
 The waiting room shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for
 the host the battle (type, map, limit, toys and the most buddies a team can have, the maps that fit the room's players), the rules (radar, the
-others' health and buddies) and *Start match*. Every player's game then opens in
+others' health and buddies, orders with the mouse) and *Start match*. Every player's game then opens in
 the battle. After the battle (and its results) the game window goes away and the launcher
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
 it; *Leave* ends the session.

@@ -92,6 +92,10 @@ static void handle_events() {
     while (SDL_PollEvent(&e)) gamepad_event(e);
 }
 
+// A short shake of player 1's controller, apart from the game's motors: the port's own answer to something done with it
+static Uint64 s_tap_until;
+void gamepad_tap() { s_tap_until = SDL_GetTicks() + 90; }
+
 // Fills g_pads[first..] from the connected controllers; returns the family of a controller that was
 // used this frame (new button press or stick push), or -1.
 int gamepad_poll(int first) {
@@ -136,8 +140,9 @@ int gamepad_poll(int first) {
         // DualShock rumble -> controller motors (big = low frequency); refreshed before SDL's duration runs out
         // online, this machine's first controller belongs to its own player slot
         const PadState& mp = (first + i == 0) ? g_pads[netplay_local_slot()] : p;
-        const u8 big = g_settings.vibration ? mp.motor_big : 0, small = g_settings.vibration ? mp.motor_small : 0;
         Uint64 now = SDL_GetTicks();
+        const u8 tap = first + (int)i == 0 && now < s_tap_until ? 0xFF : 0;
+        const u8 big = g_settings.vibration ? mp.motor_big : 0, small = g_settings.vibration ? std::max(mp.motor_small, tap) : 0;
         if (big != pad.rumble[0] || small != pad.rumble[1] || ((big || small) && now - pad.rumble_at > 400)) {
             SDL_RumbleGamepad(g, (Uint16)(big * 257), (Uint16)(small * 257), 1000);
             pad.rumble[0] = big;

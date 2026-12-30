@@ -6,6 +6,8 @@
 #include "shared/game_exit.h"
 #include "game/hud/toy_picture.h"
 
+namespace maths { struct Vector; }
+
 // ---------------------------------------------------------------- provided by each platform layer
 long long plat_ticks();               // monotonic clock
 long long plat_tick_hz();
@@ -112,6 +114,12 @@ void battle_mouse_input();                                       // every frame,
 void battle_mouse_apply(AllPads& pads);                          // the players' aims (player_commands_apply)
 u16 mouse_aim_at(int angle);                                     // the word that says so in the pad's right stick (online_bot.cpp)
 bool platform_pad_used();                                        // a controller was used last, not the keyboard
+// the pointer and the world, in the view of this machine's player as it was last drawn; false: there is no such thing
+bool mouse_in_view(int mx, int my);                              // window pixel mx, my is on that view's picture
+bool mouse_ground_at(int mx, int my, maths::Vector& place);      // the place of the ground under it
+bool mouse_window_at(const maths::Vector& place, int& wx, int& wy); // the window pixel that shows a place of the world
+bool mouse_view_middle(int& wx, int& wy, double& dot_wide);      // the window pixel in the picture's middle, where binoculars look, and
+                                                                 // how many window pixels a dot of the battle's picture is wide
 bool hud_window(int& w, int& h);                                 // the window's size at the last draw
 
 // --- buddy_pick.cpp: a click on a buddy's pod, at the top right of the battle's HUD, steers him ---
@@ -124,6 +132,21 @@ void buddy_pick_apply(AllPads& pads, int frames);                // the players'
 void buddy_pick_pods(const BuddyPods& pods);                     // from hud_views.cpp
 bool buddy_pick_under(int x, int y);                             // a pod is under window pixel x, y
 int buddy_pick_hot();                                            // the place of the one under the pointer, -1 none
+void buddy_pick_ask(int place);                                  // as a click on that one's pod (order_pointer.cpp)
+
+// --- order_pointer.cpp: orders with the mouse: the orders button is about what the pointer is on ---
+void order_pointer_input();                                      // every frame, before the pause's: the local pad
+void order_pointer_send();                                       // after the picks: an order goes out as this machine's pad input
+bool order_pointer_takes_mouse();                                // an order is being given: the mouse's buttons are its own
+bool order_pointer_took_click();                                 // this frame's click was an order's: it picks no pod
+bool order_pointer_under(int x, int y);                          // its panel or its open menu is under window pixel x, y
+bool order_pointer_on_menu();                                    // the pointer is on one of them: the Buddy does not turn to it
+struct OrderPods { bool numbered = false; u32 gold = 0; };       // the pods wear numbers; whose are on gold, a bit for each place
+OrderPods order_pointer_pods();                                  // for hud_views.cpp
+bool order_pointer_marks(u32 viewer, u32 buddy);                 // in that unit's view the Buddy whose pod is on gold is pointed out (HdBuddy::pointed)
+bool hud_view_orders_place(int& right, int& top);                // hud_views.cpp: the panel's top right corner, under the pods
+const int ORDER_OVERLAYS = 17;                                   // the panel, corners, 12 numbers over the Buddies, the word, two menus
+int order_pointer_overlays(int ww, int wh, const FpsOverlay** out); // ORDER_OVERLAYS places, some of them nullptr
 
 // --- build_hud.cpp: the build boxes at the top right of the battle's HUD (the L2 build instructions, by mouse) ---
 void build_hud_input();                                          // every frame, after online_pause_input: the local pad

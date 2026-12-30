@@ -1,7 +1,6 @@
 // scene_marks.cpp - see scene_marks.h; how the marks look is in mark_drawings.h
 #include "scene_marks.h"
 #include "game/battle/effects/effects.h"
-#include "shared/keys.h"
 #include "game/hd/effects/mark_drawings.h"
 #include "game/battle/effects/marks.h"
 #include "game/platform/platform_common.h"
@@ -18,35 +17,6 @@ using mark_drawings::Strip, mark_drawings::Strips;
 constexpr u8 GLOBE = 41;
 
 // ---------------------------------------------------------------- the button over a seat
-// Which device a player has in hand: the last one used, or the one chosen in the settings; when several play here, their own
-int device_of(int player) {
-    const bool follows_what_is_used = g_settings.button_icons == 0;
-    if (!follows_what_is_used || g_quick.players <= 1 || netplay_active() || (player == 0 && g_pad_first == 0)) return g_input_device;
-    const int own = gamepad_family_of(player, g_pad_first);
-    return own >= 0 ? own : player == 0 ? (int)DEV_KEYBOARD : g_input_device;
-}
-
-// The console's button (PAD_CROSS and the like) as that player has it: a key, a button of the mouse or of a pad. false: on none
-bool find_button(int player, u16 pad_button, HdButton& button) {
-    int action = BA_CROSS;
-    while (action <= BA_TRIANGLE && bind_bit(action) != pad_button) action++;
-    if (action > BA_TRIANGLE) return false;
-    const int device = device_of(player);
-    if (device == DEV_KEYBOARD) {
-        const int* keys = g_settings.bind.key[action];
-        const int key = keys[0] >= 0 ? keys[0] : keys[1];
-        if (key < 0) return false;
-        button.mouse = key_mouse(key);
-        button.kind = button.mouse ? HdButton::MOUSE : HdButton::KEY;
-        if (!button.mouse) button.cap = key_info(key).cap;
-        return true;
-    }
-    constexpr int FACE_BUTTONS = 4;                // south, east, west, north: as HdButton has them
-    button.kind = device == DEV_XBOX ? HdButton::XBOX : HdButton::PLAYSTATION;
-    button.id = g_settings.bind.pad[action];
-    return button.id >= 0 && button.id < FACE_BUTTONS;
-}
-
 const Strips& seat_mark_of(u32 effect) {
     constexpr u32 BUTTON_THAT_ACTS = 10;           // which of the game's own
     const u32 who = seat_mark::unit(effect), its_view = who ? unit::view(who) : 0, buttons = its_view ? view::buttons(its_view) : 0;
@@ -55,7 +25,7 @@ const Strips& seat_mark_of(u32 effect) {
     int player = 0;
     while (player < PLAYERS && unit_of_player(player) != who) player++;
     HdButton button;
-    return mark_drawings::arrow_with(find_button(player < PLAYERS ? player : 0, its_button, button) ? &button : nullptr);
+    return mark_drawings::arrow_with(hd_button_of(player < PLAYERS ? player : 0, its_button, button) ? &button : nullptr);
 }
 
 // ---------------------------------------------------------------- where a drawing goes

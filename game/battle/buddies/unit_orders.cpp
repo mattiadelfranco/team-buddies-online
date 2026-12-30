@@ -30,10 +30,15 @@ bool unit_give_order(CPU* c, u32 buddy, u32 other, u32 order, u32 vote) {
     return type_of_unit(other).take_order(c, other, buddy, order, vote);
 }
 
-// It is given an order -> its mind has it. Not if its player steers it, or if it hears no one
+// Not if its player steers it, or if it hears no one
+bool unit_hears_orders(u32 buddy) {
+    return unit::control(buddy) != unit::BY_PLAYER && mind::attitude_given(buddy + unit::MIND) != HEARS_NO_ONE;
+}
+
+// It is given an order -> its mind has it, if it hears
 bool unit_take_order(CPU* c, u32 buddy, u32 giver, u32 order, u32 vote) {
     const u32 its_mind = buddy + unit::MIND;
-    const bool hears = unit::control(buddy) != unit::BY_PLAYER && mind::attitude_given(its_mind) != HEARS_NO_ONE;
+    const bool hears = unit_hears_orders(buddy);
     if (hears) {
         if (is_command(order)) ai::give_order_about(c, its_mind, (u16)order, giver, vote);
         else ai::give_order(c, its_mind, (u16)order, vote);

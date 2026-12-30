@@ -2177,6 +2177,21 @@ inline constexpr Field<u16> turns{2};             // of the match, since it was 
 inline constexpr Field<u16> song{4};              // which one (SONG)
 }
 
+// An order that a player gives with the pointer and that the player's Buddy has not given on yet (pointer_orders.cpp). One for
+// each player
+namespace pointer_order {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u8> whom{0};               // to whom it goes (Whom), NO_ONE when there is none
+enum Whom : u32 { NO_ONE, MEMBER, ALL };          // MEMBER: the one in `member`
+inline constexpr Field<u8> member{1};             // a place in the team's list
+inline constexpr Field<u8> about{2};              // what is at its place: 0 the ground itself, or the thing's kind (ThingKind) + 1
+inline constexpr Field<u8> seen{3};               // 1: the Buddy has looked at what it is about, and is to choose who goes
+inline constexpr Field<s16> x{4};                 // its place
+inline constexpr Field<s16> z{6};
+inline constexpr Field<u16> frames_left{8};       // until it is given up
+inline constexpr Field<u32> giver{12};            // -> the Buddy the player steered when it came: no other gives it
+}
+
 // ------------------------------------------------------------------ what a level says of units and teams
 // The units the level itself puts on its map: two numbers, then a placed_unit for each.
 namespace placed_units {

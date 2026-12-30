@@ -28,5 +28,5 @@ void sdl_submit(bool wait);
 // a shader from shaders_spirv.inc by name (nullptr, logged, if it cannot be made); the caller releases it
 SDL_GPUShader* sdl_shader(const char* name);
 // what is drawn over the picture, in its order; places may be nullptr
-const int SDL_OVERLAYS = 12 + HUD_OVERLAYS;
+const int SDL_OVERLAYS = 12 + HUD_OVERLAYS + ORDER_OVERLAYS;
 void sdl_overlays(int ww, int wh, const FpsOverlay** out);

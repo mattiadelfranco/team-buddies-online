@@ -14,6 +14,9 @@ void read_battle_pads();
 // The same with other pads than this machine's own, those of the first `players`. The other rows stay as they are
 void put_battle_pads(const AllPads& pads, int players);
 
+// What the battle read last of a player's pad: the buttons held and the left stick. The rest is at rest
+PadState pad_as_last_read(u32 player);
+
 u32 pad_of_player(u32 player);                       // the number of its row, once the battle is loaded
 
 // The first of the battle's players whose pad is not connected at this moment, or NO_PLAYER. The battle must not go on without it
