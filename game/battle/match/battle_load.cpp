@@ -177,8 +177,8 @@ void read_level(CPU* c) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
     level::lay_out(c, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
+    weapon_set_crates();                             // the toys are known, and nothing asked yet which types they need
     unit_types_make(c, parted_file::part(file, UNITS));
-    weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
     placed_tanks();
     hidden_toys();
     weapon_set_battle_toys();

@@ -54,6 +54,8 @@
   Super Shotgun and Laser Eyes had a Buddy's head, many tanks the plain tank's, and four grenades a mine's. The better version of a thing has a
   white rim. A turret that the crates build shows in the build boxes too, instead of a number.
 - When you choose what a pile of a set builds, the names are written in full.
+- **A set of yours can have any Buddy in any of its piles**: up to eleven types in the same battle, each with its own life, speed and strength. Those that
+  the battle's own crates don't give had none of these, and a battle with them could stop. Online: every player needs this version.
 - **After a battle, the others in the room see what the host picks for the next one**: map, type, limit, everything. It stayed at the battle before.
 - A map that you do not have shows with its own name while the host picks it, not with another map's. After a battle on a custom map, the host is offered only
   the maps that everyone in the match can play.
