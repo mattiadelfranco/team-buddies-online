@@ -25,6 +25,7 @@
 #include "launcher/services/story_game.h"
 #include "launcher/ui/music.h"
 #include "launcher/ui/pad_presses.h"
+#include "launcher/ui/sounds.h"
 #include "shared/discord_ipc.h"
 #include "shared/game_exit.h"
 #include "shared/battle_places.h"
@@ -783,7 +784,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
     ID_STORY_HD = 48, ID_AICLEAR,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE, ID_LAUNCHER_SIZE, ID_LAUNCHER_FULL,
-    ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
+    ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_LAUNCHER_SOUNDS, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
@@ -1530,7 +1531,7 @@ static void reset_tab() {
 #endif
             break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; the language and the reports are the player's answers, not settings gone wrong
-        s.volume = d.volume;
+        s.volume = d.volume; s.launcher_sounds = d.launcher_sounds;
         s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim;
@@ -1858,9 +1859,9 @@ static void page_settings() {
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
 #ifdef _WIN32 // Display has the launcher's size after the game's 8 rows, and its full screen where it has one; Controls 8, Game 7
-    s_rows = s_tab == 1 ? 9 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+    s_rows = s_tab == 1 ? 9 : s_tab == 3 ? 8 : s_tab == 2 ? 8 : 6;
 #else
-    s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+    s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 8 : 6;
 #endif
     switch (s_tab) {
     case 0: {
@@ -2039,23 +2040,34 @@ static void page_settings() {
         static int saved_volume = -1;
         if (!held(ID_VOLUME) && saved_volume != s.volume) { if (saved_volume >= 0) save(); saved_volume = s.volume; } // one write per drag
         text(std::to_wstring(s.volume) + L"%", {vr.r() - 48, vr.y, 48, vr.h}, F_LABEL, col::on_surface, A_RIGHT);
+        { // the launcher's own: moving, choosing, going back
+            static const int kLoud[] = {0, 30, 60, 100};
+            const std::vector<std::wstring> loud = {T(L"Silent"), T(L"Quiet"), T(L"Normal"), T(L"Loud")};
+            int v = 0;
+            for (int i = 0; i < 4; i++) if (s.launcher_sounds >= kLoud[i]) v = i;
+            if (segmented(ID_LAUNCHER_SOUNDS, row(3, T(L"Launcher sounds"), T(L"A short sound when you move, choose and go back in the launcher"),
+                                                  segmented_width(loud)), loud, v)) {
+                s.launcher_sounds = kLoud[v];
+                save();
+            }
+        }
         if (toggle(ID_UPDATE_AUTO,
-                   row(3, T(L"Check for updates"), T(L"Has a look on GitHub for a new version when the launcher opens"), 52),
+                   row(4, T(L"Check for updates"), T(L"Has a look on GitHub for a new version when the launcher opens"), 52),
                    s.check_updates))
             save();
         if (toggle(ID_DISCORD,
-                   row(4, T(L"Discord status"),
+                   row(5, T(L"Discord status"),
                        T(L"Shows your Discord friends what you're playing, from when the launcher opens"), 52),
                    s.discord))
             save();
         if (toggle(ID_ONLINE_CHAT,
-                   row(5, T(L"Chat in battle"),
+                   row(6, T(L"Chat in battle"),
                        T(L"Online: read what the others write, and answer without leaving the battle"), 52),
                    s.online_chat))
             save();
         const std::wstring read = T(L"Read the last one");
         const float read_width = text_width(read, F_LABEL) + 32;
-        const Rc rr = row(6, T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
+        const Rc rr = row(7, T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
         if (button_text(ID_REPORTS_READ, {rr.x, rr.y + 4, read_width, 40}, read)) last_report_open(problem_reports::last(), problem_reports::last_is_sent());
         bool reports = s.problem_reports == REPORTS_YES;
         if (toggle(ID_REPORTS, {rr.r() - 52, rr.y, 52, rr.h}, reports)) {
@@ -5817,6 +5829,11 @@ static void draw() {
     snackbar();
     ui::end_frame();
     text_input(ui::typing());
+    // one sound for what the selection did, whatever page it was on
+    static const bool pictures = getenv("TB_LAUNCHER_SHOTS") != nullptr; // a run of snapshots is silent
+    const ui::Heard heard = ui::heard();
+    if (heard != ui::HEARD_NOTHING && !pictures)
+        sound_play(heard == ui::HEARD_MOVE ? SOUND_MOVE : heard == ui::HEARD_BACK ? SOUND_BACK : SOUND_CHOOSE, g_settings.launcher_sounds / 100.0f);
 }
 
 // ---------------------------------------------------------------- test harness snapshots
@@ -6909,6 +6926,7 @@ void app_shutdown() {
     if (s_room && !s_rv.playing) room_leave(); // a room's game waits unseen: without the launcher nobody could end it
     ed_stop(); // the editor's server goes with the launcher
     music_stop();
+    sounds_stop();
     buddy_voices_stop(); // and what is being made of the disc: the next start goes on with it
     story_game_stop();
     SDL_Quit();
