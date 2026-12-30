@@ -3,11 +3,12 @@
 // (netplay.cpp) and shows its window when the session's match begins (its first lockstep frame).
 // --control PORT: every 250 ms (and at once when it changes) the waiting room's state goes as one line of text to
 // 127.0.0.1:PORT, the launcher's socket; the launcher answers with commands: "start" (the host's START), "leave"
-// (the waiting room or the session), "emote N", "chat TEXT", "pass HEX" (netplay_pass: a registered player's). Only datagrams from 127.0.0.1:PORT are read.
+// (the waiting room or the session), "kick ID" (the host: that player out of the waiting room), "emote N", "chat TEXT", "pass HEX" (netplay_pass: a registered player's). Only datagrams from 127.0.0.1:PORT are read.
 // --launcher N: the number of its process, so that the game notices when it is gone (go_on_without_launcher).
 // State line: "TBROOM 1 stage=N host=0|1 quick=0|1 code=ABCDE count=N me=N slots=N percent=N start=0|1
-// playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f error=text" (error last: the rest of the line;
-// names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player).
+// playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f kick=a,b,c,d,e,f error=text" (error last: the rest of the line;
+// names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player; kick: the ids of those
+// that this host can put out, 0 the others).
 // The battles (every 2 s; battle_list.cpp): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
 // (the rows' words in the game's text, in English; seconds=: what the limits stand for, points=: the score that POINTS
@@ -155,6 +156,8 @@ std::string state_line() {
     }
     s += " regs=";
     for (int k = 0; k < 6; k++) s += std::string(L.reg[k] ? "1" : "0") + (k < 5 ? "," : "");
+    s += " kick=";
+    for (int k = 0; k < 6; k++) s += std::to_string(L.can_kick ? L.id[k] : 0) + (k < 5 ? "," : "");
     std::string err = L.error.empty() ? L.note : L.error;
     for (char& ch : err) if (ch == '\n' || ch == '\r') ch = ' ';
     s += " error=" + err;
@@ -189,6 +192,7 @@ void command(const std::string& c) {
         if (netplay_lobby().stage != LOBBY_OFF) netplay_lobby_leave(); // --exit-after-session: the game ends
         else if (!netplay_leave()) platform_request_quit();
     } else if (c.compare(0, 6, "emote ") == 0) netplay_emote(atoi(c.c_str() + 6));
+    else if (c.compare(0, 5, "kick ") == 0) netplay_kick((u32)strtoul(c.c_str() + 5, nullptr, 10));
     else if (c.compare(0, 5, "chat ") == 0) netplay_chat(c.c_str() + 5);
     else if (c == "next") s_next = s_between && netplay_local_slot() == 0; // only the host's counts
     else if (c == "battle off") netplay_set_battle(BattleSetup{});

@@ -65,6 +65,7 @@ const int ROOM_BATTLES = 500;                             // and at most so many
 const size_t HISTORY_ROOMS = 2 * 4096;                    // rooms remembered; those open are 4096 at most
 const uint64_t HOUSE_MS = 250, STATS_MS = 60000;
 const size_t MAX_ROOMS = 4096;
+const size_t PUT_OUT_MOST = 64;    // players a room remembers as put out by its host
 const int MAX_MEMBERS_PER_IP = 16; // generous: CGNAT puts many players behind one IP
 const double CTRL_RATE = 20, CTRL_BURST = 40;            // control packets/s per IP
 const double JOINFAIL_RATE = 0.2, JOINFAIL_BURST = 10;   // wrong room codes per IP
@@ -178,6 +179,14 @@ struct Member {
     uint64_t seq_win = 0;
 };
 
+// Who the host put out of a room (KICK), and how it is known again if it comes back
+struct PutOut {
+    uint64_t ticket = 0;   // its game, which may not have heard of it yet
+    uint32_t id = 0;       // the same game, as the host knows it
+    uint32_t ip = 0;
+    uint32_t account = 0;  // 0: a guest
+};
+
 struct RoomS {
     uint32_t id = 0;
     uint32_t hist = 0; // its number in the history
@@ -193,6 +202,10 @@ struct RoomS {
     uint8_t nonce[16] = {};
     uint64_t created = 0, active = 0;
     Member m[ROOM_SLOTS];
+    std::vector<PutOut> put_out; // the last PUT_OUT_MOST
+    template <class T> bool is_out(T PutOut::*known_by, T value) const {
+        return std::any_of(put_out.begin(), put_out.end(), [&](const PutOut& p) { return p.*known_by == value; });
+    }
     int count() const {
         int n = 0;
         for (const Member& x : m) n += x.used;
@@ -625,6 +638,15 @@ void remove_member(RoomS& r, int s, uint64_t t, bool tell_removed) {
     room_changed(r, t);
 }
 
+// The host's KICK, or a player it put out who came back under another address
+void put_out(RoomS& r, int s, uint64_t t) {
+    const Member& m = r.m[s];
+    if (r.put_out.size() >= PUT_OUT_MOST) r.put_out.erase(r.put_out.begin());
+    r.put_out.push_back({m.ticket, m.who.id, m.pub.ip, m.account});
+    send_error(m.ticket, ERR_KICKED, m.pub);
+    remove_member(r, s, t, false); // for the history it left: the panel knows no other word for it
+}
+
 RoomS* create_room(uint8_t mode, uint64_t build, uint64_t disc, uint64_t t) {
     if (g_rooms.size() >= MAX_ROOMS) return nullptr;
     RoomS r;
@@ -719,6 +741,7 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
         for (auto& kv : g_rooms) {
             RoomS& c = kv.second;
             if (!c.is_public || c.state != ROOM_LOBBY || c.build != f.build || c.disc != f.disc) continue;
+            if (c.is_out(&PutOut::ip, from.ip)) continue;
             int n = c.count();
             if (n >= QUICK_SLOTS) continue;
             bool self = false; // a stale membership of this same socket (new ticket) must not pair with itself
@@ -742,6 +765,7 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
             return send_error(f.ticket, ERR_NO_SUCH_ROOM, from);
         }
         r = &rit->second;
+        if (r->is_out(&PutOut::ip, from.ip)) return send_error(f.ticket, ERR_KICKED, from);
         if (r->state != ROOM_LOBBY) return send_error(f.ticket, ERR_ROOM_STARTED, from);
         if (r->build != f.build || r->disc != f.disc) {
             RoomAbout a; // older games drop it (unknown type)
@@ -892,7 +916,8 @@ RoomS* auth_member(uint8_t* buf, size_t n, size_t mac_off, uint64_t ticket, uint
     }
     auto it = g_rooms.find(room);
     if (it == g_rooms.end() || slot >= ROOM_SLOTS || !it->second.m[slot].used || it->second.m[slot].ticket != ticket) {
-        send_error(ticket, ERR_NOT_MEMBER, from);
+        const bool out = it != g_rooms.end() && it->second.is_out(&PutOut::ticket, ticket);
+        send_error(ticket, out ? ERR_KICKED : ERR_NOT_MEMBER, from);
         return nullptr;
     }
     RoomS& r = it->second;
@@ -930,6 +955,12 @@ void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
     int s;
     RoomS* r = auth_member(buf, sizeof q, offsetof(AboutReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
     if (!r || s != 0) return; // the host's alone: the room is its game's
+    HostCanDo can;
+    init(can, T_HOST_CAN);
+    can.ticket = q.ticket;
+    can.room = r->id;
+    can.what = HOST_CAN_KICK;
+    send_pkt(can, from);
     const About a = about_clean(q.about);
     if (!memcmp(&a, &r->about, sizeof a)) return;
     r->about = a;
@@ -937,6 +968,29 @@ void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
         h->r.about = a;
         hist_changed(*h);
     }
+}
+
+void on_kick(uint8_t* buf, const Endpoint& from, uint64_t t) {
+    KickReq q;
+    memcpy(&q, buf, sizeof q);
+    int s;
+    RoomS* r = auth_member(buf, sizeof q, offsetof(KickReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
+    if (!r) return;
+    if (s != 0) return send_error(q.ticket, ERR_NOT_HOST, from);
+    const uint32_t id = q.id; // aligned copy (see on_find)
+    if (!id) return;
+    for (int i = 1; i < ROOM_SLOTS; i++)
+        if (r->m[i].used && r->m[i].who.id == id) {
+            put_out(*r, i, t);
+            break;
+        }
+    if (!r->is_out(&PutOut::id, id)) return; // it did not say who it is yet: the host asks again
+    Kicked k;
+    init(k, T_KICKED);
+    k.ticket = q.ticket;
+    k.room = r->id;
+    k.id = id;
+    send_pkt(k, from);
 }
 
 void on_battle(uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -969,6 +1023,11 @@ void on_ident(uint8_t* buf, const Endpoint& from, uint64_t t) {
             w = r->m[s].who;
             account = r->m[s].account;
         }
+    }
+    if (s != 0 && account && r->is_out(&PutOut::account, account)) { // the host may have put out a second game of its own
+        r->m[s].who = w;
+        r->m[s].account = account;
+        return put_out(*r, s, t);
     }
     const bool changed = memcmp(&w, &r->m[s].who, sizeof w) != 0;
     r->m[s].who = w;
@@ -1968,6 +2027,9 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
         break;
     case T_BATTLES:
         if (n == sizeof(HistoryReq)) return on_battles(buf, from, t);
+        break;
+    case T_KICK:
+        if (n == sizeof(KickReq)) return on_kick(buf, from, t);
         break;
     case T_BATTLE:
         if (n == sizeof(BattleReq)) return on_battle(buf, from, t);

@@ -102,6 +102,7 @@
 {"That room plays another version of the game, or has other game data than yours.", "Quella stanza usa un'altra versione del gioco, o ha dati di gioco diversi dai tuoi.", "Esa sala usa otra versión del juego, o tiene datos de juego distintos de los tuyos."},
 {"The matchmaking server is busy. Try again later.", "Il server delle partite è occupato. Riprova più tardi.", "El servidor de partidas está ocupado. Inténtalo más tarde."},
 {"Too many tries from your connection. Wait a minute and try again.", "Troppi tentativi dalla tua connessione. Aspetta un minuto e riprova.", "Demasiados intentos desde tu conexión. Espera un minuto e inténtalo otra vez."},
+{"The host kicked you out of this room: you can't come back to it.", "Chi ospita ti ha espulso da questa stanza: non puoi più rientrarci.", "El anfitrión te ha expulsado de esta sala: ya no puedes volver a entrar."},
 {"The room was closed (the host left).", "La stanza è stata chiusa (chi ospitava è uscito).", "La sala se cerró (el anfitrión se fue)."},
 {"The room was closed: its match didn't start in time. Make a new room.", "La stanza è stata chiusa: la partita non è iniziata in tempo. Creane una nuova.", "La sala se cerró: su partida no empezó a tiempo. Crea una nueva."},
 {"The matchmaking server lost track of you (connection problem). Try again.", "Il server delle partite ti ha perso (problema di connessione). Riprova.", "El servidor de partidas te perdió la pista (problema de conexión). Inténtalo otra vez."},
