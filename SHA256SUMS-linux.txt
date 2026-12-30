@@ -1,0 +1,2 @@
+eab21953de3d5fd48e459761f8eb28b711c087bab2b0dabace84672c6f17e7da  TeamBuddies-0.19.1-linux-x86_64.tar.xz
+3f289a7bc66e39dcd1601c7eb664a6b7efdc990d357a66f910a1c1fc691a7507  Team-Buddies-Online-Linux.AppImage
