@@ -413,7 +413,7 @@ void pod_puff(VecPic& p, float u, float x, float y, float over) {
 void pod(VecPic& p, float u, float x, float y, const HdPod& q) {
     static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
     capsule(p, x * u, (y + 3) * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full, q.hot ? 0xFFD84A : INK);
-    if (q.toy.toy >= 0 && hd_item(p, q.toy, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
+    if (q.toy >= 0 && hd_item(p, q.toy, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
     else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, (y + 75) * u, 44 * u, q.team);
     if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, y * u, 50 * u); // on its shoulder
     if (q.number > 0) hd_number(p, q.number, (x + 16) * u, (y + 22) * u, 15 * u, u, q.chosen); // on the other one

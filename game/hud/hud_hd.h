@@ -1,6 +1,5 @@
 // hud_hd.h - the battle HUD's pieces (hud_hd.cpp); hud_modern.cpp places them
 #pragma once
-#include "toy_picture.h"
 #include "vector_art.h"
 
 float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 1080 units are the picture's height at hud_scale 100
@@ -48,7 +47,7 @@ struct HdPod {
     int number = 0;           // the number orders with the mouse know him by (order_pointer.cpp), 0 none
     bool chosen = false;      // the order being given goes to him: the number on gold
     HdIcon item = HD_NONE;    // what it carries: one of the port's icons,
-    ToyPicture toy;           // or a toy (hd_item), tried first
+    int toy = -1;             // or a toy (hd_item), tried first; -1 none
 };
 // A row holds six capsules; a larger team has two rows of smaller ones, the last six on top. All in units of hd_pods_unit
 const int HD_PODS_IN_ROW = 6;
@@ -75,8 +74,8 @@ struct HdBlip {
 void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips, bool alarm = false, bool square = false);
 
 // hd_items.cpp: a toy's picture; false: there is no such toy
-bool hd_item(VecPic& p, const ToyPicture& its, float x, float y, float size, int team = 0);
-bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
+bool hd_item(VecPic& p, int toy, float x, float y, float size, int team = 0);
+bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool is_upgrade = false); // by the port's own name for it
 void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
 
 void hd_boss(VecPic& p, float u, const std::string& word, const std::vector<float>& bosses, const std::vector<float>& others); // a mission's boss, or two, how full from 0 to 1, and the smaller ones with it

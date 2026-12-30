@@ -136,19 +136,11 @@ int covers(const std::string& folder) {
     return written;
 }
 
-// The port's drawing of a toy (hd_items.cpp): its own; else, where the HUD shows the disc's picture, the nearest toy's
+// The port's drawing of a toy (hd_items.cpp)
 bool draw_toy(VecPic& picture, int toy) {
     constexpr float AT = 3, SIZE = 90;
-    static constexpr struct { int toy; const char* picture; } NEAREST[] = {{6, "tank"}, {51, "laser"}, {151, "skirttank"}, {160, "tank"},
-        {161, "skirttank"}, {163, "boxtank"}, {164, "tank"}, {167, "tank"}};
-    static constexpr struct { int toy; u32 number; } BY_NUMBER[] = {{122, 0xDA67E665}, {123, 0x854E4EFC}, {127, 0x4CB56C2B}, {153, 0x1410EAB6}};
-    constexpr int ANKH = 91;
     picture.size(96, 96);
-    ToyPicture its{toy, toy == ANKH ? "ANKH" : "", 0};
-    for (const auto& known : BY_NUMBER) if (known.toy == toy) its.number = known.number;
-    if (hd_item(picture, its, AT, AT, SIZE)) return true;
-    for (const auto& other : NEAREST) if (other.toy == toy) return hd_picture(picture, other.picture, AT, AT, SIZE);
-    return false;
+    return hd_item(picture, toy, AT, AT, SIZE);
 }
 
 // The drawings have their colours times the alpha, a PNG has not
