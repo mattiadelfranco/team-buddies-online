@@ -12,15 +12,12 @@
 
 namespace figures {
 
-using lists::forget_rows_of, lists::lay_out_list, lists::take, lists::give_back;
+using lists::clear_words, lists::forget_rows_of, lists::lay_out_list, lists::take, lists::give_back;
 
 namespace {
 
 const u32 FIGURE_LIST = ra(0x800BD974u);           // game_list
-const u32 FIGURES = ra(0x800BE724u);               // -> the figures
-const u32 FIGURES_OF_GAME = ra(0x800BD98Cu);       // and where the game keeps its own (model_places.cpp)
-constexpr u32 FIGURE_COUNT_OF_GAME = 290;
-const u32 BONE_LIST = ra(0x800BE72Cu);             // game_list; the rows of bones are at figures_at()
+const u32 BONE_LIST = ra(0x800BE72Cu);             // game_list; the rows of bones are at FIGURE_PLACES
 
 const u32 ANIMATION_COUNT = ra(0x800BE728u), ANIMATIONS = ra(0x800BFFECu);   // the number of each, by its place
 
@@ -45,26 +42,21 @@ void at_rest(u32 one_bone) {
 } // namespace
 
 // ---------------------------------------------------------------- the places
-void begin_program_of_figures() {
-    forget_rows_of(FIGURE_LIST);
-    for (u32 i = 0; i < FIGURE_COUNT_OF_GAME; i++) {
-        const u32 one = FIGURES_OF_GAME + i * figure::SIZE;
-        figure::model.set(one, 0);
-        figure::bones.set(one, 0);
-    }
-}
-
+void begin_program_of_figures() { forget_rows_of(FIGURE_LIST); }
 void begin_program_of_bones() { forget_rows_of(BONE_LIST); }
 
 void begin_battle_of_figures() {
-    lay_out_list(FIGURE_LIST, FIGURE_COUNT_OF_GAME);
-    model_places();
+    clear_words(MODEL_PLACES, MODEL_PLACE_COUNT * figure::SIZE);
+    lists::lay_out_list_at(FIGURE_LIST, MODEL_PLACE_COUNT, MODEL_PLACES + MODEL_PLACE_COUNT * figure::SIZE);
 }
 
-void begin_battle_of_bones() { lay_out_list(BONE_LIST, figure_places()); }
+void begin_battle_of_bones() {
+    clear_words(FIGURE_PLACES, FIGURE_COUNT * bone_row::SIZE);
+    lay_out_list(BONE_LIST, FIGURE_COUNT);
+}
 
 u32 take_figure() {
-    const u32 place = take(FIGURE_LIST), one = mem_read32(FIGURES) + place * figure::SIZE;
+    const u32 place = take(FIGURE_LIST), one = MODEL_PLACES + place * figure::SIZE;
     figure::place.set(one, (u16)place);
     return one;
 }
@@ -72,7 +64,7 @@ u32 take_figure() {
 void give_back_figure(u32 one) { give_back(FIGURE_LIST, figure::place(one)); }
 
 u32 take_bones() {
-    const u32 place = take(BONE_LIST), row = figures_at() + place * bone_row::SIZE;
+    const u32 place = take(BONE_LIST), row = FIGURE_PLACES + place * bone_row::SIZE;
     bone_row::place.set(row, (u16)place);
     for (u32 number = 0; number < bone_row::BONES; number++) at_rest(row + number * bone::SIZE);
     return row;

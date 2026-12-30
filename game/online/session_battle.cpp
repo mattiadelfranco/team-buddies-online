@@ -37,7 +37,6 @@ BattleSetup battle_in(const PadState& pad, const tbmap::TeamStars& stars) {
     battle.limit = (u8)(pad.ly >> 5);
     battle.toys = (u8)(pad.ly & 31);
     battle.cpus = (u8)(pad.buttons & next_battle::CPUS);
-    battle.more = (u8)((pad.buttons & next_battle::EXTENDED) != 0);
     battle.buddies = next_battle::buddies_of(pad.ry);
     battle.stars = stars;
     return battle;
@@ -113,8 +112,8 @@ void session_battle_start() {
     write_next_battle(s_now.battle, players, teams);
     six_online_teams(s_now.teams);
     s_now.stage = PLAYING;
-    plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %s, limits %d\n",
-         battle.type, battle.map, battle.limit, battle.toys, players, s_now.battle.cpus, battle.buddies, tbmap::stars_as_text(battle.stars).c_str(), battle.more);
+    plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %s\n",
+         battle.type, battle.map, battle.limit, battle.toys, players, s_now.battle.cpus, battle.buddies, tbmap::stars_as_text(battle.stars).c_str());
 }
 
 void session_battle_reset() { s_now = SessionBattle(); }

@@ -4,7 +4,8 @@
 // third holds the free ones, the next to be taken at number `used`. So a place is taken or given back at once, however
 // many there are.
 //
-// The rows of all lists are cut one after the other from one store, taken from the memory as the battle is loaded.
+// The rows are cut one after the other from one store, taken from the memory as the battle is loaded. Those of the longest
+// lists, the figures' and the watchers', are behind their records in the port's own memory.
 //
 // Each routine here stands for one of the game's and leaves the same memory.
 #include "battle_storage.h"
@@ -26,20 +27,23 @@ u32 entry(const Field<u32>& row, u32 list, u32 place) { return row(list) + place
 
 } // namespace
 
-void lay_out_list(u32 list, u32 places) {
+void lay_out_list_at(u32 list, u32 places, u32 rows) {
     game_list::places.set(list, places);
-    const u32 rows = places ? mem_read32(STORE_NEXT) : 0;
     game_list::next_row.set(list, rows);
     game_list::previous_row.set(list, rows + places * ROW_ENTRY);
     game_list::free_row.set(list, rows + 2 * places * ROW_ENTRY);
-    if (places) {
-        mem_write32(STORE_NEXT, rows + places * ENTRIES);
-        mem_write32(STORE_LEFT, mem_read32(STORE_LEFT) - places);
-        mem_write32(STORE_USED, mem_read32(STORE_USED) + places);
-    }
     for (u32 place = 0; place < places; place++) mem_write16(entry(game_list::free_row, list, place), (u16)place);
     game_list::used.set(list, 0);
     game_list::first.set(list, game_list::END);
+}
+
+void lay_out_list(u32 list, u32 places) {
+    const u32 rows = places ? mem_read32(STORE_NEXT) : 0;
+    lay_out_list_at(list, places, rows);
+    if (!places) return;
+    mem_write32(STORE_NEXT, rows + places * ENTRIES);
+    mem_write32(STORE_LEFT, mem_read32(STORE_LEFT) - places);
+    mem_write32(STORE_USED, mem_read32(STORE_USED) + places);
 }
 
 void forget_rows_of(u32 list) {

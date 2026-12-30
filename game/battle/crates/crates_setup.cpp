@@ -20,7 +20,6 @@ using namespace crates;
 
 namespace {
 const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list)
-const u32 FIRST_RECORDS = LIST + game_list::SIZE; // the game's own room for the crates, right behind their list
 const u32 ZONE_COUNT = ra(0x80117790u);           // u16
 const u32 ZONE_LIST = ra(0x80117794u);            // the address of the first zone
 const u32 BLUE_CRATES = ra(0x80119C10u);          // how many blue crates there are, for the computer's teams
@@ -282,8 +281,7 @@ void black_crate_begin() {
 } // namespace
 
 namespace crates {
-// Port change inside: up to 200 crates with the extended limits (crate_places).
-void list_begin() { lists::lay_out_list(LIST, crate_places()); }
+void list_begin() { lists::lay_out_list(LIST, CRATE_COUNT); }
 
 // Port change inside: battles of five and six teams have more zones than the level (six_zones).
 void sky_begin() {
@@ -314,13 +312,14 @@ void record_begin(CPU* c, u32 crate) {
 void records(CPU* c, bool begin_them, u32 who_asks) {
     if (who_asks != THE_PROGRAM) return;
     if (!begin_them) {
-        records_end(c, FIRST_RECORDS, crate::PLACES, crate::SIZE);
+        records_end(c, CRATE_UNITS, CRATE_COUNT, crate::SIZE);
         return;
     }
     game_list::next_row.set(LIST, 0);
     game_list::previous_row.set(LIST, 0);
     game_list::free_row.set(LIST, 0);
-    for (u32 i = 0; i < crate::PLACES; i++) record_begin(c, FIRST_RECORDS + i * crate::SIZE);
+    lists::clear_words(CRATE_UNITS, CRATE_COUNT * crate::SIZE);
+    for (u32 i = 0; i < CRATE_COUNT; i++) record_begin(c, CRATE_UNITS + i * crate::SIZE);
 }
 
 void pad_record_begin(CPU* c, u32 pad) {

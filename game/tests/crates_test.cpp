@@ -34,12 +34,12 @@ template <class T> void set(RoutineCase& test, const Fields<T>& fields, u32 reco
 }
 
 u32 first_unit() { return TEAM_UNITS; }
-u32 any_crate(RoutineCase& test) { return crates_at() + test.random(crates_most()) * crate::SIZE; }
+u32 any_crate(RoutineCase& test) { return CRATE_UNITS + test.random(CRATE_COUNT) * crate::SIZE; }
 
 std::vector<u32> crates_in_battle() {
     std::vector<u32> crates;
     for (u32 place = game_list::first(LIST); place != game_list::END; place = game_list::next(LIST, place))
-        crates.push_back(crates_at() + place * crate::SIZE);
+        crates.push_back(CRATE_UNITS + place * crate::SIZE);
     return crates;
 }
 
@@ -153,8 +153,8 @@ void a_place_among_zones(RoutineCase& test) {
 }
 
 void crates_lying_about(RoutineCase& test) {
-    for (u32 i = 0; i < crates_most(); i++) {
-        const u32 crate = crates_at() + i * crate::SIZE;
+    for (u32 i = 0; i < CRATE_COUNT; i++) {
+        const u32 crate = CRATE_UNITS + i * crate::SIZE;
         set(test, crate::on_pad, crate, test.chance(70) ? crate::NO_PAD : test.random(PADS_ALWAYS_THERE));
         set(test, crate::state, crate, test.pick({0u, 0u, crate::CARRIED, crate::IN_VEHICLE, ~(crate::CARRIED | crate::IN_VEHICLE)}));
     }
@@ -238,10 +238,10 @@ void a_place_over_a_pad(RoutineCase& test) {
 void a_pad_with_crates(RoutineCase& test) {
     const u32 pad = any_pad(test);
     const u32 blue_ones = test.pick({0u, 10u, 50u});
-    for (u32 i = 0; i < crates_most(); i++) {
+    for (u32 i = 0; i < CRATE_COUNT; i++) {
         const u32 other_colours = test.pick({0u, 0x80u, 0xC0u});
         const u32 colour = test.chance(blue_ones) ? crate::BLUE : other_colours;
-        set(test, crate::flags, crates_at() + i * crate::SIZE, colour | test.random(4));
+        set(test, crate::flags, CRATE_UNITS + i * crate::SIZE, colour | test.random(4));
     }
     fill_squares(test, pad);
     test.argument(0, pad);
@@ -263,7 +263,7 @@ void a_free_place(RoutineCase& test) {
         return;
     }
     const u32 next_free = mem_read16(game_list::free_row(LIST) + 2 * game_list::used(LIST));
-    test.argument(0, crates_at() + next_free * crate::SIZE);
+    test.argument(0, CRATE_UNITS + next_free * crate::SIZE);
     test.argument(1, test.random(2));
 }
 
@@ -472,7 +472,7 @@ void two_crates_of_a_row(RoutineCase& test) {
 void nothing_to_draw(RoutineCase&) {}
 
 void a_list_with_room(RoutineCase& test) {
-    if (test.chance(20)) set(test, game_list::used, LIST, crates_most());
+    if (test.chance(20)) set(test, game_list::used, LIST, CRATE_COUNT);
 }
 
 void a_crate_of_the_list(RoutineCase& test) {
@@ -538,7 +538,7 @@ void a_pile_to_drop(RoutineCase& test) {
     const u32 pad = any_pad(test);
     const u32 orders = 40;                          // more than there are: the last ones come again
     fill_squares(test, pad);
-    if (test.chance(10)) set(test, game_list::used, LIST, crates_dropped_most());
+    if (test.chance(10)) set(test, game_list::used, LIST, CRATES_DROPPED_MOST);
     test.argument(0, pad);
     test.argument(1, test.random(orders));
     test.argument(2, test.random(2));

@@ -40,9 +40,6 @@ extern u8 g_more_stars[TEAMS_BESIDE_THOSE];
 inline u32 team_stars(u32 team, u32 own) {
     return team < TEAMS_WITH_STARS ? own : team < TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE ? g_more_stars[team - TEAMS_WITH_STARS] : 0;
 }
-// the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
-// machine in the same frame, and by nothing until the next menus: never in the story
-extern s32 g_battle_more;
 
 bool six_not_over(CPU* c, u32 objective);   // a Death Match goes on: more than one team is left
 

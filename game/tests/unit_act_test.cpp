@@ -116,7 +116,7 @@ void unit_that_strikes(RoutineCase& test) {
     set(test, unit::next_blow, buddy, test.random(3));
     set(test, unit::state_flags, buddy, test.chance(25) ? unit::TARGET_STUNNED : 0);
     const bool no_room = test.chance(15);
-    if (no_room) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most() - test.random(2));
+    if (no_room) test.set32(game_list::used.at(LIST_OF_SHOTS), SHOT_COUNT - test.random(2));
     set(test, unit::powerup, buddy, !no_room && test.chance(40) ? toy::GUN_FRENZY : 0xFFFF);
     if (test.chance(20)) set(test, unit::in_hand, buddy, 0);
 }
@@ -312,7 +312,7 @@ void unit_that_bursts(RoutineCase& test) {
     if (test.chance(50)) test.set32(unit::busy.at(buddy, unit::UPPER), 0);
     const std::vector<u32> crates = ai_test::crates_in_battle();
     if (test.chance(40) && !crates.empty()) set(test, unit::carries, buddy, test.pick(crates));
-    if (test.chance(15)) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most() - test.random(2));
+    if (test.chance(15)) test.set32(game_list::used.at(LIST_OF_SHOTS), SHOT_COUNT - test.random(2));
 }
 
 void unit_that_falls(RoutineCase& test) {

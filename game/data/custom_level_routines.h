@@ -10,5 +10,4 @@ const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
 u32 zones_levels(u32 map, u32 settings);
 
 bool pack_on();                                           // the battle is on a custom level
-inline bool more_lists() { return pack_on() || g_battle_more; }   // this battle has the longer lists
 bool pack_fixed_starts();                                 // ... on which team n starts at base n

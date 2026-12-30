@@ -14,6 +14,10 @@
   saying what it takes. It asks for version 0.6.0 of the level editor, which the launcher downloads by itself.
 - Story settings: the texture filter that uses a neural network says that it runs on this PC and sends nothing.
 - A Community map shared from 0.19 can be downloaded with 0.20 only once its author has updated it, with the disc too. Until then it is in the list and says so.
+- **Battles always have the larger limits**: the *Battle limits* choice of Offline Battle and of the rooms online is gone. Every battle has room for
+  up to 200 crates on the map, 64 vehicles and turrets, 256 shots in the air and 192 things on the ground to pick up, at the same speed as before.
+  On the fullest maps crates no longer stop falling at 40, and big explosions keep all their smoke and sparks. Online: every player
+  needs this version.
 
 ### Fixed
 - The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.

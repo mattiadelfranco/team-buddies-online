@@ -49,7 +49,7 @@ struct RoomView {
     bool host = false, quick = false, can_start = false, playing = false, solo = false; // solo: the Offline Battle's room
     bool battle = false, between = false; // in a battle (the game's window up); back at BATTLE SELECT after one
     int players = 0;                       // the session's players (the waiting room's count before it)
-    int pick[8] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies, extended limits
+    int pick[7] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies
     tbmap::TeamStars stars = {};           // and its teams' strength stars
     int pads = 0;                          // solo: the controllers the game sees
     int count = 0, me = 0, slots = 6, percent = 0;

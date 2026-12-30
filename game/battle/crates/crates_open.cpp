@@ -5,8 +5,8 @@
 // When a crate is opened a toy comes out: a pile gives the one its shape stands for, a black crate what the mission put
 // inside, a loose crate one of the map's two hidden toys (four when it is blue).
 //
-// The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), the
-// extended limits' crates (battle_lists.inc), turrets that are packed in a crate or need free ground (turret_kit.cpp),
+// The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), more
+// crates than its 45 (places_routines.h), turrets that are packed in a crate or need free ground (turret_kit.cpp),
 // and the long piles of a custom level's big pads (big_pad.cpp).
 #include "game/battle/sounds/battle_sounds.h"
 #include "big_pad_routines.h"
@@ -243,7 +243,7 @@ void hidden_toy_out(CPU* c, u32 place) {
 }
 
 u32 one_more_crate(CPU* c) {
-    if (game_list::used(LIST) >= crates_dropped_most()) return 0;
+    if (game_list::used(LIST) >= CRATES_DROPPED_MOST) return 0;
     return begin(c, take_place(c), true);
 }
 

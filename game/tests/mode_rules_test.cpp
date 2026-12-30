@@ -37,7 +37,7 @@ Records in_list(u32 some_list, u32 first, u32 size) {
     return found;
 }
 Records vehicles() { return in_list(VEHICLE_LIST, mem_read32(VEHICLES), mem_read32(VEHICLE_SIZE)); }
-Records items() { return in_list(ITEM_LIST, items_at(), item::SIZE); }
+Records items() { return in_list(ITEM_LIST, ITEM_UNITS, item::SIZE); }
 
 Records conditions() {
     Records found;

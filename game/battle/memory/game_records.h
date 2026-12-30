@@ -1004,9 +1004,9 @@ inline constexpr Field<u32> second_half{4};
 
 // ------------------------------------------------------------------ a crate
 // Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the crates are:
-// crates_at (places_routines.h).
+// CRATE_UNITS (places_routines.h).
 namespace crate {
-inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (places_routines.h)
+inline constexpr u32 SIZE = 240;                    // CRATE_COUNT of them (places_routines.h)
 inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> y{10};
@@ -1835,7 +1835,7 @@ inline constexpr Field<u32> half_380{156}, ram_force{160}, blast_radius{164}, mo
 // What a weapon sends out, from when it is fired until it hits: a bullet, a rocket, a grenade, the puddle it leaves.
 // A direction or a share of something is a whole number, 4096 standing for one; y grows downward.
 namespace shot {
-inline constexpr u32 SIZE = 236;                  // how many there may be: shots_most() (places_routines.h)
+inline constexpr u32 SIZE = 236;                  // how many there may be: SHOT_COUNT (places_routines.h)
 inline constexpr Field<u32> thing{0};             // its number among all the things of the battle, UNKNOWN for one the battle does not know of
 inline constexpr u32 UNKNOWN = 0xFFFFFFFFu;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind: a shot, a blow, a blast

@@ -1,7 +1,7 @@
 // vehicles_life.cpp - how a vehicle begins and ends, the step of all of them, and what
 // the rest of the game asks about them.
 //
-// The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (places_routines.h). What a new
+// The list has a place for each vehicle and each turret, empty or manned; how many: VEHICLE_COUNT (places_routines.h). What a new
 // one is comes from its number, which names a type; the type's species says of which of our types it is (vehicle_types.h). Each
 // species begins with make() below and adds what only it has.
 //
@@ -202,7 +202,7 @@ s32 seat_of(u32 the_vehicle, u32 the_unit) {
 // ------------------------------------------------------------------ how it begins
 // Takes a place for a new vehicle. out: its record, 0 when the battle has no place left
 u32 take_place() {
-    if (game_list::used(LIST) >= vehicles_most()) return 0;
+    if (game_list::used(LIST) >= VEHICLE_COUNT) return 0;
     const s32 place = (s16)lists::take(LIST);
     const u32 the_vehicle = record_of((u32)place);
     vehicle::list_place.set(the_vehicle, (s16)place);

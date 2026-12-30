@@ -10,7 +10,7 @@
 
 namespace {
 
-u32 made_up_weapon() { return mem_read32(ra(0x8011A520u)) + (guns_most() - 1) * weapon::SIZE; }
+u32 made_up_weapon() { return mem_read32(ra(0x8011A520u)) + (GUN_COUNT - 1) * weapon::SIZE; }
 
 // one of those who walk in the battle, 0 when there is none
 u32 any_unit(RoutineCase& test) {
@@ -61,7 +61,7 @@ void weapon_to_end(RoutineCase& test) {
     const u32 record = made_up_weapon(), other = any_weapon(test);
     test.set32(shot::thing.at(record), shot::UNKNOWN);   // all things begin alike
     test.set32(shot::square.at(record), 0);
-    test.set16(weapon::place.at(record), test.random(guns_most()));
+    test.set16(weapon::place.at(record), test.random(GUN_COUNT));
     test.set32(weapon::long_sound.at(record), 0);
     const u32 walker = any_unit(test);   // what is drawn for a unit has a figure that moves
     test.set32(weapon::model.at(record), test.pick({0u, other ? weapon::model(other) : 0, walker ? weapon::model(walker) : 0}));

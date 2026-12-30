@@ -101,7 +101,7 @@ void any_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy) {
 // battle comes to.
 void put_behind_two_pointers(RoutineCase& test, u32 one) {
     const u32 PLACES = ra(0x80119AECu);
-    const u32 first = mem_read32(PLACES) + (mind_places() - 1) * goal::SIZE, second = first + 4;
+    const u32 first = mem_read32(PLACES) + (MIND_COUNT - 1) * goal::SIZE, second = first + 4;
     test.set32(first, second);
     test.set32(second, one);
     test.argument(0, first);

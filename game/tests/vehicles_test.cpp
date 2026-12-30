@@ -11,7 +11,7 @@
 namespace {
 using ai_test::set;
 
-u32 last_place() { return vehicles_ours::record_of(vehicles_most() - 1); }
+u32 last_place() { return vehicles_ours::record_of(VEHICLE_COUNT - 1); }
 
 u32 any_vehicle(RoutineCase& test) {
     const std::vector<u32> all = ai_test::vehicles_in_battle();
@@ -102,7 +102,7 @@ void vehicle_to_create(RoutineCase& test) {
     test.argument(1, somewhere(test));
 }
 void any_count(RoutineCase& test) {
-    if (test.chance(30)) test.set32(game_list::used.at(vehicles_ours::LIST), vehicles_most() - test.random(2));
+    if (test.chance(30)) test.set32(game_list::used.at(vehicles_ours::LIST), VEHICLE_COUNT - test.random(2));
 }
 
 // ---- how it ends
@@ -426,7 +426,7 @@ void vehicle_that_smokes(RoutineCase& test) {
 // A shot that nobody fired in this battle, in the last place of the list of shots
 u32 made_up_shot(RoutineCase& test, u32 who_fired) {
     const u32 RECORDS = mem_read32(ra(0x8011A690u)), SHOTS_ROUTINES = ra(0x800C7F44u), TEMPERATURE = ra(0x800B57C8u);
-    const u32 the_shot = RECORDS + (shots_most() - 1) * shot::SIZE, type = the_shot - shot::SIZE;
+    const u32 the_shot = RECORDS + (SHOT_COUNT - 1) * shot::SIZE, type = the_shot - shot::SIZE;
     for (u32 at = type; at < the_shot + shot::SIZE; at += 4) test.set32(at, 0);
     set(test, shot::routines, the_shot, SHOTS_ROUTINES);
     set(test, shot::owner, the_shot, who_fired);

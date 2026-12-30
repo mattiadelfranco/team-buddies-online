@@ -63,7 +63,6 @@ bool g_six = s_env;
 int g_six_pick[2] = {-1, -1};
 s32 g_team_max = tbmap::FEWEST_MEMBERS;
 static_assert(team::UNIT_PLACES == tbmap::MOST_MEMBERS, "a team has a place for each member it can have");
-s32 g_battle_more = 0;
 extern u64 g_dbg_frames;
 
 namespace {
@@ -361,7 +360,6 @@ int free_team_colour(u32 used, int want) {
 void six_session(int players) {
     g_six_pick[0] = g_six_pick[1] = -1;
     s_team_max = 0;
-    g_battle_more = 0;
     s_session = players >= 5 && players <= 6 ? players : 0;
     if (players > 0) s_mixed_next = 0;
     s_mixed = s_mixed_next;
@@ -380,14 +378,10 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// battle_start.cpp: the battle that begins has `teams` teams of at most `most` buddies (0: the map's own), and the extended
-// limits or not: a battle of many buddies has them anyway (tbmap.h). Online every machine does it on the same frame.
-void battle_pick(int teams, int most, bool more) {
-    s_team_max = tbmap::members_allowed(most) ? most : 0;
-    more |= tbmap::needs_extended_limits(teams, std::max(s_team_max, tbmap::FEWEST_MEMBERS));
-    if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
-    g_battle_more = more;
-}
+// battle_start.cpp: the battle that begins has teams of at most `most` buddies (0: the map's own). Online every machine does it on
+// the same frame.
+void battle_pick(int most) { s_team_max = tbmap::members_allowed(most) ? most : 0; }
+
 // The battle's lists of units are about to be made
 void team_max_battle() {
     const tbmap::Map* const level = custom_levels::picked();

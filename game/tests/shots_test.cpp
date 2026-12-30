@@ -15,9 +15,9 @@ constexpr u32 FIRST_VECTOR = 0, SECOND_VECTOR = 8, WRITTEN_VECTOR = 16;   // wit
 
 u32 place_in_list(u32 number) { return mem_read32(ra(0x8011A690u)) + number * shot::SIZE; }
 // the last three: the game takes places from the first on
-u32 made_up_shot() { return place_in_list(shots_most() - 3); }
-u32 made_up_type() { return place_in_list(shots_most() - 2); }
-u32 made_up_vectors() { return place_in_list(shots_most() - 1); }
+u32 made_up_shot() { return place_in_list(SHOT_COUNT - 3); }
+u32 made_up_type() { return place_in_list(SHOT_COUNT - 2); }
+u32 made_up_vectors() { return place_in_list(SHOT_COUNT - 1); }
 u32 made_up_model() { return made_up_vectors(); }
 
 // Mostly what a battle has, often one of those the code decides by (nothing, next to nothing), now and then any that fits
@@ -146,7 +146,7 @@ void shot_to_end(RoutineCase& test) {
     test.set32(shot::thing.at(the_shot), shot::UNKNOWN);
     test.set32(shot::square.at(the_shot), 0);
     test.set32(shot::trail.at(the_shot), 0);
-    test.set16(shot::number.at(the_shot), test.random(shots_most()));
+    test.set16(shot::number.at(the_shot), test.random(SHOT_COUNT));
     test.set32(shot::model.at(the_shot), test.chance(50) ? model : 0);
     test.set32(drawn_thing::figure.at(model), 0);
     test.set16(model + 8, test.random(4));         // its number in the list of what is drawn
@@ -353,7 +353,7 @@ void sector_to_search(RoutineCase& test) {
 // A vehicle where the battle has none on the map: what the shots ask of one, and nothing else
 u32 made_up_vehicle(RoutineCase& test) {
     constexpr u32 PLACES = 3, TYPE = 512;                // it is longer than a shot; its type lies within it
-    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES);
+    const u32 vehicle_at = place_in_list(SHOT_COUNT - 3 - PLACES);
     test.set32(thing::routines.at(vehicle_at), vehicles_ours::types().front()->mark);
     test.set32(vehicle::type.at(vehicle_at), vehicle_at + TYPE);
     test.set32(vehicle::gunner.at(vehicle_at), 0);
@@ -522,7 +522,7 @@ void shot_that_leaves(RoutineCase& test) {
 // one over the ground or in it, that bursts into a few, many or none
 void shot_that_bursts(RoutineCase& test) {
     any_flying(test);
-    const u32 the_shot = made_up_shot(), type = made_up_type(), child_type = place_in_list(shots_most() - 4), ROW = 5;
+    const u32 the_shot = made_up_shot(), type = made_up_type(), child_type = place_in_list(SHOT_COUNT - 4), ROW = 5;
     test.set32(ra(0x8011A698u) + ROW * 4, child_type);
     test.set16(shot_type::child.at(type), test.chance(90) ? ROW : (u32)-1);
     test.set16(shot_type::children.at(type), test.pick({0u, 1u, 2u, 3u, 5u, 8u}));

@@ -39,7 +39,7 @@ u32 record_of(u32 number) {
 }
 
 bool list_is_full() {
-    return game_list::used(LIST) >= shots_most();
+    return game_list::used(LIST) >= SHOT_COUNT;
 }
 
 void clear_shot(u32 the_shot) {
