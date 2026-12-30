@@ -318,7 +318,7 @@ void play_engine(u32 the_vehicle, s32 effort) {
     const s32 loud = between(vehicle_type::engine_loudness(type, 0), vehicle_type::engine_loudness(type, 1));
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
     sounds::move(sound, the_vehicle + vehicle::POSITION);
-    played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
+    played_sound::loudness.set(sound, (s16)loud);
     sounds::tune(sound, (s16)pitch);
 }
 

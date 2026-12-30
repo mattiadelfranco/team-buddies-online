@@ -129,18 +129,25 @@ void push_back(CPU* c, u32 the_weapon) {
     }
 }
 
+// Whether one sound is heard for as long as it fires: its type says so, or the sound is one that would never end by itself
+bool has_long_sound(u32 the_weapon) {
+    return has_type_flag(the_weapon, weapon_type::LONG_SOUND) || sounds::goes_on(sounds::SHOT, number_of(the_weapon));
+}
+
 // One that sounds for as long as it fires goes on with the sound it makes, unless that was fading already
 void sound_shot(u32 the_weapon) {
-    if (has_type_flag(the_weapon, weapon_type::LONG_SOUND)) {
+    if (number_of(the_weapon) == ARMAGEDDON_BARREL) {    // its hum is over; the explosion has a sound itself
+        stop_sound(the_weapon);
+        return;
+    }
+    if (has_long_sound(the_weapon)) {
         if (weapon::long_sound(the_weapon) && !weapon::sound_ends(the_weapon)) return;
         stop_sound(the_weapon);
         weapon::long_sound.set(the_weapon, play_sound(sounds::SHOT, the_weapon));
         weapon::sound_ends.set(the_weapon, 0);
         return;
     }
-    if (number_of(the_weapon) == ARMAGEDDON_BARREL) stop_sound(the_weapon);   // its hum; the explosion has a sound itself
-    else play_sound(sounds::SHOT, the_weapon);
-    weapon::long_sound.set(the_weapon, 0);
+    play_sound(sounds::SHOT, the_weapon);
 }
 
 // For the computer, which gives up on someone it does not hit: a shot is counted for who fired it, in a vehicle its gunner

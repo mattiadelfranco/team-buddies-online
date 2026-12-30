@@ -2157,7 +2157,7 @@ inline constexpr Field<s16> pitch{2};             // how fast its sample is play
 inline constexpr u32 USUAL_PITCH = 4096, HIGHEST_PITCH = 0x3FFF;   // the console went no higher
 inline constexpr s16 OVER = -1;                   // in `pitch`: nothing is played there any more, the place is free
 inline constexpr u32 POSITION = 4;                // where it is heard from, x, y and z
-inline constexpr Field<s16> loudness{10};
+inline constexpr Field<s16> loudness{10};          // of 4096, before the player's setting (sounds::volume_of)
 inline constexpr Field<s16> to_start{12};         // the number of the sound that the next step starts, or:
 inline constexpr s16 NOTHING = -1;                // it was started already;
 inline constexpr s16 TO_STOP = -2;                // the next step makes the voice silent

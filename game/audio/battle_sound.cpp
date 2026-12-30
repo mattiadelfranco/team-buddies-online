@@ -10,7 +10,7 @@
 
 namespace {
 
-const u32 MUSIC_LOUDNESS = ra(0x8004CF54u);          // s16, 0 to 4095: as the player set it. That of the sounds is in each of them
+const u32 MUSIC_LOUDNESS = ra(0x8004CF54u);          // s16, 0 to 4095: as the player set it. That of the sounds: sounds::volume_of
 
 // How loud each is, in 32768ths
 constexpr s32 LOUDNESS_OF_ALL = 0x7FFE;
