@@ -9,6 +9,7 @@
 #include "game/battle/buddies/species_types.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/effects/effect_types.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/teams/teams.h"
 #include <iterator>
 
@@ -84,6 +85,16 @@ u32 free_member(u32 buddy) {
     return found;
 }
 
+// The member that goes: the one its player chose with the pointer if the Buddy gives such an order (pointer_orders.cpp), 0 if
+// that one cannot go; or else the game's own choice
+u32 member_to_go_with(const Job& job) {
+    const auto place = pointer_orders::choose(job.buddy);
+    if (!place) return free_member(job.buddy);
+    const u32 chosen = *place < team::UNIT_PLACES ? team::units(unit::team(job.buddy), *place) : 0;
+    const bool can_go = chosen && chosen != job.buddy && !(unit::state_flags(chosen) & unit::GONE) && unit_hears_orders(chosen);
+    return can_go ? chosen : 0;
+}
+
 struct GoWithFreeMember final : Goal {
     using Goal::Goal;
     bool act(const Job& job) const override;
@@ -91,7 +102,7 @@ struct GoWithFreeMember final : Goal {
 
 // GAME 800D98A8: with no one to go with it makes a smaller goal, and is to be started again when that is over
 bool GoWithFreeMember::act(const Job& job) const {
-    const u32 member = free_member(job.buddy);
+    const u32 member = member_to_go_with(job);
     if (!member) {
         goal_make(job.c, job.of_goal, LOOK_FOR_A_PLACE);
         goal_to_start_again(job.of_goal);
@@ -204,6 +215,15 @@ const Goal& OTHERS_TAKE_163 = OthersTakeOver{ra(0x800C5A1Cu), MY_163};
 const Goal& OTHERS_TAKE_THING_248 = OthersTakeOver{ra(0x800C589Cu), MY_THING_248};
 
 } // namespace ai
+
+bool ai_order_takes_weapon(u32 buddy, ThingKind kind, u32 about) {
+    const u32 its_team = unit::team(buddy);
+    switch (kind) {
+    case KIND_VEHICLE: return teams::vehicle_is_enemy(its_team, about);
+    case KIND_SCENERY: return !(scenery::flags(about) & scenery::BASE) || teams::base_is_enemy(its_team, about);
+    default: return false;
+    }
+}
 
 // ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;

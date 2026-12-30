@@ -785,7 +785,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_ROOM = 810, // + 0..11: the listed rooms' Join buttons
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
-    ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
+    ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_ORDERS, ID_BT_BUDDIES, // the host's battle and rules
     ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_MAPS_ORDER, ID_PICK_ORDER, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_RANDOM, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
@@ -3206,8 +3206,8 @@ static void pick_send(const RoomView& v) {
 // the host's rules to its game (MatchRules: they go with START), when they change and every 2 s
 static void rules_send(bool now = false) {
     char line[32];
-    snprintf(line, sizeof line, "rules %d %d %d", std::clamp(g_settings.online_radar, 0, 2), g_settings.online_stats ? 1 : 0,
-             g_settings.online_referee ? 1 : 0);
+    snprintf(line, sizeof line, "rules %d %d %d %d", std::clamp(g_settings.online_radar, 0, 2), g_settings.online_stats ? 1 : 0,
+             g_settings.online_referee ? 1 : 0, g_settings.online_orders ? 1 : 0);
     if (now || s_rules_sent != line || plat::ticks_ms() - s_rules_at > 2000) {
         room_link_send(line);
         s_rules_sent = line;
@@ -3238,7 +3238,7 @@ static bool room_no_server(const RoomView& v) {
 }
 static std::wstring host_name(const RoomView& v) { return v.name[0].empty() ? T(L"the host") : plat::from_utf8(v.name[0]); }
 // What the host changed lately, for the others in the room: the tile of each has a mark for a while
-enum Told { TOLD_MAP, TOLD_TYPE, TOLD_LIMIT, TOLD_BUDDIES, TOLD_COMPUTERS, TOLD_TOYS, TOLD_STARS, TOLD_RADAR, TOLD_STATS, TOLD_REFEREE, TOLD_COUNT };
+enum Told { TOLD_MAP, TOLD_TYPE, TOLD_LIMIT, TOLD_BUDDIES, TOLD_COMPUTERS, TOLD_TOYS, TOLD_STARS, TOLD_RADAR, TOLD_STATS, TOLD_REFEREE, TOLD_ORDERS, TOLD_COUNT };
 static const unsigned long long kToldFor = 6000;   // ms
 static std::vector<std::string> s_told;            // as the host's game said it last; empty: nothing yet
 static unsigned long long s_told_at[TOLD_COUNT];   // when that changed
@@ -3247,7 +3247,7 @@ static void told_follow(const RoomView& v) {
     const auto n = [](int number) { return std::to_string(number); };
     const std::vector<std::string> now = {v.level.empty() ? n(v.pick[2]) : v.level, n(v.pick[1]), n(v.pick[3]), n(v.pick[6]), n(v.pick[5]),
                                           n(v.pick[4]) + (v.pick[4] == kToysSet ? room_battles().set_name : ""), tbmap::stars_as_text(v.stars),
-                                          n(v.rules[0]), n(v.rules[1]), n(v.rules[2])};
+                                          n(v.rules[0]), n(v.rules[1]), n(v.rules[2]), n(v.rules[3])};
     for (int i = 0; i < TOLD_COUNT && !s_told.empty(); i++) if (now[i] != s_told[i]) s_told_at[i] = plat::ticks_ms();
     s_told = now;
 }
@@ -3515,32 +3515,38 @@ static void battle_section(Rc r, const RoomView& v) {
     pick_send(v);
 }
 
-// The host's rules for the match (online_radar, online_stats, online_referee in the ini), one a line with what it means; the
-// others read them
+// The host's rules for the match (online_radar, online_stats, online_referee, online_orders in the ini), one a line with what it
+// means; the others read them
 static void rules_section(Rc r, const RoomView& v) {
     using namespace ui;
     static const int k_radar[] = {1, 2, 0}; // the order on screen: the default first
     static const wchar_t* const k_radar_sub[] = {N_(L"Shows the map and every base, not the rivals' buddies."), N_(L"Shows the rivals' buddies too."), N_(L"No radar for anyone.")};
     const bool live = v.stage >= 1 && v.stage <= 4;
-    const float half = (r.w - kTileGap) / 2, pitch = std::min(76.0f, r.h / 3);
+    const float half = (r.w - kTileGap) / 2, pitch = std::min(76.0f, r.h / 4);
     const auto at = [&](int i) { return Rc{r.x, r.y + i * pitch, half, kTileH}; };
-    std::vector<std::wstring> radar = {T(L"Map and bases"), T(L"Everything"), T(L"Off")}, stats = {T(L"Hidden"), T(L"Shown")}, referee = {T(L"Off"), T(L"On")};
+    std::vector<std::wstring> radar = {T(L"Map and bases"), T(L"Everything"), T(L"Off")}, stats = {T(L"Hidden"), T(L"Shown")}, referee = {T(L"Off"), T(L"On")}, orders = referee;
     const bool picks = room_picks(v);
     int rv = 0, sv = picks ? g_settings.online_stats : v.rules[1] != 0, fv = picks ? g_settings.online_referee : v.rules[2] != 0;
+    int ov = picks ? g_settings.online_orders : v.rules[3] != 0;
     for (int i = 0; i < 3; i++) if (k_radar[i] == (picks ? g_settings.online_radar : v.rules[0])) rv = i;
     if (!picks) {
         choice_fixed(at(0), ic::radar, T(L"Radar"), radar[rv]);
         choice_fixed(at(1), ic::eye, T(L"Rivals' health"), stats[sv]);
         choice_fixed(at(2), ic::referee, T(L"Server referee"), referee[fv]);
-        for (int i = 0; i < 3; i++) told_mark(at(i), (Told)(TOLD_RADAR + i));
+        choice_fixed(at(3), ic::send, T(L"Orders with the mouse"), orders[ov]);
+        for (int i = 0; i < 4; i++) told_mark(at(i), (Told)(TOLD_RADAR + i));
     }
     else if (choice(ID_BT_RADAR, at(0), ic::radar, T(L"Radar"), radar, rv, live)) { g_settings.online_radar = k_radar[rv]; save(); }
     if (picks && choice(ID_BT_STATS, at(1), ic::eye, T(L"Rivals' health"), stats, sv, live)) { g_settings.online_stats = sv == 1; save(); }
     // the match server as input referee: on by default; off, the players' games agree among themselves
     if (picks && choice(ID_BT_REFEREE, at(2), ic::referee, T(L"Server referee"), referee, fv, live)) { g_settings.online_referee = fv == 1; save(); }
+    // orders with the pointer (the game's order_pointer.cpp), for every player of the match or for none
+    if (picks && choice(ID_BT_ORDERS, at(3), ic::send, T(L"Orders with the mouse"), orders, ov, live)) { g_settings.online_orders = ov == 1; save(); }
     const std::wstring says[] = {T(k_radar_sub[rv]), sv ? T(L"The player list shows everyone's health and buddies.") : T(L"The player list keeps health and buddies secret."),
-                                 fv ? T(L"Fair for all, but far players may be dropped.") : T(L"The players' games agree among themselves.")};
-    for (int i = 0; i < 3; i++) {
+                                 fv ? T(L"Fair for all, but far players may be dropped.") : T(L"The players' games agree among themselves."),
+                                 ov ? T(L"Everyone can send buddies with the pointer: to a crate, a rival, a place.")
+                                    : T(L"Orders only with the game's own button, about what a buddy has ahead.")};
+    for (int i = 0; i < 4; i++) {
         const Rc b = {r.x + half + 16, at(i).y - 6, half - 8, kTileH + 12};
         const float h = std::min(b.h, text_height(says[i], F_BODY_SMALL, b.w));
         text(says[i], {b.x, b.y + (b.h - h) / 2, b.w, h + 1}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);

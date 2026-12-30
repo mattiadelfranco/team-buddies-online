@@ -276,6 +276,7 @@ void settings_load(const std::string& path) {
     if (kv.count("online_radar")) { const std::string& v = kv["online_radar"]; s.online_radar = v == "off" ? 0 : v == "all" ? 2 : 1; }
     B("online_stats", s.online_stats);
     B("online_referee", s.online_referee);
+    B("online_orders", s.online_orders);
     if (kv.count("match_server")) s.match_server = kv["match_server"];
     // ini_version 5: Team Buddies Online's own match server in place of the original project's, and the server as input
     // referee again by default (this fork's ini had it off, before the server kept players with a high ping in)
@@ -476,6 +477,8 @@ bool settings_save(const std::string& path) {
         f << "; a room you host through the match server: the server decides every frame's inputs (off: the players'\n";
         f << "; games agree among themselves, and each battle waits for all their inputs)\n";
         f << "online_referee = " << b(s.online_referee) << "\n";
+        f << "; and whether everyone in it can give orders with the mouse (off: only with the game's own button)\n";
+        f << "online_orders = " << b(s.online_orders) << "\n";
         f << "; matchmaking server for Quick Match and room codes (host name or IP, optionally :port)\n";
         f << "match_server = " << s.match_server << "\n";
         f << "log_level = " << s.log_level << "\n\n";

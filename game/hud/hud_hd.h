@@ -45,6 +45,8 @@ struct HdPod {
     bool hit = false;         // the white flash
     float puff = -1;          // gone up in a puff: 0 just now to 1 over; the capsule is not drawn
     HdIcon badge = HD_NONE;
+    int number = 0;           // the number orders with the mouse know him by (order_pointer.cpp), 0 none
+    bool chosen = false;      // the order being given goes to him: the number on gold
     HdIcon item = HD_NONE;    // what it carries: one of the port's icons,
     ToyPicture toy;           // or a toy (hd_item), tried first
 };
@@ -99,6 +101,9 @@ struct HdButton { // what the player presses, as the port knows it now
     int mouse = 0;    // key_mouse (keys.h): 1 left, 2 middle, 3 right, 4 and 5 the side ones, 6 the wheel, 7 up, 8 down
     std::string cap;  // a key's
 };
+// player_buttons.cpp: the console's button (PAD_CROSS and the like) as that player has it: a key, a button of the mouse or of a
+// pad, which is a key with its name when the pad's button has no picture. false: on none
+bool hd_button_of(int player, u16 pad_button, HdButton& button);
 float hd_button_width(const HdButton& b, float h);
 void hd_button(VecPic& p, const HdButton& b, float x, float y, float h);     // round (x, y), h pixels high
 void hd_arrow_down(VecPic& p, float x, float y, float h, u32 colour = 0xF6C81C); // round (x, y); "this one"
@@ -106,5 +111,7 @@ void hd_prompt(VecPic& p, const HdButton& b, float x, float y, float h);     // 
 u32 hd_team_colour(int team); // hud_hd.cpp
 enum HdOrder { HD_ATTACK, HD_BUILD, HD_DEFEND };
 void hd_order(VecPic& p, HdOrder o, float x, float y, float h);              // the order given to a buddy, over its head
+void hd_order_sign(VecPic& p, HdOrder o, float x, float y, float h);         // its sign alone, h high round (x, y): a sword, a crate, a shield
 void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team); // the health of the one a medic or a mechanic is at
+void hd_number(VecPic& p, int number, float x, float y, float r, float u, bool chosen); // a Buddy's number on a disc round (x, y), pixels
 void hd_corners(VecPic& p, float x, float y, float w, float h, float u, u32 colour = 0x8CD4F6);     // the binoculars' frame, w x h round (x, y)

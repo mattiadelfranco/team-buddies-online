@@ -6,6 +6,7 @@
 #include "ai.h"
 #include "game/battle/buddies/species_types.h"
 #include "game/battle/crates/special_crates.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/items/items.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/physics/physics.h"
@@ -218,7 +219,7 @@ struct FindEnemy final : Goal {
 
 // ------------------------------------------------------------------ what it looks at
 // GAME 800E0DF4, for the orders a player gives with the pad: they are about what the player's Buddy aims at, or what the
-// player looks at while standing still, or what is in front of the Buddy, or the Buddy itself.
+// player looks at while standing still, or what is in front of the Buddy, or the Buddy itself. Ours: or what the pointer is on.
 constexpr u32 KINDS_IN_VIEW = kind_bit(KIND_UNIT) | kind_bit(KIND_CRATE) | kind_bit(KIND_VEHICLE) | kind_bit(KIND_SCENERY);
 
 u32 what_is_ahead(const Job& job) {
@@ -228,7 +229,24 @@ u32 what_is_ahead(const Job& job) {
     return found ? found : job.buddy;
 }
 
+// With the pointer its player says what the order is about (pointer_orders.cpp): a thing, or a place of the ground, which the
+// mind has as its point. A thing that is gone since leaves it with neither
+u32 what_pointer_is_on(const Job& job, const pointer_orders::Pointed& pointed) {
+    if (pointed.at_thing) {
+        if (!pointed.thing) forget_point(job.of_mind);
+        return pointed.thing;
+    }
+    const StackRoom room(job.c, position::SIZE);
+    const u32 there = room.address();
+    shots::write_vector(there, pointed.place);
+    position::y.set(there, height_of_ground(there));
+    position::half_6.set(there, 0);
+    set_point(job.of_mind, there);
+    return 0;
+}
+
 u32 what_it_looks_at(const Job& job) {
+    if (const auto pointed = pointer_orders::look(job.buddy)) return what_pointer_is_on(job, *pointed);
     const u32 buttons = unit::buttons_held(job.buddy), target = unit::target(job.buddy);
     if (target && buttons & unit::KEEP_FACING) return target;
     if (!(buttons & unit::LOOK_ABOUT)) return what_is_ahead(job);

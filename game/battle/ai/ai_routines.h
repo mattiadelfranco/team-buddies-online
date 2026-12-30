@@ -1,5 +1,7 @@
 // ai_routines.h - how the computer's Buddies think, what they are told to do and how they get round what is in their way.
 #pragma once
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 
 // How the computer's Buddies think and what they are told to do (game/battle/ai/ai_*.cpp)
@@ -148,6 +150,10 @@ u32 ai_state_act(CPU* c);
 u32 ai_say_act(CPU* c);
 u32 ai_goal_act_nothing(CPU* c);
 u32 ai_free_member_act(CPU* c);
+// an order of that Buddy's about a thing is to attack what only a weapon hurts: scenery, or a base or a vehicle of its enemies
+bool ai_order_takes_weapon(u32 buddy, ThingKind kind, u32 about);
+// a unit has a weapon worth something at hand, and a shot in it (ai_questions.cpp)
+bool ai_unit_has_a_shot(u32 buddy);
 u32 ai_order_friend_act(CPU* c);
 u32 ai_order_team_act(CPU* c);
 u32 ai_keep_attitude_act(CPU* c);

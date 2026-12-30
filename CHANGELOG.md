@@ -16,6 +16,13 @@
 - **See more of the battlefield, or see it from nearer**: Ctrl + wheel while you play, Z, or a click of the left stick on a controller. It is
   each player's own choice, also online: only your picture changes. *View distance* is in the battle's menu and in *Settings > Controls* too,
   with one for the maps larger than 64 x 64. Online: every player needs this version.
+- **Orders with the mouse**: point at something and press the orders button (R or Mouse 5). The word at the pointer says the order for it,
+  and who would go: attack, destroy, fetch the crate, get in, defend the base, follow me, or go there on the ground. A tap sends the nearest
+  Buddy with nothing to do, held it sends them all, held with a left click it asks *WHO GOES?*. On a teammate it speaks to him. The panel
+  *ORDERS* under the Buddies says who is at what and calls them back; with *QUEUE* ticked a Buddy keeps up to three jobs for later. With a
+  controller the same through the binoculars. With the mouse at rest the button is the game's own, as before.
+- **Online, the host says whether orders with the mouse can be given**: *Orders with the mouse* in the room's rules, on at first. Each player
+  orders the Buddies of their own team. Online: every player needs this version.
 
 ### Changed
 - **Your maps are listed with the newest first**, and each says when it was made or downloaded. *Order by* puts first those you updated or played
@@ -45,6 +52,8 @@
   went missing. The same goes for every turret, vehicle and weapon that sounds for as long as it shoots: the sound ends when whoever
   shoots lets go, gets out, dies or runs out of ammunition, and when the turret is destroyed.
 - The effects and speech volumes of a battle count at once for the sounds that are playing too, not only for the next ones: at zero they are silent.
+- **A Buddy that drives can be told to fetch a crate.** He gave the order up at once, and went home with the first crate he ran over. He now
+  brings the crate he was sent for, and with jobs in a queue he loads the next one while the vehicle has room. The computer's drivers too.
 
 ## 0.20.0-beta2 - 2026-12-30
 

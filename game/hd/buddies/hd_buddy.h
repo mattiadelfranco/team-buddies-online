@@ -13,6 +13,7 @@ struct HdBuddy {
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
     u8 pack = 0;                           // whose animations and looks it has: buddy_pack()'s
     bool white = false, frozen = false, holds = false, asleep = false;
+    bool pointed = false;                  // it is pointed out among the others: the line around it is gold, and wider
     HdFlash flash;                         // white: in which colour, one of its own when an order is about it
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together

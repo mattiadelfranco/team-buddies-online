@@ -3,6 +3,7 @@
 #include "game/hd/buddies/buddy_pose.h"
 #include "game/battle/memory/game_records.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/platform/platform_common.h"
 #include "scene_buddies.h"
 #include "scene_face_look.h"
 #include "scene_mesh_look.h"
@@ -51,7 +52,8 @@ Tint tint_of(const PlacedPart& part) {
 // All of a Buddy but its shadow and its lights
 class OneBuddy {
 public:
-    explicit OneBuddy(u32 buddy) : buddy_(buddy), look_(hd_buddy_of(buddy)) {}
+    // viewer: -> the one whose view it is drawn in, where a Buddy an order of the pointer's goes to is pointed out (order_pointer.cpp)
+    OneBuddy(u32 viewer, u32 buddy) : buddy_(buddy), look_(hd_buddy_of(buddy)) { look_.pointed = order_pointer_marks(viewer, buddy); }
 
     void add_to(const std::vector<BuddyPiece>& pieces, Drawing& drawing) {
         for (const BuddyPiece& piece : pieces)
@@ -94,9 +96,9 @@ private:
 };
 
 void add_buddy(const Scene& scene, u32 buddy, const std::vector<BuddyPiece>& pieces, Drawing& drawing) {
-    if (!is_half_seen(buddy)) return OneBuddy(buddy).add_to(pieces, drawing);
+    if (!is_half_seen(buddy)) return OneBuddy(scene.unit, buddy).add_to(pieces, drawing);
     Drawing whole(scene.camera);
-    OneBuddy(buddy).add_to(pieces, whole);
+    OneBuddy(scene.unit, buddy).add_to(pieces, whole);
     drawing.half_seen({(float)unit::x(buddy), (float)unit::y(buddy), (float)unit::z(buddy)}, std::move(whole));
 }
 
@@ -121,7 +123,7 @@ void add_buddies(const Scene& scene, Drawing& drawing) {
 }
 
 void add_body_of(const Scene& scene, u32 buddy, const PlacedPart& body, Drawing& drawing) {
-    OneBuddy(buddy).add_body_to(body, drawing);
+    OneBuddy(scene.unit, buddy).add_body_to(body, drawing);
     add_lights_of_body(buddy, body.place, effect_shapes::Watcher(scene.camera), drawing);
 }
 

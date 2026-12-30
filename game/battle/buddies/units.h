@@ -237,6 +237,7 @@ u32 unit_strike_in_turn(CPU* c, u32 buddy);            // the same for a unit of
 // orders, and who sees it (unit_orders.cpp)
 bool unit_give_order(CPU* c, u32 buddy, u32 other, u32 order, u32 vote);    // -> the other takes it
 bool unit_take_order(CPU* c, u32 buddy, u32 giver, u32 order, u32 vote);    // -> its mind has it
+bool unit_hears_orders(u32 buddy);                     // -> an order given to it would be taken
 bool unit_hidden_from(u32 buddy, u32 who_looks, bool even_laden);
 bool unit_carries(u32 buddy);                          // a crate (units.cpp)
 
