@@ -22,6 +22,7 @@ struct Popup {
     int id = 0;
     Rc anchor;
     std::vector<std::wstring> items;
+    std::wstring why;               // under the items: what they depend on
     int selected = -1;
     float scroll = -1;              // list offset when it is taller than the window (-1: place the choice in view)
     int result_id = 0, result = -1; // choice made, delivered to dropdown(id) on the next frame
@@ -208,11 +209,12 @@ static bool menu_result(int id, const std::vector<std::wstring>& items, int& v) 
     v = s_pop.result;
     return true;
 }
-static void open_menu(int id, Rc r, const std::vector<std::wstring>& items, int v) {
+static void open_menu(int id, Rc r, const std::vector<std::wstring>& items, int v, const std::wstring& why = L"") {
     s_pop.open = s_pop.fresh = true;
     s_pop.id = id;
     s_pop.anchor = r;
     s_pop.items = items;
+    s_pop.why = why;
     s_pop.selected = v;
     s_pop.scroll = -1;
     request_frame();
@@ -250,10 +252,10 @@ static void choice_face(Rc r, wchar_t glyph, const std::wstring& name, const std
     text(value, {x, y + 17, w, 21}, F_LABEL, col::alpha(0xFF1C1406, a));
     if (!plain) icon(open ? ic::chevron_up : ic::chevron, {r.r() - 28, r.y, 20, r.h}, col::alpha(0xFF1C1406, a));
 }
-bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled, const std::wstring& shown) {
+bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled, const std::wstring& shown, const std::wstring& why) {
     const bool changed = menu_result(id, items, v);
     choice_face(r, glyph, name, !shown.empty() ? shown : v >= 0 && v < (int)items.size() ? items[v] : L"", enabled, s_pop.open && s_pop.id == id, false);
-    if (enabled && clicked(id, r)) open_menu(id, r, items, v);
+    if (enabled && clicked(id, r)) open_menu(id, r, items, v, why);
     return changed;
 }
 bool choice_button(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value, bool enabled) {
@@ -273,8 +275,9 @@ void popups() {
     const float ih = 40;
     float mw = s_pop.anchor.w;
     for (auto& s : s_pop.items) mw = std::max(mw, text_width(s, F_BODY) + 64);
+    const float why_h = s_pop.why.empty() ? 0 : text_height(s_pop.why, F_BODY_SMALL, mw - 28) + 18;
     // a list taller than the window scrolls (wheel), opened with the current choice in view
-    const float full = ih * s_pop.items.size() + 16, mh = std::min(full, H - 16), maxs = full - mh;
+    const float full = ih * s_pop.items.size() + 16 + why_h, mh = std::min(full, H - 16), maxs = full - mh;
     Rc m = {s_pop.anchor.r() - mw, s_pop.anchor.b() + 4, mw, mh};
     if (m.b() > H - 8) m.y = s_pop.anchor.y - 4 - mh; // no room below: open upwards
     m.y = std::max(8.0f, m.y);
@@ -300,6 +303,11 @@ void popups() {
             s_pop.open = false;
             request_frame();
         }
+    }
+    if (why_h > 0) {
+        const float y = m.y + 8 + ih * (float)s_pop.items.size() - s_pop.scroll;
+        fill({m.x + 12, y + 3, m.w - 24, 1}, col::outline_variant);
+        text(s_pop.why, {m.x + 14, y + 11, m.w - 28, why_h - 14}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     }
     pop_clip();
     if (maxs > 0) { // scroll position

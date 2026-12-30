@@ -101,7 +101,7 @@ bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, boo
 bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true);
 // one setting as a tile: its glyph, its name over its value; a press opens the menu. Without items it is a button (true:
 // pressed) showing value; fixed: only to read
-bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled = true, const std::wstring& shown = L"");   // shown: a shorter word for the one picked
+bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled = true, const std::wstring& shown = L"", const std::wstring& why = L"");   // shown: a shorter word for the one picked; why: a line under the menu, what its items depend on
 bool choice_button(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value, bool enabled = true);
 void choice_fixed(Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value);
 bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled = true);

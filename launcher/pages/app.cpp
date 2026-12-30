@@ -23,6 +23,7 @@
 #include "launcher/ui/music.h"
 #include "shared/discord_ipc.h"
 #include "shared/game_exit.h"
+#include "shared/battle_places.h"
 #include "shared/tbmap.h"
 #include "launcher/services/toy_sets.h"
 #include "launcher/ui/window_size.h"
@@ -2168,22 +2169,10 @@ static void online_go(std::vector<std::string> args) {
 
 // The Offline Battle's players and computer teams
 static int s_solo_humans = 1;     // the players on this PC, 1-4, as picked; solo_humans() of them can sit down now
-static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-11 (0 with two players or more)
+static int s_solo_cpus = -1;      // the computer teams as picked: -1 as many as the map holds
 static int solo_humans(const RoomView& v) { return std::clamp(s_solo_humans, 1, std::min(1 + v.pads, 4)); }
-static int most_teams();          // of a battle of the type picked, on any map here
-static int solo_cpus(const RoomView& v) {
-    const int h = solo_humans(v);
-    return s_solo_cpus < 0 ? -1 : std::clamp(s_solo_cpus, h > 1 ? 0 : 1, std::max(h > 1 ? 0 : 1, most_teams() - h));
-}
-// the teams a map must hold
-static int solo_teams(const RoomView& v) {
-    const int h = solo_humans(v), n = solo_cpus(v);
-    return n < 0 ? std::max(2, h) : h + n;
-}
-// a room online: the host's computer teams beside its players (0 at first), as many as the maps here have bases for
+// a room online: the computer teams that the host picked (0 at first)
 static int s_room_cpus = 0;
-static int room_players(const RoomView& v) { return std::max(2, v.between ? v.players : v.count); }
-static int room_cpus(const RoomView& v) { return std::clamp(s_room_cpus, 0, std::max(0, most_teams() - room_players(v))); }
 
 // The battle the host picks here (BATTLE SELECT's rows: the game's START brings it to every player). The battle types
 // in BATTLE SELECT's order and the battle type their maps' records hold; a map fits a type with a record of it for at
@@ -2219,6 +2208,7 @@ static BattlePick s_pick;
 static bool s_toys_open;         // the toys picker: every choice with what it holds
 static std::wstring s_session_set;   // the set that the session began with, which it keeps
 static void stars_none() { s_pick.stars = {}; }
+static bool s_map_picked;           // the player picked the map: it stays, even when it turns out too small
 static int s_pick_map_buddies;     // what the map said when they were picked
 static unsigned long long s_pick_at;
 
@@ -2228,31 +2218,37 @@ static std::wstring map_name(int m) {
     for (const auto& n : kStoryNames) if (n.map == m) return n.name;
     return T(L"Map ") + std::to_wstring(m + 1);
 }
-// A map's record says the most teams of a battle of its type, which is the bases it has: no battle has more, players and
-// computer teams together. The game checks the same at START (launcher_link.cpp: launcher_battle_fits).
-static bool map_fits(const BattleCatalog& c, int m, int type, int players) {
-    if (m < 0 || m >= (int)c.maps.size()) return false;
-    const bool exact = m == 34 || m == 42 || m == 43 || m == 44;
-    for (const auto& r : c.maps[m]) {
-        if (r.first != record_type(type)) continue;
-        if (exact ? r.second == players : r.second >= players) return true;
+// The bases that a map has in a battle of that type, 0: it has no such battle. A map's record says the most teams of a
+// battle of its type, which is the bases it has (a custom level's may be 5 to 12)
+static int bases_of(const BattleCatalog& c, int m, int type) {
+    int most = 0;
+    if (m >= 0 && m < (int)c.maps.size())
+        for (const auto& r : c.maps[m]) if (r.first == record_type(type)) most = std::max(most, r.second);
+    return std::min(most, tbmap::MOST_TEAMS);
+}
+// Who has the bases of the battle's map: the players first, then the computer teams (shared/battle_places.h)
+struct Places {
+    int players = 1, computers = 0, bases = 0;   // bases 0: not known yet
+    bool full = false;                           // the map is played with every base taken
+    bool too_many() const { return bases && players > bases; }
+    int free() const { return std::max(0, bases - players - computers); }
+};
+static bool room_picks(const RoomView& v);
+static Places places(const RoomView& v) {
+    Places p;
+    p.players = v.solo ? solo_humans(v) : std::max(1, v.between ? v.players : v.count);
+    if (!v.solo && !room_picks(v)) { // as the host's game said
+        p.bases = v.pick[0] ? v.bases : 0;
+        p.computers = p.bases ? std::clamp(v.pick[5], 0, std::max(0, p.bases - p.players)) : 0;
+        return p;
     }
-    return false;
-}
-static int most_teams() {
-    const BattleCatalog& c = room_battles();
-    int most = 0;
-    for (const auto& m : c.maps)
-        for (const auto& r : m) if (r.first == record_type(s_pick.type)) most = std::max(most, r.second);
-    return most ? std::min(most, tbmap::MOST_TEAMS) : 4;
-}
-// the teams the map picked for an Offline Battle has in its battle of the type picked (a custom level's may be 5 to 12)
-static int solo_map_teams() {
-    const BattleCatalog& c = room_battles();
-    int most = 0;
-    if (s_pick.map >= 0 && s_pick.map < (int)c.maps.size())
-        for (const auto& r : c.maps[s_pick.map]) if (r.first == record_type(s_pick.type)) most = std::max(most, r.second);
-    return most;
+    p.bases = bases_of(room_battles(), s_pick.map, s_pick.type);
+    p.full = battle_places::always_full(s_pick.map);
+    // a match online has two players at least, and a player alone at least one team against them
+    const int humans = v.solo ? p.players : std::max(2, p.players);
+    const int asked = !v.solo ? s_room_cpus : s_solo_cpus < 0 ? tbmap::MOST_TEAMS : std::max(s_solo_cpus, humans > 1 ? 0 : 1);
+    p.computers = std::max(0, battle_places::computers(asked, humans, p.bases, p.full));
+    return p;
 }
 // the host's battle to its game, again every 2 s (the game may have missed one): it goes with START
 // ---------------------------------------------------------------- the maps' pictures and the map picker
@@ -2371,7 +2367,9 @@ static bool s_picker;                 // open
 static std::vector<int> s_picker_maps;
 static int* s_picker_to;              // where the pick goes
 static float s_picker_scroll;
-static void picker_open(const std::vector<int>& maps, int* to) {
+static int s_picker_players;          // who needs a base in the battle picked for; 0: no battle
+static void picker_open(const std::vector<int>& maps, int* to, int players = 0) {
+    s_picker_players = players;
     s_picker = true;
     s_picker_maps = maps;
     s_picker_to = to;
@@ -2380,17 +2378,19 @@ static void picker_open(const std::vector<int>& maps, int* to) {
 }
 
 // a map's tile: its picture (or its name's first letter), its name under it; true when clicked
-static bool map_tile(int id, Rc r, const std::string& cover, const std::string& key, const std::wstring& name, bool selected) {
+static bool map_tile(int id, Rc r, const std::string& cover, const std::string& key, const std::wstring& name, bool selected, const std::wstring& under, bool small) {
     using namespace ui;
     fill(r, selected ? col::on : col::surface_high, 12);
-    state_layer(r, id, col::on_surface, 12);
+    if (!small) state_layer(r, id, col::on_surface, 12);
     const Rc pic = {r.x + 8, r.y + 8, r.w - 16, (r.w - 16) * 0.75f};
     if (!map_pictures(pic, cover, key, 8)) {
         fill(pic, col::surface_low, 8);
         text(name.substr(0, 1), pic, F_HEADLINE, col::on_surface_variant, A_CENTER);
     }
-    text(name, {r.x + 10, pic.b() + 6, r.w - 20, 20}, F_LABEL, selected ? col::on_secondary_container : col::on_surface, A_CENTER);
-    return clicked(id, r);
+    if (small) fill(pic, col::alpha(col::surface_high, 0.62f), 8);
+    text(name, {r.x + 10, pic.b() + 6, r.w - 20, 20}, F_LABEL, small ? col::on_surface_variant : selected ? col::on_secondary_container : col::on_surface, A_CENTER);
+    if (!under.empty()) text(under, {r.x + 6, pic.b() + 25, r.w - 12, 18}, F_LABEL_SMALL, small ? col::error : col::on_surface_variant, A_CENTER);
+    return !small && clicked(id, r);
 }
 
 static void picker_draw() {
@@ -2409,7 +2409,7 @@ static void picker_draw() {
     const Rc view = {p.x + 20, p.y + 68, p.w - 40, p.h - 88};
     const float gap = 14;
     const int cols = std::max(1, (int)((view.w + gap) / (150 + gap)));   // tiles of about 150, filling the width
-    const float tw = (view.w - (cols - 1) * gap) / cols, th = (tw - 16) * 0.75f + 48;
+    const float tw = (view.w - (cols - 1) * gap) / cols, th = (tw - 16) * 0.75f + 48 + (s_picker_players ? 18 : 0);
     const auto rows_of = [&](size_t n) { return (int)((n + cols - 1) / cols); };
     const float total = 30 + rows_of(game.size()) * (th + gap) + (story.empty() ? 0 : 40 + rows_of(story.size()) * (th + gap)) +
                         (custom.empty() ? 0 : 40 + rows_of(custom.size()) * (th + gap));
@@ -2423,8 +2423,13 @@ static void picker_draw() {
         for (size_t i = 0; i < maps.size(); i++) {
             const Rc t = {view.x + (i % cols) * (tw + gap), y + (i / cols) * (th + gap), tw, th};
             if (t.b() < view.y || t.y > view.b()) continue;
-            if (map_tile(ID_PICK_TILE + maps[i], t, cover_key(maps[i]), map_key(maps[i]), map_name(maps[i]), s_picker_to && *s_picker_to == maps[i])) {
+            const int bases = s_picker_players ? bases_of(room_battles(), maps[i], s_pick.type) : 0;
+            const bool small = bases < s_picker_players;
+            const std::wstring n = std::to_wstring(bases);
+            const std::wstring under = !s_picker_players ? L"" : small ? TF(L"{0} bases, you are {1}", {n, std::to_wstring(s_picker_players)}) : TF(L"{0} bases", {n});
+            if (map_tile(ID_PICK_TILE + maps[i], t, cover_key(maps[i]), map_key(maps[i]), map_name(maps[i]), s_picker_to && *s_picker_to == maps[i], under, small)) {
                 if (s_picker_to) *s_picker_to = maps[i];
+                if (s_picker_to == &s_pick.map) s_map_picked = true;
                 s_picker = false;
                 request_frame();
             }
@@ -3014,9 +3019,8 @@ static bool room_live(const RoomView& v);
 // the battle's teams, as the seats show them; a room online has its computer teams after its players
 static std::vector<StarTeam> star_teams(const RoomView& v) {
     std::vector<StarTeam> all;
-    const int humans = v.solo ? solo_humans(v) : v.between ? v.players : v.count;
-    int cpus = v.solo ? solo_cpus(v) : room_picks(v) ? room_cpus(v) : std::max(0, v.pick[5]);
-    if (cpus < 0) cpus = std::max(1, solo_map_teams() - humans); // as many as the map holds
+    const Places at = places(v);
+    const int humans = at.players, cpus = at.computers;
     for (int k = 0; k < humans && k < 6; k++)
         all.push_back({k, !v.solo && !v.name[k].empty() ? plat::from_utf8(v.name[k]) : TF(L"Player {0}", {std::to_wstring(k + 1)})});
     for (int k = 0; k < cpus && humans + k < tbmap::MOST_TEAMS; k++) all.push_back({humans + k, TF(L"Computer {0}", {std::to_wstring(k + 1)})});
@@ -3130,17 +3134,14 @@ static void stars_tile(Rc r, const RoomView& v) {
     }
 }
 
-// players: all the battle's teams; cpus: the computer teams among them, for a room online (solo_send has the solo ones)
-static void pick_send(const BattleCatalog& c, int players, int cpus) {
-    if (!c.have) return;
-    if (!s_rv.between) set_send();   // between the battles of a session its set stays
-    if (!map_fits(c, s_pick.map, s_pick.type, players)) // the room grew or the type changed: the first map that fits
-        for (int m = 0; m < (int)c.maps.size(); m++)
-            if (map_fits(c, m, s_pick.type, players)) { s_pick.map = m; break; }
-    const bool ok = map_fits(c, s_pick.map, s_pick.type, players);
+// The battle to the host's game, one its map is too small for too: the game tells everyone, and starts none like that
+static void pick_send(const RoomView& v) {
+    if (!room_battles().have) return;
+    if (!v.between) set_send();   // between the battles of a session its set stays
+    const Places at = places(v);
     char line[80];
-    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %s", s_pick.type, s_pick.map, s_pick.limit, toys_picked(), cpus, pick_buddies(), tbmap::stars_as_text(stars_sent(s_rv)).c_str());
-    else snprintf(line, sizeof line, "battle off"); // no map of that type for this many: the players pick in the game
+    if (at.bases) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %s", s_pick.type, s_pick.map, s_pick.limit, toys_picked(), v.solo ? 0 : at.computers, pick_buddies(), tbmap::stars_as_text(stars_sent(v)).c_str());
+    else snprintf(line, sizeof line, "battle off"); // no map of that type here
     if (s_pick_sent != line || plat::ticks_ms() - s_pick_at > 2000) {
         room_link_send(line);
         s_pick_sent = line;
@@ -3182,7 +3183,18 @@ static bool room_no_server(const RoomView& v) {
     return v.host && !v.solo && !v.quick && v.stage == 4 && v.count <= 1 && v.code.empty() && !v.error.empty();
 }
 static std::wstring host_name(const RoomView& v) { return v.name[0].empty() ? T(L"the host") : plat::from_utf8(v.name[0]); }
+// more players than the map has bases: why nothing starts, and who can do something about it
+static std::wstring too_many_line(const RoomView& v, const Places& at) {
+    const std::wstring bases = std::to_wstring(at.bases), you = std::to_wstring(at.players);
+    if (!room_picks(v)) return TF(L"The map has {0} bases and you are {1}: {2} has to pick a bigger one.", {bases, you, host_name(v)});
+    const BattleCatalog& c = room_battles();
+    for (int m = 0; m < (int)c.maps.size(); m++)
+        if (bases_of(c, m, s_pick.type) >= at.players) return TF(L"This map has {0} bases, you are {1}: pick a bigger one.", {bases, you});
+    return TF(L"This map has {0} bases and you are {1}, and no map of this battle type has more: pick another type.", {bases, you});
+}
+static bool room_too_many(const RoomView& v) { return (v.between || v.stage == 4) && places(v).too_many(); }
 static std::wstring room_status(const RoomView& v) {
+    if (room_too_many(v)) return too_many_line(v, places(v));
     if (v.between) return v.me == 0 ? T(L"Battle over. Pick the next one, or leave.") : TF(L"Battle over. {0} picks the next one.", {host_name(v)});
     if (room_goes_back(v) && v.stage != 7 && !room_silent()) return T(L"Taking your place again: the game shows in a moment.");
     if (room_silent()) return T(L"The game doesn't answer. Go back and try again.");
@@ -3227,9 +3239,9 @@ static bool map_banner(Rc r, int map, float radius) {
 }
 // the battle's map: its picture with its name over it, or where there is little room the picture beside the name;
 // pick: a press picks another. true: pressed
-static bool battle_map(Rc r, int map, bool pick) {
+static bool battle_map(Rc r, int map, const Places& at, bool pick) {
     using namespace ui;
-    const std::wstring name = map_name(map);
+    const std::wstring name = map_name(map), bases = TF(L"{0} bases", {std::to_wstring(at.bases)});
     if (r.h < 104) {
         if (pick) look::field(r, false);
         else fill(r, col::surface_low, 10);
@@ -3240,7 +3252,7 @@ static bool battle_map(Rc r, int map, bool pick) {
             icon(ic::map, pic, col::on_surface_variant, F_ICON_LARGE);
         }
         const float x = pic.r() + 12, y = r.y + (r.h - 42) / 2;
-        text(T(L"Map"), {x, y, 100, 17}, F_LABEL_SMALL, col::on_surface_variant);
+        text(at.bases ? T(L"Map") + (L"  \u00B7  " + bases) : std::wstring(T(L"Map")), {x, y, r.r() - x - 36, 17}, F_LABEL_SMALL, at.too_many() ? col::error : col::on_surface_variant);
         text(name, {x, y + 17, r.r() - x - 36, 25}, F_HEAD, col::on_surface);
         if (pick) icon(ic::chevron, {r.r() - 30, r.y, 20, r.h}, col::on_surface);
     } else {
@@ -3253,7 +3265,14 @@ static bool battle_map(Rc r, int map, bool pick) {
         push_clip(low);
         fill({low.x, low.y - 20, low.w, low.h + 20}, 0xCC0B1230, 10);
         pop_clip();
-        text(name, {low.x + 14, low.y, low.w - (pick ? 150 : 28), low.h}, F_TITLE_LARGE, 0xFFFFFFFF);
+        const float w = low.w - (pick ? 150 : 28), bw = at.bases ? text_width(bases, F_LABEL) + 22 : 0;
+        const float nw = std::min(text_width(name, F_TITLE_LARGE) + 2, w - bw - 10);
+        text(name, {low.x + 14, low.y, nw, low.h}, F_TITLE_LARGE, 0xFFFFFFFF);
+        if (at.bases) {
+            const Rc b = {low.x + 14 + nw + 10, low.y + 10, bw, 24};
+            fill(b, at.too_many() ? 0xFFFFD9D2 : 0x33FFFFFF, 8);
+            text(bases, b, F_LABEL, at.too_many() ? 0xFF8C1D18 : 0xFFFFFFFF, A_CENTER);
+        }
         if (pick) {
             const Rc b = {low.r() - 122, low.y + 7, 112, 30};
             fill(b, 0xFFFFFFFF, 9);
@@ -3280,12 +3299,58 @@ static void toys_tile(Rc r, int choice, int map, bool pick) {
     const std::vector<int>& toys = toys_of(choice, map);
     if (w > 120 && !toys.empty()) toys_row({x, r.y + (r.h - std::min(28.0f, (w - 38) / 12)) / 2, w, 28}, toys, 28, false);
 }
+// The map while the player has not picked one: the first with a base for everyone. One picked stays, and the room says when
+// it is too small. When the bases leave room for fewer computer teams than before, a notice says so
+static void pick_keep(const RoomView& v) {
+    const BattleCatalog& c = room_battles();
+    if (!c.have) return;
+    const int players = places(v).players;
+    if (!bases_of(c, s_pick.map, s_pick.type)) s_map_picked = false;
+    if (!s_map_picked && bases_of(c, s_pick.map, s_pick.type) < players) {
+        int first = -1, fits = -1;
+        for (int m = 0; m < (int)c.maps.size() && fits < 0; m++) {
+            const int bases = bases_of(c, m, s_pick.type);
+            if (bases && first < 0) first = m;
+            if (bases >= players) fits = m;
+        }
+        s_pick.map = fits >= 0 ? fits : first;
+    }
+    static int s_seen_cpus, s_seen_asked;
+    const Places now = places(v);
+    const int asked = v.solo ? s_solo_cpus : s_room_cpus;
+    if (asked == s_seen_asked && asked > 0 && now.computers < s_seen_cpus && !now.too_many() && !s_shooting)
+        snack(now.computers ? TF(L"The map has {0} bases: computer teams are now {1}.", {std::to_wstring(now.bases), std::to_wstring(now.computers)})
+                            : TF(L"The map has {0} bases: no room for computer teams now.", {std::to_wstring(now.bases)}));
+    s_seen_cpus = now.computers;
+    s_seen_asked = asked;
+}
+// How many computer teams: what the map's bases leave, and why there are no more
+static void computers_tile(Rc r, const RoomView& v, const Places& at, bool live) {
+    using namespace ui;
+    const int humans = v.solo ? at.players : std::max(2, at.players), left = std::max(0, at.bases - humans);
+    const int least = v.solo && humans == 1 ? 1 : 0;
+    const auto number = [](int n) { return n ? std::to_wstring(n) : std::wstring(T(L"No teams")); };
+    std::vector<std::wstring> all;
+    if (v.solo) all.push_back(TF(L"All the free bases ({0})", {std::to_wstring(left)}));
+    const int before = (int)all.size();
+    for (int n = least; n <= left; n++) all.push_back(number(n));
+    const std::wstring why = at.full ? TF(L"This map is always played by {0} teams.", {std::to_wstring(at.bases)})
+        : v.solo ? TF(L"The map has {0} bases, the players take {1}.", {std::to_wstring(at.bases), std::to_wstring(humans)})
+        : at.players < 2 ? TF(L"The map has {0} bases, two stay for the players.", {std::to_wstring(at.bases)})
+                         : TF(L"The map has {0} bases, the players take {1}.", {std::to_wstring(at.bases), std::to_wstring(humans)});
+    int i = v.solo && s_solo_cpus < 0 ? 0 : at.computers - least + before;
+    const std::wstring shown = left && !at.full ? TF(L"{0} (up to {1})", {number(at.computers), std::to_wstring(left)}) : number(at.computers);
+    if (at.full || !left) { choice_fixed(r, ic::robot, T(L"Computer teams"), left ? shown : at.bases && !at.too_many() ? T(L"None: no base left") : shown); return; }
+    if (!choice(ID_ROOM_CPUS, r, ic::robot, T(L"Computer teams"), all, i, live, shown, why)) return;
+    const int n = i < before ? -1 : i - before + least;
+    (v.solo ? s_solo_cpus : s_room_cpus) = n;
+}
 static void battle_section(Rc r, const RoomView& v) {
     using namespace ui;
     const BattleCatalog& c = room_battles();
     const float half = (r.w - kTileGap) / 2;
     const bool low = r.h < 4 * (kTileH + kTileGap) + 104; // little room: lower tiles, closer together
-    const float th = low ? 40 : kTileH, gap = low ? 6 : kTileGap, rows = 4 * (th + gap) - gap;
+    const float th = low ? 39 : kTileH, gap = low ? 5 : kTileGap, rows = 4 * (th + gap) - gap;
     const float mh = std::min(r.h - rows - gap, r.w * 0.75f);
     const Rc map = {r.x, r.y, r.w, mh};
     const auto at = [&](int col, int row, bool wide = false) {
@@ -3299,12 +3364,12 @@ static void battle_section(Rc r, const RoomView& v) {
     if (!v.heard && !v.solo) { wait(room_silent() ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Waiting for the game...")); return; }
     if (!room_picks(v)) { // the host's choice so far, as its game told the others'
         if (!v.pick[0] || v.pick[1] < 0 || v.pick[1] >= tbmap::BATTLE_TYPE_COUNT) { wait(TF(L"{0} is picking the battle.", {host_name(v)})); return; }
-        battle_map(map, v.pick[2], false);
+        battle_map(map, v.pick[2], places(v), false);
         const int buddies = std::clamp(v.pick[6], tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS), cpus = std::max(0, v.pick[5]);
         choice_fixed(at(0, 0), ic::battle, T(L"Battle type"), said(tbmap::BATTLE_TYPES[v.pick[1]].title));
         choice_fixed(at(1, 0), ic::timer, T(L"Limit"), c.have ? limit_name(v.pick[3], v.pick[1]) : L"");
         choice_fixed(at(0, 1), ic::group_add, T(L"Max buddies"), TF(L"{0} a team", {std::to_wstring(buddies)}));
-        choice_fixed(at(1, 1), ic::robot, T(L"Computer teams"), cpus ? std::to_wstring(cpus) : T(L"None"));
+        choice_fixed(at(1, 1), ic::robot, T(L"Computer teams"), cpus ? std::to_wstring(cpus) : T(L"No teams"));
         toys_tile(at(0, 2, true), v.pick[4], v.pick[2], false);
         stars_tile(at(0, 3, true), v);
         return;
@@ -3316,22 +3381,21 @@ static void battle_section(Rc r, const RoomView& v) {
         return;
     }
     const bool live = room_live(v);
-    const int humans = v.solo ? solo_humans(v) : room_players(v), cpus = v.solo ? solo_cpus(v) : room_cpus(v),
-              players = v.solo ? solo_teams(v) : humans + cpus;
     std::vector<std::wstring> types;
     for (const tbmap::BattleType& type : tbmap::BATTLE_TYPES) types.push_back(said(type.title));
-    if (choice(ID_BT_TYPE, at(0, 0), ic::battle, T(L"Battle type"), types, s_pick.type, live)) s_pick.map = -1;
+    if (choice(ID_BT_TYPE, at(0, 0), ic::battle, T(L"Battle type"), types, s_pick.type, live)) s_map_picked = false;
     std::vector<int> maps;
     std::vector<std::string> keys;
     for (int m = 0; m < (int)c.maps.size(); m++)
-        if (map_fits(c, m, s_pick.type, players)) {
+        if (bases_of(c, m, s_pick.type)) {
             maps.push_back(m);
             keys.push_back(map_key(m));
         }
-    if (maps.empty()) wait(TF(L"No map here has {0} bases for this battle type.", {std::to_wstring(players)})); // the tiles go over it
+    pick_keep(v);
+    const Places have = places(v);
+    if (maps.empty()) wait(T(L"No map here has this battle type.")); // the tiles go over it
     else {
-        if (std::find(maps.begin(), maps.end(), s_pick.map) == maps.end()) s_pick.map = maps[0];
-        if (battle_map(map, s_pick.map, live)) picker_open(maps, &s_pick.map);
+        if (battle_map(map, s_pick.map, have, live)) picker_open(maps, &s_pick.map, have.players);
         pics_tick(keys);
     }
     // a Death Match has no score to reach: the game plays it SHORT
@@ -3343,18 +3407,10 @@ static void battle_section(Rc r, const RoomView& v) {
     for (int members = tbmap::FEWEST_MEMBERS; members <= tbmap::MOST_MEMBERS; members++) most.push_back(TF(L"{0} a team", {std::to_wstring(members)}));
     int mi = pick_buddies() - tbmap::FEWEST_MEMBERS;
     if (choice(ID_BT_BUDDIES, at(0, 1), ic::group_add, T(L"Max buddies"), most, mi, live)) s_pick.buddies = tbmap::FEWEST_MEMBERS + mi;
-    std::vector<std::wstring> teams; // offline: first as many as the map holds; a player alone needs one
-    const int auto_ = v.solo ? 1 : 0, least = v.solo && humans == 1 ? 1 : 0;
-    if (auto_) teams.push_back(T(L"Auto"));
-    for (int n = least; n <= std::max(least, most_teams() - humans); n++) teams.push_back(n ? std::to_wstring(n) : T(L"None"));
-    int ci = cpus < 0 ? 0 : cpus - least + auto_;
-    if (choice(ID_ROOM_CPUS, at(1, 1), ic::robot, T(L"Computer teams"), teams, ci, live && teams.size() > 1)) {
-        if (v.solo) s_solo_cpus = ci ? ci - 1 + least : -1;
-        else s_room_cpus = ci;
-    }
+    computers_tile(at(1, 1), v, have, live);
     toys_tile(at(0, 2, true), toys_picked(), s_pick.map, live);
     stars_tile(at(0, 3, true), v);
-    pick_send(c, players, v.solo ? 0 : cpus);
+    pick_send(v);
 }
 
 // The host's rules for the match (online_radar, online_stats, online_referee in the ini), one a line with what it means
@@ -3489,86 +3545,161 @@ static void solo_section(Rc r, const RoomView& v) {
 }
 
 // The seats side by side, their buddies on the board's edge: name, who they are, how they are doing
-struct Seat { bool in = false, good = false; std::wstring name, tag, state; u32 tag_ink = 0; wchar_t glyph = 0; int stars = 0; };
-static std::vector<Seat> room_seats(const RoomView& v) {
-    std::vector<Seat> all;
+enum SeatOf { SEAT_PLAYER, SEAT_COMPUTER, SEAT_FREE, SEAT_COMPUTERS_ONLY, SEAT_NO_BASE };   // the last: a player more than the map has bases for
+struct Seat { SeatOf of = SEAT_FREE; bool good = false; std::wstring name, tag, state; u32 tag_ink = 0; wchar_t glyph = 0; int stars = 0; };
+static Seat player_seat(const RoomView& v, const Places& at, int k) {
+    Seat s;
+    s.of = at.bases && k >= at.bases ? SEAT_NO_BASE : SEAT_PLAYER;
     if (v.solo) {
-        const int humans = solo_humans(v), cpus = solo_cpus(v), n = std::max(4, cpus < 0 ? std::min(solo_map_teams(), tbmap::MOST_TEAMS) : humans + cpus);
         // the first controller shares player 1 with the keyboard, unless every one is needed for the others (quick_seats)
-        const int first = humans > 1 && v.pads < humans ? 1 : 0;
-        for (int k = 0; k < n; k++) {
-            Seat s;
-            const bool human = k < humans;
-            s.in = human || cpus < 0 || k < humans + cpus;
-            s.stars = stars_shown(v, k);
-            s.name = human ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : s.in ? T(L"Computer") : T(L"Empty");
-            s.glyph = !human ? ic::robot : k ? ic::game : ic::keyboard;
-            s.state = !human ? cpus < 0 ? T(L"Auto") : T(L"Ready") : !k && n > 6 ? T(L"Ready") : k ? T(L"Pad ") + std::to_wstring(k + 1 - first) : first || !v.pads ? T(L"Keyboard") : T(L"Keys, pad 1");
-            all.push_back(s);
-        }
-        return all;
-    }
-    const int n = std::clamp(v.between ? v.players : v.slots, 2, 6);
-    for (int k = 0; k < n; k++) {
-        Seat s;
+        const int first = at.players > 1 && v.pads < at.players ? 1 : 0;
+        s.name = TF(L"Player {0}", {std::to_wstring(k + 1)});
+        s.glyph = k ? ic::game : ic::keyboard;
+        s.state = k ? T(L"Pad ") + std::to_wstring(k + 1 - first) : first || !v.pads ? T(L"Keyboard") : T(L"Keys, pad 1");
+    } else {
         const int st = v.between ? 3 : v.slot[k];
-        s.in = st > 0;
-        s.stars = stars_shown(v, k);
-        const bool named = s.in && !v.name[k].empty();
-        s.name = named ? plat::from_utf8(v.name[k]) : s.in ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : T(L"Free seat");
-        if (named) s.tag = v.reg[k] ? T(L"Registered") : L"[GUEST]";
+        s.name = v.name[k].empty() ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : plat::from_utf8(v.name[k]);
+        if (!v.name[k].empty()) s.tag = v.reg[k] ? T(L"Registered") : L"[GUEST]";
         s.tag_ink = v.reg[k] ? col::success : col::on_surface_variant;
         s.good = k == 0 || st == 3;
         s.glyph = k == 0 ? ic::star : st == 3 ? ic::check : st == 2 ? ic::person : ic::sync;
         s.state = st == 1 ? T(L"Joining...") : k == v.me ? k ? T(L"You") : T(L"You, host") : k == 0 ? T(L"Host") : v.ping[k] >= 0 ? std::to_wstring(v.ping[k]) + L" ms" : st == 3 ? T(L"Ready") : T(L"In");
+    }
+    if (s.of == SEAT_NO_BASE) { s.state = T(L"No base"); s.glyph = ic::warning; s.good = false; }
+    return s;
+}
+// One for each base of the map: the players, the computer teams, then the free ones. A player without a base has one all the same
+static std::vector<Seat> room_seats(const RoomView& v, const Places& at) {
+    std::vector<Seat> all;
+    for (int k = 0; k < at.players; k++) all.push_back(player_seat(v, at, k));
+    const int most = v.solo ? 4 : std::max(2, v.slots), bases = at.bases ? at.bases : most;   // who can sit down here
+    for (int k = at.players; k < bases; k++) {
+        Seat s;
+        const bool computer = k < at.players + at.computers;
+        s.of = computer ? SEAT_COMPUTER : v.solo || k - at.computers >= most ? SEAT_COMPUTERS_ONLY : SEAT_FREE;
+        s.name = computer ? T(L"Computer") : s.of == SEAT_FREE ? T(L"Free seat") : v.solo ? T(L"Empty") : T(L"Computer only");
+        s.glyph = ic::robot;
         all.push_back(s);
     }
+    for (size_t k = 0; k < all.size(); k++) if (all[k].of != SEAT_FREE && all[k].of != SEAT_COMPUTERS_ONLY) all[k].stars = stars_shown(v, (int)k);
     return all;
+}
+static bool has_player(const Seat& s) { return s.of == SEAT_PLAYER || s.of == SEAT_NO_BASE; }
+static bool taken(const Seat& s) { return s.of != SEAT_FREE && s.of != SEAT_COMPUTERS_ONLY; }
+static void seat_card(Rc b, int team, const Seat& s) {
+    if (s.of == SEAT_NO_BASE) {
+        ui::fill(b, col::error, 11);
+        ui::fill(b.inset(2, 2), 0xFFFFE9E4, 9);
+    } else if (s.of == SEAT_COMPUTER) {
+        look::seat(b, team, true);
+        ui::fill({b.x + 10, b.y + 2, b.w - 12, b.h - 4}, col::surface_high, 9);
+    } else look::seat(b, team, taken(s));
 }
 // A seat with no room for a name, in a battle of many teams: who plays it, and the team's number or its strength stars
 static void small_seat(Rc b, int team, const Seat& s) {
     using namespace ui;
-    const float middle = b.x + 6 + b.w / 2;   // the team's colour is on the left edge
-    if (s.in) icon(s.glyph, {middle - 11, b.y + 9, 22, 22}, s.good ? col::success : col::on_surface_variant);
+    const float middle = b.x + (taken(s) ? 5 : 0) + b.w / 2;   // the team's colour is on the left edge
+    if (taken(s) || s.of == SEAT_COMPUTERS_ONLY)
+        icon(s.glyph, {middle - 11, b.y + 9, 22, 22}, s.of == SEAT_NO_BASE ? col::error : s.good ? col::success : col::alpha(col::on_surface_variant, taken(s) ? 1.0f : 0.45f));
     if (s.stars) {
-        stars_row(middle - 17, b.y + 38, 16, 1, 1);
+        stars_row(middle - 12, b.y + 38, 13, 1, 1);
         text(std::to_wstring(s.stars), {middle + 3, b.y + 36, 14, 20}, F_LABEL, col::on_surface);
     }
-    else text(std::to_wstring(team + 1), {middle - 15, b.y + 36, 30, 20}, F_LABEL, s.in ? col::on_surface : col::on_surface_variant, A_CENTER);
+    else text(std::to_wstring(team + 1), {middle - 15, b.y + 36, 30, 20}, F_LABEL, taken(s) ? col::on_surface : col::on_surface_variant, A_CENTER);
 }
 static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
     using namespace ui;
     const int n = (int)seats.size();
-    const float gap = n > 4 ? 6 : 10, w = (r.w - (n - 1) * gap) / n;
+    const float gap = n > 4 ? 6 : 10;
+    // many seats: the players keep the room for their names, the others are as narrow as a number
+    const float even = (r.w - (n - 1) * gap) / n, narrow = 36;
+    const bool crowded = even < 84;
+    int players = 0;
+    for (const Seat& s : seats) players += has_player(s);
+    const float wide = std::min(170.0f, (r.w - (n - 1) * gap - (n - players) * narrow) / std::max(1, players));
+    const float others = players < n ? (r.w - (n - 1) * gap - players * wide) / (n - players) : 0;
+    float x = r.x;
     for (int k = 0; k < n; k++) {
         const Seat& s = seats[k];
-        const Rc b = {r.x + k * (w + gap), r.y, w, r.h};
-        look::seat(b, k, s.in);
-        look::buddy(s.in ? k : -1, {b.x, r.y - 62, b.w, 52}, shadow);
-        if (w < 84) { small_seat(b, k, s); continue; }
+        const float w = !crowded ? even : has_player(s) ? wide : others;
+        const Rc b = {x, r.y, w, r.h};
+        x += w + gap;
+        seat_card(b, k, s);
+        look::buddy(taken(s) ? k : -1, {b.x, r.y - 62, b.w, 52}, shadow);
+        if (crowded && !has_player(s)) { small_seat(b, k, s); continue; }
         const Font f = text_width(s.name, F_LABEL) <= w - 20 ? F_LABEL : F_LABEL_SMALL;
-        if (!s.in) { text(s.name, {b.x + 15, b.y, w - 19, b.h}, f, col::on_surface_variant); continue; }
-        const float y = b.y + (b.h - (s.tag.empty() ? 42 : 58)) / 2;
+        if (!taken(s)) { text(s.name, {b.x + 6, b.y, w - 12, b.h}, f, col::on_surface_variant, A_CENTER); continue; }
+        if (s.of == SEAT_COMPUTER) {
+            icon(s.glyph, {b.x + 14, b.y, 26, b.h - (s.stars ? 18 : 0)}, col::on_surface_variant, F_ICON_LARGE);
+            text(s.name, {b.x + 42, b.y, w - 44, b.h - (s.stars ? 18 : 0)}, f, col::on_surface);
+            if (s.stars) {
+                stars_row(b.x + 44, b.b() - 24, 16, 1, 1);
+                text(std::to_wstring(s.stars), {b.x + 64, b.b() - 26, 14, 20}, F_LABEL, col::on_surface);
+            }
+            continue;
+        }
+        const u32 quiet = s.of == SEAT_NO_BASE ? col::error : col::on_surface_variant;
+        const bool tag = !s.tag.empty() && w >= 96;
+        const float y = b.y + (b.h - (tag ? 58 : 42)) / 2;
         text(s.name, {b.x + 15, y, w - 18, 20}, f, col::on_surface);
-        if (!s.tag.empty()) text(s.tag, {b.x + 15, y + 18, w - 18, 17}, F_LABEL_SMALL, s.tag_ink);
-        const float low = y + (s.tag.empty() ? 21 : 37);
-        icon(s.glyph, {b.x + 13, low + 1, 18, 18}, s.good ? col::success : col::on_surface_variant);
+        if (tag) text(s.tag, {b.x + 15, y + 18, w - 18, 17}, F_LABEL_SMALL, s.tag_ink);
+        const float low = y + (tag ? 37 : 21);
+        icon(s.glyph, {b.x + 13, low + 1, 18, 18}, s.good ? col::success : quiet);
         const float sw = w - 38 - (s.stars ? 44 : 0);
         std::wstring state = s.state;
         if (state.size() > 3 && state.compare(state.size() - 3, 3, L" ms") == 0 && text_width(state, F_BODY_SMALL) > sw) state.resize(state.size() - 3);
-        text(state, {b.x + 35, low, sw, 20}, F_BODY_SMALL, col::on_surface_variant);
+        text(state, {b.x + 35, low, sw, 20}, s.of == SEAT_NO_BASE ? F_LABEL_SMALL : F_BODY_SMALL, quiet);
         if (s.stars) { // its strength stars
             stars_row(b.r() - 40, low + 2, 16, 1, 1);
             text(std::to_wstring(s.stars), {b.r() - 20, low, 14, 20}, F_LABEL, col::on_surface);
         }
     }
 }
+// Under the seats: the map's bases, and who has them in words
+struct Count { wchar_t glyph; std::wstring words; u32 ink; };
+static std::vector<Count> seat_counts(const RoomView& v, const Places& at) {
+    const auto some = [](int n, const wchar_t* one, const wchar_t* many) { return n == 1 ? std::wstring(one) : TF(many, {std::to_wstring(n)}); };
+    std::vector<Count> all;
+    all.push_back({ic::players, some(at.players, T(L"1 player"), N_(L"{0} players")), at.too_many() ? col::error : col::on_surface});
+    if (at.computers) all.push_back({ic::robot, some(at.computers, T(L"1 computer team"), N_(L"{0} computer teams")), col::on_surface});
+    if (v.solo || !at.free()) return all;
+    const int seats = std::min(at.free(), std::max(0, v.slots - at.players)), others = at.free() - seats;   // others: past the most players of a room
+    if (seats) all.push_back({ic::group_add, some(seats, T(L"1 free seat"), N_(L"{0} free seats")), col::on_surface});
+    if (others) all.push_back({ic::robot, some(others, T(L"1 for the computer only"), N_(L"{0} for computers only")), col::on_surface_variant});
+    return all;
+}
+static void counts_row(Rc r, const RoomView& v, const Places& at) {
+    using namespace ui;
+    if (!at.bases) return; // no battle picked yet
+    const std::wstring bases = TF(L"Map with {0} bases", {std::to_wstring(at.bases)});
+    float x = r.x;
+    icon(ic::map, {x, r.y, 20, r.h}, col::on_surface);
+    text(bases, {x + 24, r.y, 220, r.h}, F_LABEL, col::on_surface);
+    x += 24 + text_width(bases, F_LABEL) + 14;
+    fill({x, r.y + 4, 2, r.h - 8}, col::outline_variant);
+    x += 14;
+    for (const Count& c : seat_counts(v, at)) {
+        icon(c.glyph, {x, r.y, 20, r.h}, c.ink);
+        text(c.words, {x + 24, r.y, 260, r.h}, F_LABEL_SMALL, c.ink);
+        x += 24 + text_width(c.words, F_LABEL_SMALL) + 18;
+    }
+    const bool gives_way = !v.solo && !v.between && at.computers && !at.free() && at.players < v.slots;
+    const std::wstring note = at.too_many() ? TF(L"{0} without a base", {std::to_wstring(at.players - at.bases)}) : gives_way ? T(L"Who comes in takes a computer team's place") : L"";
+    if (text_width(note, F_LABEL_SMALL) < r.r() - x) text(note, {x, r.y, r.r() - x, r.h}, F_LABEL_SMALL, at.too_many() ? col::error : col::on_surface_variant, A_RIGHT);
+}
+static void seats_board(Rc r, const RoomView& v) {
+    const Places at = places(v);
+    const Rc row = {r.x + 12, r.y + 9, r.w - 24, 62};
+    look::board(r);
+    seats_strip(row, room_seats(v, at), v.solo ? 0xFF12330A : 0xFFFFFFFF);
+    counts_row({row.x + 2, row.b() + 3, row.w - 4, 24}, v, at);
+}
 
 // the battle and the rules for the room as it is now (someone may just have come), said again whatever was said before
 static void room_tell(const RoomView& v) {
     s_pick_sent.clear();
     s_set_sent.clear();
-    pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v));
+    pick_send(v);
     rules_send(true);
 }
 
@@ -3605,7 +3736,7 @@ static void solo_tick() {
     if (s_rv.stage != 4) return;
     room_tell(s_rv);
     room_link_send(("humans " + std::to_string(solo_humans(s_rv))).c_str());
-    room_link_send(("cpus " + std::to_string(solo_cpus(s_rv))).c_str());
+    room_link_send(("cpus " + std::to_string(places(s_rv).computers)).c_str());
     room_link_send("start");
     s_rv.stage = 5;
     s_rv.can_start = false;
@@ -3695,14 +3826,15 @@ static void room_actions(float right, float y, const RoomView& v) {
     using namespace ui;
     if (room_picks(v)) {
         const Rc b = {right - 168, y, 168, 48};
+        const Places at = places(v);
+        const bool fits = at.bases && !at.too_many(); // not before the battle can be picked, either
         if (v.between) { // the session goes on: the next battle, in every player's game at once
-            if (button_hero(ID_ONL_START, b, T(L"Next battle"), ic::play, s_pick_sent.compare(0, 7, "battle ") == 0 && s_pick_sent != "battle off")) {
+            if (button_hero(ID_ONL_START, b, T(L"Next battle"), ic::play, fits && s_pick_sent.compare(0, 7, "battle ") == 0)) {
                 room_link_send(s_pick_sent.c_str());
                 room_link_send("next");
             }
         } else if (button_hero(ID_ONL_START, b, v.solo ? T(L"Start battle") : T(L"Start match"), ic::play,
-                               v.can_start && v.stage == 4 && room_battles().have && // not before the battle can be picked: the game would take one of its own
-                                   (!v.solo || map_fits(room_battles(), s_pick.map, s_pick.type, solo_teams(v))))) {
+                               fits && v.can_start && v.stage == 4)) {
             room_start(v);
         }
         right -= 168 + 12;
@@ -3734,10 +3866,10 @@ static void page_room() {
     const RoomView& v = s_rv;
     const float cx = content_x() - 8, cw = content_w() + 16;
     const std::wstring code = v.code.empty() ? L"" : plat::from_utf8(v.code);
-    const bool bad = v.stage == 7 || room_no_server(v), picks = room_picks(v);
+    const bool bad = v.stage == 7 || room_no_server(v) || room_too_many(v), picks = room_picks(v);
     if (v.solo) { // a custom level asked for (the Maps page's Play): picked once the maps are known
         for (const auto& c : room_battles().custom)
-            if (!s_solo_want.empty() && c.id == s_solo_want) { s_pick.map = c.map; s_solo_want.clear(); }
+            if (!s_solo_want.empty() && c.id == s_solo_want) { s_pick.map = c.map; s_map_picked = true; s_solo_want.clear(); }
     }
     // what the room is; online, what everyone in here runs too: a friend who can't come in compares it with theirs
     look::use_ground();
@@ -3752,10 +3884,8 @@ static void page_room() {
     room_actions(cx + cw, 44, v);
     if (room_goes_back(v)) return;
 
-    const Rc strip = {cx, 168, cw, 92};
-    const u32 shadow = v.solo ? 0xFF12330A : 0xFFFFFFFF;
-    look::board(strip);
-    seats_strip({strip.x + 12, strip.y + 11, strip.w - 24, 66}, room_seats(v), shadow);
+    const Rc strip = {cx, 164, cw, 108};
+    seats_board(strip, v);
 
     const float gap = 12, side = std::max(284.0f, cw * 0.39f), top = strip.b() + gap, h = std::min(H - kFooterH - 16 - top, 660.0f);
     const Rc left = {cx, top, cw - side - gap, h}, right = {left.r() + gap, top, side, h};
@@ -3772,7 +3902,8 @@ static void page_room() {
     const bool rules = tabs && s_room_tab == 1;
     if (rules) { // the page not shown still tells the game its choices
         rules_section({body.x, body.y + 6, body.w, body.h - 6}, v);
-        pick_send(room_battles(), room_players(v) + room_cpus(v), room_cpus(v));
+        pick_keep(v);
+        pick_send(v);
     } else {
         battle_section(body, v);
         if (tabs) rules_send();
@@ -3821,6 +3952,30 @@ static void board_card(Rc r, wchar_t glyph, const wchar_t* title, const wchar_t*
     ui::text(sub, {r.x + 14, r.y + 42, r.w - 28, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
 }
 static float s_rooms_scroll;
+// Who has the bases of an open room's map, a figure each: the players, the seats still free for
+// one, and the computer teams together. Then in words. A room
+// whose game does not say it: its players alone
+static const float kRoomSeatsW = 312;
+static void room_seats_row(Rc r, const OnlineRoom& room, u32 ink) {
+    using namespace ui;
+    const bool known = room.seats.bases != 0;
+    const int bases = known ? std::min<int>(room.seats.bases, tbmap::MOST_TEAMS) : room.players;
+    const int computers = std::clamp<int>(room.seats.computers, 0, std::max(0, bases - room.players));
+    const int seats = std::max(room.players, std::min<int>(bases - computers, room.seats.players));
+    float x = r.x;
+    for (int i = 0; i < seats; i++, x += 20) look::buddy(i < room.players ? i : -1, {x, r.y + 8, 18, r.h - 16}, col::on_surface_variant);
+    if (computers) {
+        icon(ic::robot, {x + 4, r.y, 20, r.h}, ink);
+        text(L"\u00D7" + std::to_wstring(computers), {x + 26, r.y, 34, r.h}, F_LABEL, ink);
+    }
+    const Rc words = {r.x + 184, r.y, r.w - 184, r.h};
+    const std::wstring players = room.players == 1 ? std::wstring(T(L"1 player")) : TF(L"{0} players", {std::to_wstring(room.players)});
+    if (!known) { text(players, words, F_BODY_SMALL, col::on_surface_variant); return; }
+    const std::wstring who = computers ? players + L" + " + std::to_wstring(computers) + L" CPU" : players;
+    text(who, {words.x, r.y + r.h / 2 - 18, words.w, 18}, F_LABEL_SMALL, ink);
+    const int left = bases - room.players;
+    text(left > 0 ? TF(L"{0} bases", {std::to_wstring(bases)}) : TF(L"{0} bases, all taken", {std::to_wstring(bases)}), {words.x, r.y + r.h / 2, words.w, 18}, F_LABEL_SMALL, left > 0 ? col::on_surface_variant : col::error);
+}
 static void rooms_list(const OnlineList& L, Rc view, bool ready) {
     using namespace ui;
     const tbm::About mine = my_about();
@@ -3846,11 +4001,10 @@ static void rooms_list(const OnlineList& L, Rc view, bool ready) {
         const u32 ink = r.can_join ? col::on_surface : col::on_surface_variant;
         const float line = r.can_join ? 46 : 38;
         text(plat::from_utf8(r.code), {row.x + 14, row.y, 80, line}, F_HEAD, ink);
-        const float px = row.r() - 100 - 6 * 22 - 60;
+        const float px = row.r() - 100 - kRoomSeatsW;
         if (!r.host.empty()) player_name(r.host, r.reg, {row.x + 100, row.y, px - row.x - 108, line}, F_LABEL, ink);
         else text(T(L"No name yet"), {row.x + 100, row.y, px - row.x - 108, line}, F_BODY_SMALL, col::on_surface_variant);
-        for (int i = 0; i < 6; i++) look::buddy(i < r.players ? i : -1, {px + i * 22, row.y + 6, 20, line - 12}, col::on_surface_variant);
-        text(std::to_wstring(r.players) + T(L" of 6"), {px + 6 * 22 + 8, row.y, 50, line}, F_BODY_SMALL, col::on_surface_variant);
+        room_seats_row({px, row.y, kRoomSeatsW, line}, r, ink);
         if (r.can_join) {
             if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 88, row.y + 6, 78, 36}, T(L"Join"), 0, ready)) online_go({"--code", r.code});
         } else {
@@ -5332,6 +5486,37 @@ static void draw() {
 }
 
 // ---------------------------------------------------------------- test harness snapshots
+// the seats of a room online: every way the players, the computer teams and the map's bases can be
+static void seat_shots(const std::wstring& dir, float w, float h) {
+    const std::wstring tail = L"_" + std::to_wstring((int)w) + L".png";
+    const float was_w = ui::W, was_h = ui::H;
+    ui::W = w; ui::H = h;
+    s_page = 3; s_room = true; s_rv = RoomView();
+    s_rv.heard = s_rv.host = s_rv.can_start = true; s_rv.stage = 4; s_rv.code = "KQ7RM"; s_rv.slots = 6;
+    const char* const names[] = {"Mattia", "LuckyLuca_ITA99", "Snowy", "MoonwalkerWWW15", "Nomescelto", "BuddyMaster2000"};
+    for (int k = 0; k < 6; k++) { s_rv.name[k] = names[k]; s_rv.reg[k] = k % 3 != 1; s_rv.ping[k] = k ? 20 + 31 * k : -1; }
+    s_pick.type = 0; s_pick.toys = kToysMap; s_pick.stars = {};
+    static const struct { const wchar_t* name; int map, people, cpus; bool host; } k_cases[] = {
+        {L"4_bases", 6, 2, 1, true}, {L"4_bases_full", 6, 2, 2, true}, {L"2_bases", 0, 2, 0, true}, {L"6_bases", 49, 3, 2, true},
+        {L"12_bases", 50, 2, 3, true}, {L"12_bases_full", 50, 6, 6, true}, {L"too_many_host", 6, 6, 0, true}, {L"too_many_guest", 6, 6, 0, false}, {L"host_alone", 6, 1, 0, true}};
+    for (const auto& c : k_cases) {
+        s_pick.map = c.map; s_map_picked = true; s_room_cpus = c.cpus;
+        s_rv.count = c.people; s_rv.host = c.host; s_rv.me = c.host ? 0 : 2;
+        for (int k = 0; k < 6; k++) s_rv.slot[k] = k < c.people ? 3 : 0;
+        const int told[] = {1, 0, c.map, 1, kToysMap, c.cpus, 6};
+        std::copy(std::begin(told), std::end(told), s_rv.pick);
+        s_rv.bases = bases_of(room_battles(), c.map, 0);
+        ui::snapshot(dir + L"launcher_seats_" + c.name + tail, draw, 2);
+    }
+    s_rv.host = true; s_rv.me = 0;
+    std::vector<int> all;
+    for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49, 50}) all.push_back(m);
+    picker_open(all, &s_pick.map, 6);
+    ui::snapshot(dir + L"launcher_seats_map_picker" + tail, draw, 2);
+    s_picker = false;
+    s_page = 5; s_room_cpus = 0; s_map_picked = false; s_rv = RoomView(); s_rv.heard = s_rv.host = s_rv.can_start = s_rv.solo = true; s_rv.stage = 4; s_rv.count = 1; s_pick.map = 49;
+    ui::W = was_w; ui::H = was_h;
+}
 // a full room: six players, long names, registered and guests, a chat; the host's side, a guest's, between two battles,
 // and what else it can show. h: the window's height. The battles must have been fed (room_battles_feed)
 static void room_shots(const std::wstring& dir, float w, float h) {
@@ -5407,13 +5592,14 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     community::feed(me);
     OnlineList l;
     l.state = ONL_OK;
-    const struct { const char* code; int players; const char* host; bool reg, can; } rooms[] = {
-        {"KQ7RM", 3, "PlayerOne", true, true}, {"W2HTC", 2, "LuckyLuca_ITA99", false, true}, {"B9XNP", 1, "MoonwalkerWWW15", true, true},
-        {"M4VDJ", 5, "Snowy", true, true}, {"H8TWC", 2, "Nomescelto", false, false}};
+    const struct { const char* code; int players; const char* host; bool reg, can; tbm::Seats seats; } rooms[] = {
+        {"KQ7RM", 3, "PlayerOne", true, true, {6, 4, 1}}, {"W2HTC", 2, "LuckyLuca_ITA99", false, true, {4, 2, 0}}, {"B9XNP", 1, "MoonwalkerWWW15", true, true, {6, 12, 5}},
+        {"M4VDJ", 5, "Snowy", true, true, {6, 6, 0}}, {"H8TWC", 2, "Nomescelto", false, false, {}}};   // the last: a game that does not say its seats
     for (const auto& r : rooms) {
         OnlineRoom o;
         o.code = r.code;
         o.players = r.players;
+        o.seats = r.seats;
         o.host = r.host;
         o.reg = r.reg;
         o.told = true;
@@ -5706,6 +5892,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_pick.map = 49;
         s_pics_state = 2; // the pictures earlier runs made (no game is run here)
         pics_tick({});
+        seat_shots(dir, 1100, 760);
         ui::snapshot(dir + L"launcher_solo.png", draw, 2);
         s_rv.pads = 1;
         s_solo_humans = 2;

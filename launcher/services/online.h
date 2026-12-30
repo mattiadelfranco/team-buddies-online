@@ -15,6 +15,7 @@ enum OnlineState { ONL_OFF, ONL_ASKING, ONL_OK, ONL_NO_ANSWER, ONL_NO_SERVER };
 struct OnlineRoom {
     std::string code; // 5 letters of tbm::CODE_ALPHABET
     int players = 0;
+    tbm::Seats seats = {};    // how many it takes, and who has its map's bases; all 0: not known
     std::string host;         // the host's name, "" not known; reg: a registered player's
     bool reg = false;
     bool can_join = true;     // the same game build and disc as this game's
@@ -51,6 +52,7 @@ struct RoomView {
     int players = 0;                       // the session's players (the waiting room's count before it)
     int pick[7] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies
     tbmap::TeamStars stars = {};           // and its teams' strength stars
+    int bases = 0;                         // those of its map, 0 not known
     int pads = 0;                          // solo: the controllers the game sees
     int count = 0, me = 0, slots = 6, percent = 0;
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms

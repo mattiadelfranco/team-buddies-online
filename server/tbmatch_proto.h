@@ -54,6 +54,10 @@
 //                        the room of a match that sends the server nothing else.
 //   BATTLES    maps server->s 54   as HISTORY: the battles that changed since the last one it had.
 //   BATTLES_PAGE s->maps server    those battles: see "history" below.
+//   SEATS      c->s 43   the room's host says how many players it takes and who has its map's bases (Seats). No reply; when it
+//                        changes, and again now and then in the lobby. QUICK then finds only rooms with a base for one more.
+//   LIST_SEATS c->s 110  LIST_ALL's request again, for that. Answered with ROOMS_SEATS alone.
+//   ROOMS_SEATS s->c 111 the Seats of each room of ROOMS_ALL, as HOSTS.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
@@ -63,6 +67,7 @@
 //   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
 //   BATTLE, BATTLES and BATTLES_PAGE too: an older server drops them, and an older game's matches have no battles.
 //   REF_TIMED_INPUTS too: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
+//   SEATS, LIST_SEATS and ROOMS_SEATS too: an older server drops them, and an older game's room has no Seats (all 0).
 //   REF_OWN_TICK came last: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
 //
 // TICKET, COOKIE, MEMBER KEY
@@ -152,6 +157,9 @@ enum Type : uint8_t {
     T_BATTLE,
     T_BATTLES,
     T_BATTLES_PAGE,
+    T_SEATS = T_BATTLES_PAGE + 4,   // the numbers between are of messages to come
+    T_ROOMS_SEATS,
+    T_LIST_SEATS,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -376,6 +384,32 @@ struct RoomsAll {
     uint16_t others;   // and those it can't
     uint8_t count;     // entries used in r
     AnyRoom r[LIST_ROOMS];
+};
+
+// Who has the bases of the map a room's host picked so far
+struct Seats {
+    uint8_t players;   // the most the room takes, on any map its host has; 0: it did not say
+    uint8_t bases;     // of the map; 0: none picked
+    uint8_t computers; // computer teams beside the players
+};
+struct SeatsReq {      // SEATS: a MemberReq that carries them
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    Seats seats;
+    uint64_t mac;
+};
+struct SeatsOfRoom {
+    char code[CODE_LEN];
+    Seats seats;
+};
+struct RoomsSeats {
+    Header h;
+    uint64_t ticket;
+    uint8_t count;     // entries used in r
+    SeatsOfRoom r[LIST_ROOMS];
 };
 
 struct Ident {         // IDENT: a MemberReq that carries it

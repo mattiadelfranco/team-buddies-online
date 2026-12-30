@@ -308,7 +308,6 @@ BattleSetup netplay_battle();                  // the session's
 struct MatchRules { u8 radar = 1, stats = 0, referee = 0; };
 void netplay_set_rules(const MatchRules& r); // this machine's choice for a room it hosts (before START)
 MatchRules netplay_rules();                  // the session's (offline: the defaults)
-bool launcher_battle_fits(const BattleSetup& b, int players); // launcher_link.cpp: at START, for the room as it is
 BattleSetup netplay_battle_pick();             // this machine's choice (the solo room's battle, the host's next one)
 std::string netplay_room_set();                // the recipes of the room's or the session's set (weapon_set_words); empty: none
 BattleSetup netplay_room_battle();             // a client in a waiting room: the host's choice so far
@@ -364,6 +363,7 @@ struct LobbyInfo {
     std::string note;                   // a private room without the matchmaking server: why there is no room code
     int count = 0, me = 0, percent = 0; // players in; this machine's slot (-1 not yet); how much of the host's level is here
     int slots = 4;                      // how many players the room takes
+    int bases = 0;                      // those of the map the host picked, 0: none picked yet
     int ping[6] = {-1, -1, -1, -1, -1, -1}; // ms, -1 unknown
     int slot[6] = {};                   // LobbySlot
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)

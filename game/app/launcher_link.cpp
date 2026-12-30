@@ -95,21 +95,6 @@ bool launcher_has_ended() { return s_launcher && getppid() != s_launcher; }
 
 } // namespace
 
-// netplay.cpp, at the host's START: does the battle from the launcher fit the room's players as they are now (someone
-// may have come in after the launcher last sent it) and its computer teams (players: all of them)? The rule of the
-// launcher's map list (app.cpp map_fits): a record of the battle type for at least that many (exactly that many for the
-// Bomb Ball maps). A record's most players are the map's bases. A map whose battles are not known goes as picked.
-bool launcher_battle_fits(const BattleSetup& b, int players) {
-    if (!b.on || b.type >= tbmap::BATTLE_TYPE_COUNT) return true;
-    const std::vector<BattleOffered> battles = battles_offered(b.map);
-    const bool exact = b.map == 34 || b.map == 42 || b.map == 43 || b.map == 44;
-    const auto fits = [&](const BattleOffered& battle) {
-        const int most = (int)battle.most_teams;
-        return battle.record == tbmap::BATTLE_TYPES[b.type].record && (exact ? most == players : most >= players);
-    };
-    return battles.empty() || std::any_of(battles.begin(), battles.end(), fits);
-}
-
 namespace {
 long long now_ms() {
     using namespace std::chrono;
@@ -129,11 +114,11 @@ std::string state_line() {
     char head[256];
     const bool in_battle = playing && match_is_played();
     snprintf(head, sizeof head, "TBROOM 1 stage=%d host=%d quick=%d code=%s count=%d me=%d slots=%d percent=%d start=%d playing=%d"
-             " battle=%d between=%d players=%d",
+             " battle=%d between=%d players=%d bases=%d",
              (int)L.stage, L.host ? 1 : 0, L.quick ? 1 : 0, L.code.empty() ? "-" : L.code.c_str(), L.count,
              netplay_active() ? netplay_local_slot() : L.me, L.slots,
              L.percent, L.can_start ? 1 : 0, playing ? 1 : 0, in_battle ? 1 : 0, s_between ? 1 : 0,
-             netplay_active() ? netplay_pings().players : L.count);
+             netplay_active() ? netplay_pings().players : L.count, L.bases);
     std::string s = head;
     // the battle so far: this machine's choice when it hosts, else what the host's Lobby said
     const BattleSetup b = L.host || (netplay_active() && netplay_local_slot() == 0) ? netplay_battle_pick() : netplay_room_battle();
