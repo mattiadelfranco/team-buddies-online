@@ -305,10 +305,11 @@ u32 bits_of(const std::vector<Member>& members) {
     return bits;
 }
 
-// Whose pods go on gold for a while: those an order has just gone to
+// An order has just gone to those: their pods go on gold for a while, and the controller in hand shakes
 void show_sent(u32 bits) {
     s_sent = bits;
     s_sent_frames = SENT_FRAMES;
+    if (platform_pad_used()) gamepad_tap();
 }
 
 void give(const Member& m, const Target& t) {

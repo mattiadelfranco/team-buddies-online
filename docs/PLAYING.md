@@ -87,7 +87,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `mouse_aim` | `true`: in a battle your buddy looks where the mouse points, whatever way he walks; `false` (default): he looks where he walks |
 | `aim_assist` | `true` (default): he turns what he shoots to a target near where he looks, as the game does; `false`: he looks for none and fires straight ahead (the lock-on button still locks on) |
 | `move_to_aim` | `true`: with the mouse aiming, up walks to the pointer, down away from it, left and right are side steps; `false` (default): the directions are the screen's |
-| `mouse_orders` | `true`: in an Offline Battle the orders button gives the order about what the mouse points at (tap: the nearest free buddy goes; hold and let go: all; hold and click: you choose who; on a teammate or his pod the click opens his own menu: follow me, defend the base, stay there, switch to him), and a panel under the pods says who is at what, with a cross that calls them back; with the panel's QUEUE ticked a new order waits for its turn after what the buddy is doing, up to three jobs and one order that does not end, and waits while you steer that buddy yourself; with a controller the binoculars point (the orders button tapped: the nearest goes; held: the menu, which the directions go through and letting go answers) and the right stick's button puts the pad on the panel; `false` (default): the order is about what your buddy has ahead |
+| `mouse_orders` | `true`: in an Offline Battle the orders button is about what the mouse points at, or the binoculars, and a panel under the pods says who is at what (*Orders with the mouse*, below); `false` (default): the order is about what your buddy has ahead |
 | `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
 | `nickname` | the name the other online players see (up to 15 characters; empty = Player N); a registered player's comes from the account |
 | `guest` | 1: play online without an account, so the others see `[GUEST]` before the nickname |
@@ -148,6 +148,42 @@ Hotkeys: F1 anti-aliasing, F2/F3 internal resolution, F4 widescreen hack, F5 smo
 F7 texture filtering and F8 true color (both in Story Mode only), F9 online play, F10 frame rate (original / the configured rate),
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
+
+### Orders with the mouse
+
+With *Orders with the mouse* on (the launcher's Settings, Controls tab; off as it comes), in an Offline Battle player 1's
+orders button is about what the pointer is on, not about what his buddy has ahead. The order is the one that fits the
+thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended, a crate is fetched, an empty
+vehicle is got into, a tree or a bench is destroyed, the ground is a place to go to and stay at, and a teammate, or
+yourself, is followed. While the button is down the order's word is at the pointer, the thing has yellow corners and the
+buddies wear their numbers, the same as on their pods at the top.
+
+| You do | What happens |
+|---|---|
+| Point and tap the orders button (R, forward side button) | The nearest buddy with nothing to do goes |
+| Hold it for half a second, then let go | All of them go |
+| Hold it and click the left button | A menu asks who goes: click a number, or ALL |
+| The same on a teammate, or on his pod | His own menu: follow me, defend the base, stay there, switch to him |
+| Right button, or the pause's, while it is held | The order is taken back |
+
+Under the pods the panel ORDERS has a row for each order with the numbers of the buddies at it. The cross of a row calls
+them back, FOLLOW ME, ALL calls everyone, and a click on a number opens that buddy's menu. A buddy that is called drops
+what he did and comes with you. With QUEUE ticked a new order waits for its turn after what the buddy is doing, instead
+of replacing it: up to three jobs that end (attack, destroy, fetch) and, after them, one order that does not (defend the
+base, stay there). His row shows the signs of what comes next; the pointer on a sign says what it is and marks its thing
+in the battle, and a click takes it out. While you steer a buddy yourself his orders wait, and he takes them up again
+when you go on to another.
+
+With a controller, or with the keys alone, the binoculars point: while they are up (R2, V) the middle of the picture is
+the pointer. Tap the orders button (L1) and the nearest buddy goes; hold it and the menu comes, the directions go through
+it and letting the button go answers. ○ takes the order back and □ turns QUEUE. The right stick's button (R3) puts the
+controller on the panel: the directions go through it, ✕ does what a click would, and a line under the panel says what
+that is; ○ or R3 leaves. On a menu or on the panel the directions are not your buddy's, who stands still meanwhile; the
+battle does not wait.
+
+With the pointer at rest for six seconds, or with a controller and the binoculars down, the orders button is the game's
+own again. In split screen all of this is player 1's, in his own view; the others give orders as the game has them. A
+controller shakes shortly when an order goes, if *Vibration* is on.
 
 ## Offline Battle (1-4 players on one PC)
 

@@ -273,6 +273,7 @@ int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game'
 bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
+void gamepad_tap();                 // a short shake of player 1's controller, if the pads shake
 int gamepad_first_family();
 int gamepad_family_of(int player, int first); // the InputDevice family of that player's controller, or -1 (first: as for gamepad_poll)
 int gamepad_count();               // the controllers plugged in
