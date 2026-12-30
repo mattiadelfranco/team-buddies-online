@@ -224,20 +224,22 @@ int editor_files_of_ours(const std::string& folder) {
 
 }  // namespace
 
+int launcher_editor_data_of_ours(const std::string& where) {
+    const std::string folder = where + PATH_SEP + "estratto", pictures = folder + PATH_SEP + "toys" + PATH_SEP;   // the names are the editor's
+    make_dirs(pictures);
+    std::string names;
+    for (const char* name : toys::NAMES) names += std::string(name) + "\n";
+    const std::string battles = values_folder::text_of("battles.txt");
+    const int written = editor_files_of_ours(folder + PATH_SEP + "files") + draw_toys(pictures) + write_file(pictures + "names.txt", names.data(), names.size()) +
+                        write_file(folder + PATH_SEP + "battles.txt", battles.data(), battles.size());
+    plog("editor data: %d files of ours in %s\n", written, folder.c_str());
+    return written;
+}
+
 int launcher_editor_data(const std::string& where) {
-    const std::string folder = where + PATH_SEP + "estratto";     // the names are the editor's
+    if (!open_disc()) return launcher_editor_data_of_ours(where);
+    const std::string folder = where + PATH_SEP + "estratto";
     make_dirs(folder);
-    if (!open_disc()) {
-        const std::string pictures = folder + PATH_SEP + "toys" + PATH_SEP;
-        make_dirs(pictures);
-        std::string names;
-        for (const char* name : toys::NAMES) names += std::string(name) + "\n";
-        const std::string battles = values_folder::text_of("battles.txt");
-        const int ours = editor_files_of_ours(folder + PATH_SEP + "files") + draw_toys(pictures) + write_file(pictures + "names.txt", names.data(), names.size()) +
-                         write_file(folder + PATH_SEP + "battles.txt", battles.data(), battles.size());
-        plog("editor data: no disc, %d files of ours in %s\n", ours, folder.c_str());
-        return ours;
-    }
     int written = disc_image::copy_file("BUDDIES.DAT", folder + PATH_SEP + "BUDDIES.DAT.orig");
     for (const char* name : {"SYSTEM.CNF", "SYS.BIN", "ENG.BIN", "GAME.BIN", "OVERLAY.DAT"})
         written += disc_image::copy_file(name, folder + PATH_SEP + name);
