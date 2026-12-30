@@ -248,6 +248,7 @@ void settings_load(const std::string& path) {
     I("launcher_width", s.launcher_width);
     I("launcher_height", s.launcher_height);
     B("launcher_maximized", s.launcher_maximized);
+    B("maps_by_name", s.maps_by_name);
     B("launcher_music", s.launcher_music);
     // up to 0.19 the song followed the game's volume: who comes from there hears it as loud as before
     s.launcher_music_volume = Settings{}.launcher_music_volume * std::clamp(s.volume, 0, 100) / 100;
@@ -428,6 +429,8 @@ bool settings_save(const std::string& path) {
         f << "; the launcher's window as it was left (0: its own size)\n";
         f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
         f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";
+        f << "; the launcher lists your own and downloaded maps by name (0: the newest first)\n";
+        f << "maps_by_name = " << b(s.maps_by_name) << "\n";
         f << "; the launcher plays its song while it is open, and how loud, in percent, 0-100\n";
         f << "launcher_music = " << b(s.launcher_music) << "\n";
         f << "launcher_music_volume = " << s.launcher_music_volume << "\n";

@@ -96,6 +96,7 @@ struct Settings {
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
     bool launcher_maximized = false;
+    bool maps_by_name = false;  // the launcher lists the player's maps by name; false: the newest first
     bool launcher_music = true; // the launcher plays its song (its title bar's button)
     int launcher_music_volume = 50; // percent, 0-100: how loud, whatever the game's volume (its title bar's slider)
     std::string weapon_set;    // the weapon sets that are on (.tbweapons files, separated by ;: weapon_set.h); empty: the game's own

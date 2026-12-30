@@ -30,7 +30,7 @@ struct Popup {
 void detail::frame_start(double dt, bool snap) {
     s_dt = dt;
     s_animating = s_again = false;
-    if (!snap && s_pop.open && in.escape) s_pop.open = false;
+    if (!snap && s_pop.open && in.escape) s_pop.open = in.escape = false; // the menu alone, not the dialog it is in
 }
 
 bool detail::frame_finish() {
@@ -70,7 +70,10 @@ static bool s_modal, s_modal_drawing; // a dialog is up; its own widgets are bei
 void set_modal(bool open) { s_modal = open; }
 void modal_drawing(bool on) { s_modal_drawing = on; }
 
-static bool blocked() { return (s_pop.open && !s_pop.drawing) || (s_modal && !s_modal_drawing); }
+static bool blocked() {
+    if (s_pop.open) return !s_pop.drawing; // the open menu is over everything, a dialog's own too
+    return s_modal && !s_modal_drawing;
+}
 
 bool hovered(Rc r) { return !blocked() && r.in(in.mx, in.my); }
 

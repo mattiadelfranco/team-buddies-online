@@ -778,7 +778,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_MAPS_ORDER, ID_PICK_ORDER, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_RANDOM, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
@@ -2367,6 +2367,10 @@ static void pics_tick(const std::vector<std::string>& want) {
     if (!plat::run_thread(pics_worker)) s_pics_state = 0;
 }
 
+// the order of the player's maps, wherever they are listed (by the Maps page): its menu, true when changed; that of a level's id
+static bool maps_order_menu(int id, Rc r);
+static size_t maps_place(const std::string& id);
+static float maps_order_width();
 static bool s_picker;                 // open
 static std::vector<int> s_picker_maps;
 static int* s_picker_to;              // where the pick goes
@@ -2376,6 +2380,7 @@ static void picker_open(const std::vector<int>& maps, int* to) {
     s_picker_maps = maps;
     s_picker_to = to;
     s_picker_scroll = 0;
+    if (!s_shooting) maps_scan();     // what was made or got since the Maps page was open
     ui::close_popup();
 }
 
@@ -2403,6 +2408,9 @@ static void picker_draw() {
     if (icon_button(ID_PICK_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape) { s_picker = false; request_frame(); return; }
     std::vector<int> game, story, custom;
     for (int m : s_picker_maps) (m >= 48 ? custom : story_level(m) ? story : game).push_back(m);
+    std::map<int, size_t> place;
+    for (const auto& c : room_battles().custom) place[c.map] = maps_place(c.id);
+    std::stable_sort(custom.begin(), custom.end(), [&](int a, int b) { return place[a] < place[b]; });
     std::vector<std::string> keys;
     for (int m : s_picker_maps) keys.push_back(map_key(m));
     pics_tick(keys);
@@ -2411,15 +2419,16 @@ static void picker_draw() {
     const int cols = std::max(1, (int)((view.w + gap) / (150 + gap)));   // tiles of about 150, filling the width
     const float tw = (view.w - (cols - 1) * gap) / cols, th = (tw - 16) * 0.75f + 48;
     const auto rows_of = [&](size_t n) { return (int)((n + cols - 1) / cols); };
+    const float own_head = 46;   // over the player's own maps, the menu of their order
     const float total = 30 + rows_of(game.size()) * (th + gap) + (story.empty() ? 0 : 40 + rows_of(story.size()) * (th + gap)) +
-                        (custom.empty() ? 0 : 40 + rows_of(custom.size()) * (th + gap));
+                        (custom.empty() ? 0 : 10 + own_head + rows_of(custom.size()) * (th + gap));
     if (hovered(view)) s_picker_scroll -= in.wheel * 60;
     s_picker_scroll = std::clamp(s_picker_scroll, 0.0f, std::max(0.0f, total - view.h));
     push_clip(view);
     float y = view.y - s_picker_scroll;
-    const auto section = [&](const wchar_t* title, const std::vector<int>& maps) {
-        text(title, {view.x, y, view.w, 24}, F_BUTTON, col::on_surface);
-        y += 30;
+    const auto section = [&](const wchar_t* title, const std::vector<int>& maps, float head = 30) {
+        text(title, {view.x, y, view.w, head - 6}, F_BUTTON, col::on_surface);
+        y += head;
         for (size_t i = 0; i < maps.size(); i++) {
             const Rc t = {view.x + (i % cols) * (tw + gap), y + (i / cols) * (th + gap), tw, th};
             if (t.b() < view.y || t.y > view.b()) continue;
@@ -2433,7 +2442,10 @@ static void picker_draw() {
     };
     section(story.empty() ? T(L"The game's maps") : T(L"Battle maps"), game);
     if (!story.empty()) section(T(L"Story and tutorial, made into Death Match maps"), story);
-    if (!custom.empty()) section(T(L"Custom maps"), custom);
+    if (!custom.empty()) {
+        maps_order_menu(ID_PICK_ORDER, {view.r() - maps_order_width(), y + 1, maps_order_width(), 38});
+        section(T(L"Custom maps"), custom, own_head);
+    }
     pop_clip();
 }
 
@@ -3948,8 +3960,9 @@ struct MapRow {
     int pictures = 0;
     bool host = false;        // a copy from a host: <id>-<16 lower-case hex digits>.tbmap, the digits its bytes' hash
     std::filesystem::file_time_type time{};
+    long long changed = 0;    // when it was made, last saved or downloaded: seconds since 1970
 };
-static std::vector<MapRow> s_maps;
+static std::vector<MapRow> s_maps;   // in the order the player chose (maps_order)
 static int s_maps_confirm = -1;   // the row whose Remove waits for its second click
 static float s_maps_scroll = 0;
 static int s_maps_show;           // the Maps page's list: 0 made here, or added from a file; 1 downloaded
@@ -3993,6 +4006,7 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     if (!read_all(path, bytes, tbmap::MAX_PACKAGE_BYTES)) err = "can't be read, or it is over " + std::to_string(tbmap::MAX_PACKAGE_BYTES >> 20) + " MB";
     else tbmap::parse(bytes, plat::to_utf8(file), m, err);
     r.bytes = (long long)bytes.size();
+    r.changed = plat::file_info(path).mtime;
     const size_t fn = file.size();   // the game's rule (game/data/maps_folder.h)
     if (fn >= 23 && !file.compare(fn - 6, 6, L".tbmap") && file[fn - 23] == L'-' && !bytes.empty()) {
         unsigned long long h = 0;
@@ -4030,6 +4044,38 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     return r;
 }
 
+// The player's maps in the order chosen: the newest first, or by name, capitals or not
+static std::wstring lower(std::wstring s) {
+    std::transform(s.begin(), s.end(), s.begin(), ::towlower);
+    return s;
+}
+static void maps_order() {
+    std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return lower(a.name) < lower(b.name); });
+    if (!g_settings.maps_by_name) std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return a.changed > b.changed; });
+    s_maps_confirm = -1;   // it is a place in the list
+}
+static size_t maps_place(const std::string& id) {
+    const std::wstring wide = plat::from_utf8(id);
+    size_t i = 0;
+    while (i < s_maps.size() && !(s_maps[i].ok && s_maps[i].id == wide)) i++;
+    return i;
+}
+static std::vector<std::wstring> maps_orders() { return {T(L"Newest"), T(L"Name (A-Z)")}; }
+static float maps_order_width() {
+    float w = 0;
+    for (const std::wstring& s : maps_orders()) w = std::max(w, ui::text_width(s, F_BODY));
+    return w + 56;
+}
+static bool maps_order_menu(int id, Rc r) {
+    int order = g_settings.maps_by_name ? 1 : 0;
+    if (!ui::dropdown(id, r, maps_orders(), order)) return false;
+    g_settings.maps_by_name = order == 1;
+    save();
+    maps_order();
+    ui::request_frame();
+    return true;
+}
+
 static void maps_scan() {
     s_maps.clear();
     s_maps_confirm = -1;
@@ -4048,7 +4094,6 @@ static void maps_scan() {
                 s_maps[i].ok = false;
                 s_maps[i].err = TF(L"the same id as {0}: the game uses that one", {s_maps[j].file});
             }
-    std::sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return a.name < b.name; });
     static std::wstring s_seen;   // a level new, gone or changed: the pictures are made again (once per change)
     std::wstring seen;
     for (const MapRow& m : s_maps) seen += m.file + L"/" + m.id + L"/" + m.version + L"/" + std::to_wstring(m.bytes) + L"/" + std::to_wstring(m.level) + L";";
@@ -4056,6 +4101,7 @@ static void maps_scan() {
         if (!s_seen.empty() || !seen.empty()) s_pics_stale = true;
         s_seen = seen;
     }
+    maps_order();
 }
 
 // the launcher in the settings' language from now on, with what it had already put in words made again
@@ -4815,6 +4861,7 @@ static void page_maps() {
     float y = 346; // under the board
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();
+    const float order_w = maps_order_width();
     std::vector<int> shown[2]; // where each is in s_maps
     for (size_t i = 0; i < s_maps.size(); i++) shown[map_downloaded(s_maps[i])].push_back((int)i);
     const auto name = [&](const wchar_t* n, int k) { return n + (shown[k].empty() ? std::wstring() : L"  \u00B7  " + std::to_wstring(shown[k].size())); };
@@ -4823,12 +4870,23 @@ static void page_maps() {
         s_maps_scroll = 0;
         s_maps_confirm = -1;
     }
+    look::use_board();
+    if (maps_order_menu(ID_MAPS_ORDER, {x + segmented_width(which) + 10, y, order_w, 38})) {
+        s_maps_scroll = 0;
+        return;   // the rows are in other places now: the next frame has them
+    }
     const std::vector<int>& list = shown[s_maps_show];
     look::use_ground();
-    const std::wstring folder = T(L"Open folder"), add = T(L"Add a .tbmap file");
-    const float aw = text_width(add, F_BUTTON) + 18 + 8 + 40, fw = text_width(folder, F_LABEL) + 18 + 8 + 32;
+    // what is left beside the menu of the order: in a narrow window shorter words, and the folder without any
+    const std::wstring folder = T(L"Open folder");
+    const float room = w - segmented_width(which) - 10 - order_w - 6, fw = text_width(folder, F_LABEL) + 18 + 8 + 32;
+    const auto add_width = [](const std::wstring& s) { return text_width(s, F_BUTTON) + 18 + 8 + 40; };
+    std::wstring add = T(L"Add a .tbmap file");
+    if (add_width(add) + 6 + 40 > room) add = T(L"Add a file");
+    const float aw = add_width(add);
     if (button_tonal(ID_MAPS_ADD, {x + w - aw, y - 1, aw, 38}, add, ic::add_file)) plat::choose_map();
-    if (button_text(ID_MAPS_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)) {
+    if (aw + 6 + fw <= room ? button_text(ID_MAPS_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)
+                            : icon_button(ID_MAPS_FOLDER, {x + w - aw - 6 - 40, y - 2, 40, 40}, ic::folder)) {
         plat::make_dirs(maps_dir());
         plat::open_folder(maps_dir());
     }
@@ -4884,7 +4942,10 @@ static void page_maps() {
         text_fit(m.name, {tx, r.y + 5, tw, 24}, F_TITLE, col::on_surface);
         if (m.ok) {
             text_fit(m.modes + (m.author.empty() ? L"" : T(L"  \u00B7  by ") + m.author), {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
-            text_fit(m.host ? T(L"From a room you played in") : !share ? T(L"From the Community") : TF(L"Based on {0}", {m.made_from}), {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
+            const std::wstring from = m.host ? T(L"From a room you played in") : !share ? T(L"From the Community") : TF(L"Based on {0}", {m.made_from});
+            std::wstring when = m.changed ? ago(m.changed) + L"  \u00B7  " : L"";
+            if (!when.empty()) when[0] = (wchar_t)std::towupper(when[0]);
+            text_fit(when + from, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
         } else text_fit(T(L"Can't be played: ") + m.err, {tx, r.y + 29, tw, 38}, F_BODY_SMALL, col::error);
         if (act == NOTHING) continue;
         if (act == PLAY) solo_open(id);
@@ -5540,8 +5601,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             m.modes = L"Death Match";
             m.made_from = map_name(base);
             m.base_map = base;
+            m.changed = plat::now_seconds() - (base + 1) * 7000;
             s_maps.push_back(m);
         }
+        maps_order();
         for (const char* k : {"pyramid-rush", "lava-lanes"}) community::feed_got(k);
         community_shots(dir, draw);
         s_page = 4;
@@ -5751,9 +5814,30 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_room = was_room;
         s_solo_humans = 1;
         std::vector<int> all;
-        for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49}) all.push_back(m);
+        for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49, 50}) all.push_back(m);
         picker_open(all, &s_pick.map);
         ui::snapshot(dir + L"launcher_map_picker.png", draw, 2);
+        { // further down, the player's own: the newest first, then by name
+            const std::vector<MapRow> maps = s_maps;
+            const bool had = g_settings.maps_by_name;
+            s_maps.clear();
+            for (const auto& [id, n, hours] : {std::tuple{L"test.big-flat-quarry", L"Flat Quarry", 50}, {L"test.red-quarry", L"Red Quarry", 1}, {L"test.twelve-forts", L"Twelve Forts", 9}}) {
+                MapRow m;
+                m.ok = true;
+                m.id = id;
+                m.name = n;
+                m.changed = plat::now_seconds() - hours * 3600;
+                s_maps.push_back(m);
+            }
+            for (const bool by_name : {false, true}) {
+                g_settings.maps_by_name = by_name;
+                maps_order();
+                s_picker_scroll = 10000;
+                ui::snapshot(dir + (by_name ? L"launcher_map_picker_by_name.png" : L"launcher_map_picker_newest.png"), draw, 2);
+            }
+            g_settings.maps_by_name = had;
+            s_maps = maps;
+        }
         s_picker = false;
         s_toys_open = true;
         ui::snapshot(dir + L"launcher_toys_picker.png", draw, 2);
@@ -5812,6 +5896,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             m.author = L"Buddy";
             m.modes = L"Death Match";
             m.made_from = L"Quarrelsome Quarry";
+            m.changed = plat::now_seconds() - 200 - 40000 * (long long)s_maps.size();
             s_maps.push_back(m);
         }
         MapRow bad;
@@ -5820,6 +5905,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_maps.push_back(bad);
         s_maps[1].host = true;
         ui::snapshot(dir + L"launcher_maps_list.png", draw, 2);
+        {
+            const bool had = g_settings.maps_by_name;
+            g_settings.maps_by_name = true;
+            maps_order();
+            ui::snapshot(dir + L"launcher_maps_by_name.png", draw, 2);
+            g_settings.maps_by_name = had;
+            maps_order();
+        }
         s_maps_confirm = 0;
         ui::snapshot(dir + L"launcher_maps_remove.png", draw, 2);
         s_maps_confirm = -1;

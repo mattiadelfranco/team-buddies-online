@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- **Your maps are listed with the newest first**: what you made, changed or downloaded last is at the top, and each says when. A menu puts them
+  by name instead, on the *Maps* page and where you choose a map for a battle, and the launcher remembers it.
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
 
