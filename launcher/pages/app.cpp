@@ -25,6 +25,7 @@
 #include "launcher/services/story_game.h"
 #include "launcher/ui/music.h"
 #include "launcher/ui/pad_presses.h"
+#include "launcher/ui/sounds.h"
 #include "shared/discord_ipc.h"
 #include "shared/game_exit.h"
 #include "shared/battle_places.h"
@@ -271,7 +272,7 @@ static bool s_pad_last;   // the selection was last moved by a controller, not b
 
 static void check_pads() {
     std::vector<std::wstring> v;
-    if (SDL_WasInit(SDL_INIT_GAMEPAD)) {
+    if (pads_here()) {
         SDL_UpdateGamepads();
         int n = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
@@ -530,13 +531,13 @@ static bool s_story_runs; // the game running is Story Mode's
 static void run_game(const std::wstring& exe, const std::vector<std::string>& args, bool hide) {
     save();
     // let the game own the controllers while it runs
-    if (SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    pads_have(false);
     std::wstring err;
     online_list_stop(); // the game asks the server itself
     plat::text_input(false);
     if (!plat::start_game(exe, s_dir, args, err, hide)) {
         snack(TF(L"Couldn't start the game ({0}).", {err}));
-        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        pads_have(true);
         return;
     }
     s_game = true;
@@ -599,7 +600,7 @@ static void game_exited(int code) {
         save();
     }
     problem_reports::game_ended(s_story_runs, code, stopped);
-    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    pads_have(true);
     refresh_all();
     plat::game_ended();
     if (code == 0 && !bye.empty()) {
@@ -783,7 +784,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
     ID_STORY_HD = 48, ID_AICLEAR,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE, ID_LAUNCHER_SIZE, ID_LAUNCHER_FULL,
-    ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
+    ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_LAUNCHER_SOUNDS, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
@@ -1075,26 +1076,28 @@ static float key_hints(float left, float right, float middle) {
     const int icons = g_settings.button_icons; // 0 auto, 1 PlayStation, 2 Xbox, 3 keyboard
     const bool pad = icons == 0 ? s_pad_last : icons != 3;
     const bool ps = pad && (icons == 1 || (icons == 0 && pad_look() == PAD_LOOK_PLAYSTATION));
+    // a sign is a word (A, L1, Esc) or a shape of ours: the fonts have no Cross, Circle, Square, Triangle or d-pad
     struct Hint { std::wstring sign, sign2, does; u32 colour; bool round; };
+    const std::wstring cross = L"\x01", circle_ = L"\x02", square = L"\x03", triangle = L"\x04", dpad = L"\x05", arrows = L"\x06";
     std::vector<Hint> list;
     if (pad && ui::keyboard_open()) { // its keys, and the buttons that are keys of it
-        list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
-        list.push_back({ps ? L"\u25A1" : L"X", L"", T(L"Erase"), ps ? 0xFFC65BB5 : 0xFF2E6FD9, true});
-        list.push_back({ps ? L"\u25B3" : L"Y", L"", T(L"Space"), ps ? 0xFF2F9E8A : 0xFFD99A1C, true});
-        list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
+        list.push_back({ps ? cross : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
+        list.push_back({ps ? square : L"X", L"", T(L"Erase"), ps ? 0xFFC65BB5 : 0xFF2E6FD9, true});
+        if (ui::keyboard_has(L' ')) list.push_back({ps ? triangle : L"Y", L"", T(L"Space"), ps ? 0xFF2F9E8A : 0xFFD99A1C, true});
+        list.push_back({ps ? circle_ : L"B", L"", T(L"Back"), 0xFFD9372A, true});
         list.push_back({ps ? L"Options" : L"Menu", L"", T(L"Done"), 0xFFF4F1E6, false});
     } else if (pad) {
-        list.push_back({L"\u271A", L"", T(L"Navigate"), 0xFFF4F1E6, false});
-        list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
-        list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
+        list.push_back({dpad, L"", T(L"Navigate"), 0xFFF4F1E6, false});
+        list.push_back({ps ? cross : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
+        list.push_back({ps ? circle_ : L"B", L"", T(L"Back"), 0xFFD9372A, true});
         if (!s_room && !ui::popup_open()) list.push_back({ps ? L"L1" : L"LB", ps ? L"R1" : L"RB", T(L"Section"), 0xFFF4F1E6, false});
     } else {
-        list.push_back({L"\u2190\u2191\u2193\u2192", L"", T(L"Navigate"), 0xFFF4F1E6, false});
+        list.push_back({arrows, L"", T(L"Navigate"), 0xFFF4F1E6, false});
         list.push_back({T(L"Enter"), L"", ui::keyboard_open() ? T(L"Done") : T(L"Choose"), 0xFFF4F1E6, false});
         list.push_back({L"Esc", L"", T(L"Back"), 0xFFF4F1E6, false});
     }
     const float sign_h = 26, gap = 22;
-    const auto sign_w = [&](const std::wstring& sign) { return std::max(sign_h, text_width(sign, F_LABEL) + 14); };
+    const auto sign_w = [&](const std::wstring& sign) { return sign == arrows ? 88.0f : sign[0] < 32 ? sign_h : std::max(sign_h, text_width(sign, F_LABEL) + 14); };
     float width = 28;
     for (const Hint& h : list) width += sign_w(h.sign) + (h.sign2.empty() ? 0 : sign_w(h.sign2) + 4) + 8 + text_width(h.does, F_LABEL) + gap;
     width -= gap;
@@ -1107,7 +1110,32 @@ static float key_hints(float left, float right, float middle) {
         const Rc r = {x, middle - sign_h / 2, sign_w(what), sign_h};
         fill(r, kInk, round ? sign_h / 2 : 7);
         fill(r.inset(2, 2), colour, round ? sign_h / 2 - 2 : 5);
-        text(what, r, F_LABEL, colour == 0xFFF4F1E6 ? 0xFF1C1406 : 0xFFFFFFFF, A_CENTER);
+        const u32 ink = colour == 0xFFF4F1E6 ? 0xFF1C1406 : 0xFFFFFFFF;
+        const float cx = r.x + r.w / 2, cy = middle, a = 5; // a shape is 2a wide
+        const auto arrow = [&](float ax, int dx, int dy) { // one of the four, its point towards dx, dy
+            const float px = ax + dx * a, py = cy + dy * a;
+            line(ax - dx * a, cy - dy * a, px, py, ink, 2);
+            line(px, py, px - dx * 4 + dy * 4, py - dy * 4 + dx * 4, ink, 2);
+            line(px, py, px - dx * 4 - dy * 4, py - dy * 4 - dx * 4, ink, 2);
+        };
+        if (what == cross) {
+            line(cx - a, cy - a, cx + a, cy + a, ink, 2.5f);
+            line(cx - a, cy + a, cx + a, cy - a, ink, 2.5f);
+        } else if (what == circle_) stroke({cx - a - 1, cy - a - 1, 2 * a + 2, 2 * a + 2}, ink, a + 1, 2.5f);
+        else if (what == square) stroke({cx - a, cy - a, 2 * a, 2 * a}, ink, 1, 2.5f);
+        else if (what == triangle) {
+            line(cx, cy - a - 1, cx + a + 1, cy + a - 1, ink, 2.5f);
+            line(cx + a + 1, cy + a - 1, cx - a - 1, cy + a - 1, ink, 2.5f);
+            line(cx - a - 1, cy + a - 1, cx, cy - a - 1, ink, 2.5f);
+        } else if (what == dpad) {
+            fill({cx - 3, cy - 8, 6, 16}, ink, 1.5f);
+            fill({cx - 8, cy - 3, 16, 6}, ink, 1.5f);
+        } else if (what == arrows) {
+            arrow(r.x + 14, -1, 0);
+            arrow(r.x + 34, 0, -1);
+            arrow(r.x + 54, 0, 1);
+            arrow(r.x + 74, 1, 0);
+        } else text(what, r, F_LABEL, ink, A_CENTER);
         x += r.w;
     };
     for (const Hint& h : list) {
@@ -1503,7 +1531,7 @@ static void reset_tab() {
 #endif
             break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; the language and the reports are the player's answers, not settings gone wrong
-        s.volume = d.volume;
+        s.volume = d.volume; s.launcher_sounds = d.launcher_sounds;
         s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim;
@@ -1831,9 +1859,9 @@ static void page_settings() {
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
 #ifdef _WIN32 // Display has the launcher's size after the game's 8 rows, and its full screen where it has one; Controls 8, Game 7
-    s_rows = s_tab == 1 ? 9 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+    s_rows = s_tab == 1 ? 9 : s_tab == 3 ? 8 : s_tab == 2 ? 8 : 6;
 #else
-    s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+    s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 8 : 6;
 #endif
     switch (s_tab) {
     case 0: {
@@ -2012,23 +2040,34 @@ static void page_settings() {
         static int saved_volume = -1;
         if (!held(ID_VOLUME) && saved_volume != s.volume) { if (saved_volume >= 0) save(); saved_volume = s.volume; } // one write per drag
         text(std::to_wstring(s.volume) + L"%", {vr.r() - 48, vr.y, 48, vr.h}, F_LABEL, col::on_surface, A_RIGHT);
+        { // the launcher's own: moving, choosing, going back
+            static const int kLoud[] = {0, 30, 60, 100};
+            const std::vector<std::wstring> loud = {T(L"Silent"), T(L"Quiet"), T(L"Normal"), T(L"Loud")};
+            int v = 0;
+            for (int i = 0; i < 4; i++) if (s.launcher_sounds >= kLoud[i]) v = i;
+            if (segmented(ID_LAUNCHER_SOUNDS, row(3, T(L"Launcher sounds"), T(L"A short sound when you move, choose and go back in the launcher"),
+                                                  segmented_width(loud)), loud, v)) {
+                s.launcher_sounds = kLoud[v];
+                save();
+            }
+        }
         if (toggle(ID_UPDATE_AUTO,
-                   row(3, T(L"Check for updates"), T(L"Has a look on GitHub for a new version when the launcher opens"), 52),
+                   row(4, T(L"Check for updates"), T(L"Has a look on GitHub for a new version when the launcher opens"), 52),
                    s.check_updates))
             save();
         if (toggle(ID_DISCORD,
-                   row(4, T(L"Discord status"),
+                   row(5, T(L"Discord status"),
                        T(L"Shows your Discord friends what you're playing, from when the launcher opens"), 52),
                    s.discord))
             save();
         if (toggle(ID_ONLINE_CHAT,
-                   row(5, T(L"Chat in battle"),
+                   row(6, T(L"Chat in battle"),
                        T(L"Online: read what the others write, and answer without leaving the battle"), 52),
                    s.online_chat))
             save();
         const std::wstring read = T(L"Read the last one");
         const float read_width = text_width(read, F_LABEL) + 32;
-        const Rc rr = row(6, T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
+        const Rc rr = row(7, T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
         if (button_text(ID_REPORTS_READ, {rr.x, rr.y + 4, read_width, 40}, read)) last_report_open(problem_reports::last(), problem_reports::last_is_sent());
         bool reports = s.problem_reports == REPORTS_YES;
         if (toggle(ID_REPORTS, {rr.r() - 52, rr.y, 52, rr.h}, reports)) {
@@ -5790,6 +5829,12 @@ static void draw() {
     snackbar();
     ui::end_frame();
     text_input(ui::typing());
+    // one sound for what the selection did, whatever page it was on
+    const float kSoundsLoudest = 0.75f; // of the files as they are: under the song, also at 100%
+    static const bool pictures = getenv("TB_LAUNCHER_SHOTS") != nullptr; // a run of snapshots is silent
+    const ui::Heard heard = ui::heard();
+    if (heard != ui::HEARD_NOTHING && !pictures)
+        sound_play(heard == ui::HEARD_MOVE ? SOUND_MOVE : heard == ui::HEARD_BACK ? SOUND_BACK : SOUND_CHOOSE, g_settings.launcher_sounds / 100.0f * kSoundsLoudest);
 }
 
 // ---------------------------------------------------------------- test harness snapshots
@@ -6728,8 +6773,7 @@ void app_init(const AppStart& st) {
         if (port > 0 && port <= 65535 && which >= 0) s_dlg_test = which;
         else update_log(L"popup: TB_UPDATE_POPUP ignored (update, later or skip, with TB_UPDATE_SERVER)");
     }
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    pads_have(true);
     buddy_voices_init(s_dir);
     story_game_init(s_dir);
     graphics_check_init(online_changed);
@@ -6803,9 +6847,8 @@ static void pad_tick() {
     static std::vector<PadPress> presses;
     presses.clear();
     // the game has the controllers while it shows; a room's game that waits unseen behind the launcher shares them
-    const bool here = !s_game || (s_room && !s_rv.playing);
-    if (here != (SDL_WasInit(SDL_INIT_GAMEPAD) != 0)) { if (here) SDL_InitSubSystem(SDL_INIT_GAMEPAD); else SDL_QuitSubSystem(SDL_INIT_GAMEPAD); }
-    if (here) pad_presses(presses);
+    pads_have(!s_game || (s_room && !s_rv.playing));
+    pad_presses(presses);
     if (presses.empty()) return;
     const bool over = s_dlg || question_shows() || ui::popup_open() || ui::keyboard_open(); // something is over the page: the sections wait
     for (const PadPress p : presses) {
@@ -6882,6 +6925,7 @@ void app_shutdown() {
     if (s_room && !s_rv.playing) room_leave(); // a room's game waits unseen: without the launcher nobody could end it
     ed_stop(); // the editor's server goes with the launcher
     music_stop();
+    sounds_stop();
     buddy_voices_stop(); // and what is being made of the disc: the next start goes on with it
     story_game_stop();
     SDL_Quit();

@@ -260,6 +260,7 @@ void settings_load(const std::string& path) {
     // up to 0.19 the song followed the game's volume: who comes from there hears it as loud as before
     s.launcher_music_volume = Settings{}.launcher_music_volume * std::clamp(s.volume, 0, 100) / 100;
     I("launcher_music_volume", s.launcher_music_volume);
+    I("launcher_sounds", s.launcher_sounds);
     if (kv.count("problem_reports")) {
         const std::string& v = kv["problem_reports"];
         s.problem_reports = v == "yes" ? REPORTS_YES : v == "no" ? REPORTS_NO : REPORTS_ASK;
@@ -324,6 +325,7 @@ void settings_load(const std::string& path) {
     s.music_volume = std::clamp(s.music_volume, 0, 100);
     s.effects_volume = std::clamp(s.effects_volume, 0, 100);
     s.launcher_music_volume = std::clamp(s.launcher_music_volume, 0, 100);
+    s.launcher_sounds = std::clamp(s.launcher_sounds, 0, 100);
     s.hud_scale = std::clamp(s.hud_scale, 50, 100);
     s.view_distance = view_distance_kept(s.view_distance);
     s.view_distance_large = view_distance_kept(s.view_distance_large);
@@ -463,6 +465,7 @@ bool settings_save(const std::string& path) {
         f << "; the launcher plays its song while it is open, and how loud, in percent, 0-100\n";
         f << "launcher_music = " << b(s.launcher_music) << "\n";
         f << "launcher_music_volume = " << s.launcher_music_volume << "\n";
+        f << "launcher_sounds = " << s.launcher_sounds << "\n";
         f << "; a version the launcher's update pop-up was told to skip (a newer one asks again)\n";
         f << "update_skip = " << s.update_skip << "\n";
         f << "weapon_set = " << s.weapon_set << "\n";
