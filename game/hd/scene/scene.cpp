@@ -1,5 +1,6 @@
 // scene.cpp - what a view shows (scene.h). It leaves out what the game's drawing leaves out, and for the same reasons.
 #include "scene.h"
+#include "drawn_distance.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/map/ground.h"
@@ -157,9 +158,9 @@ void add_things(std::vector<Thing>& things, const Viewer& viewer, const Blocks& 
 
 // The matrix that what is drawn is turned by, and the picture's middle and distance as view_ours::make_ready() gives them
 // for the rules; put together as they do (view_ours::Picture), before anything is rounded
-SceneCamera camera_of(u32 part_of_screen, u32 its_camera) {
+SceneCamera camera_of(u32 part_of_screen, u32 its_camera, double behind) {
     constexpr double ONE = view_ours::ONE;
-    constexpr u32 AXES = 3, MOVE = 3;
+    constexpr u32 AXES = 3, MOVE = 3, AHEAD = 2;
     const u32 eye = its_camera + camera::POSITION;
     double turn[AXES][AXES + 1];
     for (u32 row = 0; row < AXES; row++) {
@@ -167,7 +168,9 @@ SceneCamera camera_of(u32 part_of_screen, u32 its_camera) {
             turn[row][column] = matrix::turn(view_ours::WORLD_TO_PICTURE, row * AXES + column) / ONE;
         turn[row][MOVE] = -(turn[row][0] * position::x(eye) + turn[row][1] * position::y(eye) + turn[row][2] * position::z(eye));
     }
+    turn[AHEAD][MOVE] += behind;
     SceneCamera camera;
+    camera.behind = behind;
     camera.middle[0] = view_picture::wide(part_of_screen) / 2;
     camera.middle[1] = view_picture::high(part_of_screen) / 2;
     camera.reach = (u16)view_picture::distance(part_of_screen);
@@ -182,7 +185,7 @@ SceneCamera camera_of(u32 part_of_screen, u32 its_camera) {
 
 Scene of_view(u32 part_of_screen, u32 view) {
     Scene scene;
-    scene.camera = camera_of(part_of_screen, view::camera(view));
+    scene.camera = camera_of(part_of_screen, view::camera(view), drawn_distance::behind(view::camera(view)));
     scene.view = view;
     scene.unit = view::unit(view);
     const Blocks blocks = view_ours::blocks_seen(view_ours::AS_ITS_GROUND);

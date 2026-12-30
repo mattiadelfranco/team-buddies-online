@@ -63,6 +63,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `widescreen_hack` | widens the 3D view (to 16:9, or to the window's shape with `aspect = wide`); use it with `aspect = 16:9` or `wide`: with `stretch` in a 4:3 window the 3D looks squeezed (default `true`; the HUD stays in the screen's corners, see `widescreen_2d`) |
 | `widescreen_2d` | Story Mode only: with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
 | `hd_graphics` | BETA, Story Mode only (battles are always HD). `true`: drawn in the new HD look; `false` (default): as on the PlayStation. The switch is on the launcher's Story Mode page and in Settings, Story; the game reads it when it starts (hardware renderer) |
+| `view_distance`, `view_distance_large` | from how far a battle is seen, in percent of the game's own distance: `100`, `125`, `150` or `175`. The first (default `125`) on maps up to 64 x 64, the other (default `150`) on larger ones |
 | `hud_scale` | the battle HUD's size in percent, 50–100 (default `75`): every piece gets smaller towards its own corner or edge |
 | `pgxp` | Story Mode only: steadier 3D: corners between pixels, textures in perspective (default `true`; hardware renderer) |
 | `texture_filtering` | Story Mode only: `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7). For Story Mode: in battles and with `hd_graphics`, `xbr` and `ai` are drawn as `bilinear` |
@@ -112,8 +113,15 @@ Keyboard and mouse (player 1), by default (*Modern* keys):
 | Build: tap = what to build, hold = the team builds by itself | L2 | B | the build boxes |
 | Binoculars | R2 | V | |
 | Rotate the view | Select | C | |
+| See the battle from farther or nearer | L3 | Z | Ctrl + wheel |
 | Pause | Start | Esc, Enter | |
 | Fast-forward (held, offline) | | Tab | |
+
+How far away the battle is seen from is each player's own choice, also online: Ctrl + wheel goes farther or nearer (on a Mac also
+Cmd + wheel, for where Ctrl + wheel zooms the whole screen), Z or a click of the left stick goes to the next distance, and
+the battle's menu and the launcher's Settings, Controls tab have it as *View distance*. 100% is the game's own; it starts at 125%,
+and at 150% on maps larger than 64 x 64, whose distance is kept apart. Only the picture changes: online nobody else sees or
+needs to know what you chose.
 
 With *Mouse aim* on, in a battle your buddy looks where the mouse points, whatever way he walks: the left button fires
 there, the right one locks on to the target in front of him, the wheel switches buddy. It starts when you move or click

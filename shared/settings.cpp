@@ -16,6 +16,9 @@ static std::string trim(const std::string& s) {
     return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
 
+int view_distance_kept(int percent) {
+    return std::clamp((percent + VIEW_STEP / 2) / VIEW_STEP * VIEW_STEP, VIEW_NEAREST, VIEW_FARTHEST);
+}
 std::string settings_nickname(const std::string& in) {
     std::string out;
     for (char c : in) {
@@ -196,6 +199,8 @@ void settings_load(const std::string& path) {
     B("hd_graphics", s.story_hd);
     B("anti_aliasing_chosen", s.aa_chosen);
     I("hud_scale", s.hud_scale);
+    I("view_distance", s.view_distance);
+    I("view_distance_large", s.view_distance_large);
     // versions with the original HUD wrote hud_style, and always the 100 that was their default: today's default instead, once
     if (kv.count("hud_style") && s.hud_scale == 100) s.hud_scale = Settings{}.hud_scale;
     B("pgxp", s.pgxp);
@@ -316,6 +321,8 @@ void settings_load(const std::string& path) {
     s.effects_volume = std::clamp(s.effects_volume, 0, 100);
     s.launcher_music_volume = std::clamp(s.launcher_music_volume, 0, 100);
     s.hud_scale = std::clamp(s.hud_scale, 50, 100);
+    s.view_distance = view_distance_kept(s.view_distance);
+    s.view_distance_large = view_distance_kept(s.view_distance_large);
     s.xbr_cache_mb = std::clamp(s.xbr_cache_mb, 0, 1024);
     s.ai_disk_cache_mb = std::clamp(s.ai_disk_cache_mb, -1, 1 << 20);   // -1: no limit
     if (!(s.story_cpi >= 0.25 && s.story_cpi <= 8.0)) s.story_cpi = 1.0;
@@ -385,6 +392,9 @@ bool settings_save(const std::string& path) {
         f << "hd_graphics = " << b(s.story_hd) << "\n";
         f << "; hud_scale: the battle HUD's size in percent (50-100), each piece towards its own corner\n";
         f << "hud_scale = " << s.hud_scale << "\n";
+        f << "; from how far a battle is seen: 100 (as the game was), 125, 150 or 175; view_distance_large on the maps larger than 64 x 64\n";
+        f << "view_distance = " << s.view_distance << "\n";
+        f << "view_distance_large = " << s.view_distance_large << "\n";
         f << "; steadier 3D models: vertices placed between pixels, textures drawn with perspective (hardware renderer)\n";
         f << "pgxp = " << b(s.pgxp) << "\n";
         f << "; bilinear filtering of the final image (F5)\n";

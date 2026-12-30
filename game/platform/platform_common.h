@@ -35,7 +35,8 @@ bool chat_key_down(int key, bool is_repeat);
 void chat_letter(char32_t letter);
 void plat_text_input(bool is_on);     // the window is told letters, not only keys
 void hotkey(int f, bool shift = false); // F1..F12 pressed (f = 1..12), with Shift held or not
-void platform_mouse_wheel(int notches); // the wheel turned: > 0 up (away from the player), < 0 down
+// the wheel turned: > 0 up (away from the player), < 0 down; with Ctrl (on a Mac also Cmd) it sets from how far the battle is seen
+void platform_mouse_wheel(int notches, bool with_ctrl);
 void poll_input();                    // keyboard, controllers and scripted input -> g_pads, at every pump
 void platform_request_quit();
 bool platform_quit_requested();

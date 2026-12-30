@@ -4,6 +4,7 @@
 struct SceneCamera {
     double m[3][4];                            // rows x * w, y * w, w; columns x, y, z in the game's units, 1
     double middle[2] = {}, reach = 0, wide = 1; // the picture's middle, how far before the camera it lies, how much wider than the game's own
+    double behind = 0;                         // how far behind the battle's own camera it is (drawn_distance.h)
 };
 
 // Where a place, in the game's units, is seen: in dots of the view's part of the screen, down is more. ahead: how far before the

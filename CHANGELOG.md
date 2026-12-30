@@ -13,10 +13,14 @@
   conversation goes on in the room after the battle. With a controller: Start, *Write in the chat*, and one of the four phrases. You can
   mute a player, change the key, or turn it off (*Settings > Game > Chat in battle*). Accented letters work, in the launcher too. Online:
   every player needs this version.
+- **See more of the battlefield, or see it from nearer**: Ctrl + wheel while you play, Z, or a click of the left stick on a controller. It is
+  each player's own choice, also online: only your picture changes. *View distance* is in the battle's menu and in *Settings > Controls* too,
+  with one for the maps larger than 64 x 64. Online: every player needs this version.
 
 ### Changed
 - **Your maps are listed with the newest first**, and each says when it was made or downloaded. *Order by* puts first those you updated or played
   last instead, or lists them by name, on the *Maps* page and where you choose a map for a battle. The launcher remembers it.
+- **Battles are seen from a little farther**: 125% of the original's distance, and 150% on the maps larger than 64 x 64. 100% is as it was.
 - **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join
   says which version its host has, with the beta's number. When yours is the older one and an update is out, *Update* is beside the room.
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
