@@ -75,6 +75,7 @@ void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips
 
 // hd_items.cpp: a toy's picture; false: there is no such toy
 bool hd_item(VecPic& p, int toy, float x, float y, float size, int team = 0);
+int hd_better_toy(int toy);                       // its better version, which has the same picture in a white rim; -1: there is none
 bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool is_upgrade = false); // by the port's own name for it
 void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
 

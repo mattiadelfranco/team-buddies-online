@@ -345,7 +345,7 @@ void launcher_link_tick() {
     if ((!netplay_active() || s_between) && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice: in a session those that it can play
         s_maps_ms = t;
         const std::string ml = battle_list_lines() + "\n" + launcher_toys();
-        for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBARMED, TBTOYS, TBNAMES
+        for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBARMED, TBTOYS, TBNAMES, TBFACTS
             size_t nl = ml.find('\n', at);
             if (nl == std::string::npos) nl = ml.size();
             sendto(s_sock, ml.data() + at, (int)(nl - at), 0, (const sockaddr*)&s_to, sizeof s_to);

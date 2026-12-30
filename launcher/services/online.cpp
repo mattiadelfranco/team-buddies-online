@@ -407,6 +407,21 @@ void take_names(const std::string& body) { // each toy's class, a digit, and its
     }
 }
 
+void take_facts(const std::string& body) { // "signs,level,level,level,count,better|..."
+    s_cat.toy_facts.clear();
+    for (const std::string& e : split(body, '|')) {
+        const std::vector<int> n = numbers(e, ',');
+        BattleCatalog::Facts facts;
+        if (n.size() == 6) {
+            facts.signs = n[0];
+            for (int i = 0; i < 3; i++) facts.level[i] = std::clamp(n[(size_t)i + 1], 0, 5);
+            facts.count = n[4];
+            facts.better = n[5];
+        }
+        s_cat.toy_facts.push_back(facts);
+    }
+}
+
 void take_text(const std::string& body) {
     for (const std::string& part : split(body, ' ')) {
         const size_t eq = part.find('=');
@@ -446,6 +461,7 @@ void room_battles_feed(const char* line) {
     else if (strncmp(line, "TBBUDDIES 1 ", 12) == 0) take_buddies(line + 12);
     else if (strncmp(line, "TBTOYS 1 ", 9) == 0) take_toys(line + 9);
     else if (strncmp(line, "TBNAMES 1 ", 10) == 0) take_names(line + 10);
+    else if (strncmp(line, "TBFACTS 1 ", 10) == 0) take_facts(line + 10);
     else if (strncmp(line, "TBARMED 1 ", 10) == 0) take_armed(line + 10);
     else if (strncmp(line, "TBSET 1 ", 8) == 0) take_set(line + 8);
 }
@@ -513,6 +529,7 @@ bool room_link_poll(RoomView& v) {
         if (strncmp(buf, "TBBUDDIES 1 ", 12) == 0) { take_buddies(buf + 12); continue; }
         if (strncmp(buf, "TBTOYS 1 ", 9) == 0) { take_toys(buf + 9); continue; }
         if (strncmp(buf, "TBNAMES 1 ", 10) == 0) { take_names(buf + 10); continue; }
+        if (strncmp(buf, "TBFACTS 1 ", 10) == 0) { take_facts(buf + 10); continue; }
         if (strncmp(buf, "TBARMED 1 ", 10) == 0) { take_armed(buf + 10); continue; }
         if (strncmp(buf, "TBSET 1 ", 8) == 0) { take_set(buf + 8); continue; }
         if (strncmp(buf, "TBBYE 1 ", 8) == 0) { s_bye = buf + 8; continue; }

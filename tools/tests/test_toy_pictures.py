@@ -14,8 +14,9 @@ class ToyPictures(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "game/hud/hd_items.cpp").read_text(encoding="utf-8")
         table = source.split("const Toy k_toys[] = {")[1].split("};")[0]
-        rows = re.findall(r'\{(\d+), "([^"]+)", (?:true|false)\}', table)
-        cls.pictures = {int(toy): picture for toy, picture in rows}
+        rows = re.findall(r'\{(\d+), "([^"]+)", (true|false)\}', table)
+        cls.pictures = {int(toy): picture for toy, picture, _ in rows}
+        cls.upgrades = {int(toy) for toy, _, upgrade in rows if upgrade == "true"}
         cls.rows = len(rows)
         cls.drawn = set(re.findall(r'^    \{"(\w+)", \{', source, re.M))
         cls.heads = set(re.findall(r'!strcmp\(kind, "(@\w+)"\)', source)) | {"@infantry"} | HEADS
@@ -35,6 +36,13 @@ class ToyPictures(unittest.TestCase):
         for toy, picture in self.pictures.items():
             kind, number = self.kinds[toy]
             self.assertEqual(picture.endswith("turret"), kind == VEHICLE and TURRETS[0] <= number <= TURRETS[1], (toy, picture))
+
+    def test_a_better_one_has_a_plain_one_of_its_kind_and_is_the_only_one_of_it(self):
+        for toy in self.upgrades:
+            plain = [t for t, picture in self.pictures.items() if picture == self.pictures[toy] and t not in self.upgrades]
+            self.assertTrue(plain, (toy, self.pictures[toy]))
+            self.assertEqual(self.kinds[plain[0]][0], self.kinds[toy][0], (toy, self.pictures[toy], plain))
+        self.assertEqual(len({self.pictures[toy] for toy in self.upgrades}), len(self.upgrades))
 
 
 if __name__ == "__main__":

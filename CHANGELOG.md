@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **What a thing is good at, before you choose it** (*Weapons*, a set of your own): point at a weapon, a vehicle or a Buddy and the bottom
+  of the list says how it does beside the others of its kind, with bars for damage, rate of fire and range, or life, speed and strength,
+  how many shots or seats it has, and what is special about it: it burns, freezes, seeks, heals...
+- **Each thing beside its super version** in that list, and a *Super* button on each pile of the set, which changes one into the other.
+
 ## 0.20.0-beta3 - 2026-12-31
 
 ### Added

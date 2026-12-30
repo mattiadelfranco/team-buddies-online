@@ -5,7 +5,9 @@
 #include "hud_hd.h"
 #include "game/battle/items/powerup_set.h"
 #include "game/battle/weapons/weapon_set.h"
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <utility>
 
 namespace {
@@ -134,7 +136,6 @@ const Picture k_pics[] = {
     {"golfcart", {{LINE, STEEL, "M24 22V52M80 22V52"}, {INK, WHITE, "M12 10H90V24H12Z"}, {INK, DARK, "M52 38H66V56H52Z"}, {INK, GREEN, "M4 70V54L14 46H34V56H94V70Z"}, {INK, DARK, "M10 76A12 12 0 1 1 34 76A12 12 0 1 1 10 76Z M66 76A12 12 0 1 1 90 76A12 12 0 1 1 66 76Z"}, {FILL, STEEL, "M17 76A5 5 0 1 1 27 76A5 5 0 1 1 17 76Z M73 76A5 5 0 1 1 83 76A5 5 0 1 1 73 76Z"}}},
     {"bus", {{INK, RED, "M4 18H88L98 48V74H4Z"}, {INK, SKY, "M12 28H28V46H12Z M34 28H50V46H34Z M56 28H72V46H56Z M78 28H84L90 46H78Z"}, {INK, DARK, "M14 76A12 12 0 1 1 38 76A12 12 0 1 1 14 76Z M64 76A12 12 0 1 1 88 76A12 12 0 1 1 64 76Z"}, {FILL, STEEL, "M21 76A5 5 0 1 1 31 76A5 5 0 1 1 21 76Z M71 76A5 5 0 1 1 81 76A5 5 0 1 1 71 76Z"}}},
     {"tractor", {{INK, STEEL, "M20 40V16H28V40Z"}, {INK, SKY, "M50 12H84V46H50Z"}, {INK, GREEN, "M6 38H52V44H88V66H6Z"}, {INK, DARK, "M46 68A24 24 0 1 1 94 68A24 24 0 1 1 46 68Z M6 78A14 14 0 1 1 34 78A14 14 0 1 1 6 78Z"}, {FILL, GOLD, "M60 68A10 10 0 1 1 80 68A10 10 0 1 1 60 68Z M14 78A6 6 0 1 1 26 78A6 6 0 1 1 14 78Z"}}},
-    {"wing", {{INK, DARK, "M50 8L98 66L78 62L68 78L50 66L32 78L22 62L2 66Z"}, {FILL, ORANGE, "M50 38L74 60L68 70L50 58L32 70L26 60Z"}, {INK, SKY, "M50 20L58 36H42Z"}}},
     // turrets by what they fire; the plain one is that of a shell
     {"gatlingturret", {{INK, STEEL, "M2 24H40V32H2Z M2 36H40V44H2Z M2 48H40V56H2Z M12 21H20V59H12Z M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {LINE, 0xC0E688, "M50 21A24 24 0 0 1 70 25"}}},
     {"flameturret", {{INK, ORANGE, "M26 34C18 24 12 32 2 22C6 36 -2 42 4 54C12 48 18 56 26 48Z"}, {INK, STEEL, "M22 34H42V50H22Z M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {LINE, 0xC0E688, "M50 21A24 24 0 0 1 70 25"}}},
@@ -172,8 +173,8 @@ const Toy k_toys[] = {
     {159, "balltank", false}, {160, "stubtank", false}, {161, "hovertank", false}, {162, "hoverflame", false},
     {163, "purpletank", false}, {164, "stubtank", false}, {165, "balltank", false}, {166, "stubtank", false},
     {167, "balltank", false}, {168, "killerrocket", false}, {169, "killerflame", false}, {170, "boxtank", false},
-    {171, "bus", false}, {172, "plane", false}, {173, "wing", false}, {174, "helicopter", false}, {175, "jet", false},
-    {176, "darkjet", false}, {177, "heavytank", false}, {179, "walker", false},
+    {171, "bus", false}, {172, "plane", false}, {173, "darkdelta", true}, {174, "helicopter", false}, {175, "jet", false},
+    {176, "darkjet", false}, {177, "heavytank", false}, {179, "walker", true},
     // turrets, those that aim by themselves too
     {87, "turret", false}, {88, "turret", false}, {89, "gatlingturret", false}, {90, "gatlingturret", false},
     {92, "rocketturret", false}, {93, "flameturret", false}, {94, "flameturret", false}, {95, "iceturret", false},
@@ -252,6 +253,16 @@ bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool 
         else vec_path(p, l.d, at, l.colour, l.way == INK ? 0x0D0D0E : VEC_NONE, 5);
     }
     return true;
+}
+
+int hd_better_toy(int toy) {
+    for (const Toy& better : k_toys) {
+        if (!better.is_upgrade) continue;
+        const auto is_its_first = [&better](const Toy& t) { return !t.is_upgrade && !strcmp(t.pic, better.pic); };
+        const auto first = std::find_if(std::begin(k_toys), std::end(k_toys), is_its_first);
+        if (first != std::end(k_toys) && first->id == toy) return better.id;
+    }
+    return -1;
 }
 
 bool hd_item(VecPic& p, int toy, float x, float y, float size, int team) {
