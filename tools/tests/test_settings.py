@@ -62,13 +62,18 @@ class SharedSettings(unittest.TestCase):
         self.assertNotIn("battle_", self.saved("ini_version = 7\nvolume = 80\n"))
 
     def test_the_battles_options_stay(self):
-        lines = ("battle_controls = b, a, c, a, a, a\nbattle_vibration = on, off, on, on, on, on\n"
+        lines = ("battle_vibration = on, off, on, on, on, on\n"
                  "battle_autoswitch = off, on, on, on, on, on\nbattle_music = 30\nbattle_effects = 0\nbattle_speech = 100\n")
         self.assertIn(lines, self.saved("ini_version = 7\n" + lines))
 
+    def test_the_types_of_controls_go(self):
+        """They changed what the buttons do behind the launcher's Buttons page."""
+        text = self.saved("ini_version = 7\nbattle_controls = c, a, a, a, a, a\nbattle_vibration = off, on, on, on, on, on\n")
+        self.assertNotIn("battle_controls", text)
+        self.assertIn("\nbattle_vibration = off, on, on, on, on, on\n", text)
+
     def test_wrong_battle_options_are_put_right(self):
-        text = self.saved("battle_controls = c, z\nbattle_vibration = perhaps\nbattle_music = 900\nbattle_speech = -4\n")
-        self.assertIn("\nbattle_controls = c, a, a, a, a, a\n", text)
+        text = self.saved("battle_vibration = perhaps\nbattle_music = 900\nbattle_speech = -4\n")
         self.assertIn("\nbattle_vibration = on, on, on, on, on, on\n", text)
         self.assertIn("\nbattle_music = 100\n", text)
         self.assertIn("\nbattle_speech = 0\n", text)

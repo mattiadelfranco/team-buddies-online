@@ -79,7 +79,7 @@ static std::map<std::string, std::string> read_values(std::istream& in) {
 }
 
 // Settings no version uses any more: gone at the next save.
-static const char* const k_retired[] = {"fullscreen", "hud_style", "hud_asked", "hd_text", "font", "graphics_api"};
+static const char* const k_retired[] = {"fullscreen", "hud_style", "hud_asked", "hd_text", "font", "graphics_api", "battle_controls"};
 
 // Two versions of the port share one ini: the story's game (the 0.19 engine) and the battles' newer one with its launcher.
 // Each of them writes the whole file, so the settings only the other one knows are carried over as they are in it.
@@ -97,7 +97,6 @@ static std::string settings_of_others(const std::string& path, const std::string
 
 BattleOptions battle_options_kept(BattleOptions options) {
     for (BattleOptions::Player& player : options.player) {
-        if (player.controls >= BattleOptions::CONTROL_TYPES) player.controls = 0;
         player.vibration = player.vibration != 0;
         player.autoswitch = player.autoswitch != 0;
     }
@@ -106,7 +105,6 @@ BattleOptions battle_options_kept(BattleOptions options) {
 }
 
 // ---------------------------------------------------------------- the battles' options: a line for each, a value for each player
-static const char* const k_control_types[BattleOptions::CONTROL_TYPES] = {"a", "b", "c"};
 static const char* const k_off_on[2] = {"off", "on"};
 
 template <size_t COUNT>
@@ -129,7 +127,6 @@ static std::string players_line(const char* const (&names)[COUNT], const BattleO
 static void parse_battle_options(const std::map<std::string, std::string>& values, BattleOptions& options) {
     const auto line = [&](const char* name) { const auto its = values.find(name); return its == values.end() ? std::string() : its->second; };
     const auto level = [&](const char* name, uint8_t& to) { if (values.count(name)) to = (uint8_t)std::clamp(atoi(line(name).c_str()), 0, 100); };
-    parse_players(line("battle_controls"), k_control_types, options, &BattleOptions::Player::controls);
     parse_players(line("battle_vibration"), k_off_on, options, &BattleOptions::Player::vibration);
     parse_players(line("battle_autoswitch"), k_off_on, options, &BattleOptions::Player::autoswitch);
     level("battle_music", options.music);
@@ -139,9 +136,8 @@ static void parse_battle_options(const std::map<std::string, std::string>& value
 
 static std::string battle_options_lines(const BattleOptions& options) {
     std::ostringstream f;
-    f << "; battles, as their menu sets them. For players 1 to 6: the type of controls (a, b or c), vibration, and whether the\n";
+    f << "; battles, as their menu sets them. For players 1 to 6: vibration, and whether the\n";
     f << "; camera goes behind a vehicle by itself; then the sound levels in percent, 0-100. Online the host's count for everybody\n";
-    f << "battle_controls = " << players_line(k_control_types, options, &BattleOptions::Player::controls) << "\n";
     f << "battle_vibration = " << players_line(k_off_on, options, &BattleOptions::Player::vibration) << "\n";
     f << "battle_autoswitch = " << players_line(k_off_on, options, &BattleOptions::Player::autoswitch) << "\n";
     f << "battle_music = " << (int)options.music << "\n";
@@ -229,7 +225,7 @@ void settings_load(const std::string& path) {
     if (ini_version < 4 && s.story_cpi == 2.0) s.story_cpi = 1.0;
     B("multitap", s.multitap);
     B("vibration", s.vibration);
-    s.battle_chosen = kv.count("battle_controls") != 0;
+    s.battle_chosen = kv.count("battle_vibration") != 0;
     parse_battle_options(kv, s.battle);
     B("analog_stick", s.analog_stick);
     B("mouse_aim", s.mouse_aim);

@@ -4,6 +4,7 @@
 #include "game/battle/maths/calculations.h"
 #include "view_camera.h"
 #include "view_frame.h"
+#include <iterator>
 
 namespace view_ours {
 namespace {
@@ -32,17 +33,14 @@ u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + numbe
 const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
 
 // ---------------------------------------------------------------- the buttons
-// The three to choose from: for each button of the game's own, from its lowest bit, the one of the pad. They differ in what jumps, what
-// shoots and picks up, and what gets in, opens and strikes
-struct Layout { u16 jump, shoot, act; };
-constexpr Layout LAYOUTS[] = {{PAD_CROSS, PAD_SQUARE, PAD_CIRCLE}, {PAD_SQUARE, PAD_CROSS, PAD_CIRCLE}, {PAD_CIRCLE, PAD_CROSS, PAD_SQUARE}};
-const u32 LAYOUTS_IN_MEMORY = ra(0x80048F68u);    // a view::buttons each
-constexpr u32 LAYOUT_BYTES = 28;
+// For each button of the game's own, from its lowest bit, the one of the pad. The original had three such layouts to choose from; here
+// everybody has the first, for the launcher's Buttons page is where a player says what each key and button does
+constexpr u16 JUMP = PAD_CROSS, SHOOT = PAD_SQUARE, ACT = PAD_CIRCLE;   // shoot: picks up too; act: gets in, opens and strikes
+constexpr u16 LAYOUT[] = {JUMP, SHOOT, SHOOT, PAD_R1, PAD_SELECT, PAD_L1, PAD_L2, PAD_TRIANGLE, PAD_R2, JUMP, ACT, ACT, ACT, ACT};
+const u32 LAYOUT_IN_MEMORY = ra(0x80048F68u);     // view::buttons
 
 // The options of a player; those of players 5 and 6 are elsewhere, which is the port's (six.cpp)
 u32 options_of(u32 player) { return OPTIONS + (g_six ? six_options(player) : 0); }
-
-u32 buttons_of(u32 player) { return LAYOUTS_IN_MEMORY + options::buttons(options_of(player), player) * LAYOUT_BYTES; }
 
 // The camera is over the middle of the map, as long as there is no unit to follow, and each looks another way
 void begin_camera(u32 one, u32 number) {
@@ -98,17 +96,12 @@ void give_views() {
         begin_camera(its_camera, number);
         view::camera.set(one, its_camera);
         view::picture.set(one, part);
-        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, buttons_of(number));
+        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, LAYOUT_IN_MEMORY);
     }
 }
 
-void write_button_layouts() {
-    u32 to = LAYOUTS_IN_MEMORY;
-    for (const auto& [jump, shoot, act] : LAYOUTS)
-        for (const u16 button : {jump, shoot, shoot, u16(PAD_R1), u16(PAD_SELECT), u16(PAD_L1), u16(PAD_L2), u16(PAD_TRIANGLE), u16(PAD_R2), jump, act, act, act, act}) {
-            mem_write16(to, button);
-            to += sizeof button;
-        }
+void write_button_layout() {
+    for (u32 i = 0; i < std::size(LAYOUT); i++) mem_write16(LAYOUT_IN_MEMORY + i * sizeof(u16), LAYOUT[i]);
 }
 
 void clear_views() {
@@ -165,7 +158,7 @@ u32 take_camera(CPU*) { return take_camera(); }                            // EN
 void set_mode_of_player(CPU* c) { set_mode_of_player(c->r[4]); }           // ENG 800A0AA0
 void look_about(CPU* c) { look_about(c->r[4], (s32)c->r[5], (s32)c->r[6], c->r[7]); }   // ENG 800A29B8
 void begin_first_view(CPU*) { begin_first_view(); }                        // ENG 8009F62C
-void write_button_layouts(CPU*) { write_button_layouts(); }
+void write_button_layout(CPU*) { write_button_layout(); }
 void clear_views(CPU*) { clear_views(); }                                  // ENG 800A0C18
 
 } // namespace view_ours

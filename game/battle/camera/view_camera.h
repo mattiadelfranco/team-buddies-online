@@ -27,7 +27,7 @@ void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view);
 void find_what_is_seen(u32 view);
 
 // ---- the views, the cameras and the parts of the screen as a battle begins (view_start.cpp)
-void write_button_layouts();                       // the game's code comes into memory: which button of the pad does what
+void write_button_layout();                        // the game's code comes into memory: which button of the pad does what
 void clear_views();                                // the game's code comes into memory: nothing is in them
 void begin_first_view();                           // no view has a player yet,
 void clear_parts_of_screen();                      // no part of the screen has a view,
