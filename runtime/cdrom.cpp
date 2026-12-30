@@ -65,13 +65,17 @@ bool cd_open(const std::string& cue_path) {
         } else if ((p = line.find("TRACK ")) != std::string::npos) {
             cur_track = atoi(line.c_str() + p + 6);
             cur_audio = line.find("AUDIO") != std::string::npos;
-        } else if ((p = line.find("INDEX 01 ")) != std::string::npos) {
-            int m, s, f;
-            if (sscanf(line.c_str() + p + 9, "%d:%d:%d", &m, &s, &f) == 3)
+        } else if ((p = line.find("INDEX ")) != std::string::npos) {
+            int index, m, s, f;
+            if (sscanf(line.c_str() + p + 6, "%d %d:%d:%d", &index, &m, &s, &f) == 4 && index == 1) // "01", or "1" in some
                 s_tracks.push_back({cur_track, cur_audio, file_start + msf_to_lba(m, s, f), 0});
         }
     }
     s_disc_sectors = lba;
+    if (s_tracks.empty() && !s_files.empty()) { // a .cue that names the image and not where its track begins: at its start
+        plog("cd: the .cue lists no track, the whole image is taken as one\n");
+        s_tracks.push_back({1, false, 0, 0});
+    }
     for (size_t i = 0; i < s_tracks.size(); i++)
         s_tracks[i].length = (i + 1 < s_tracks.size() ? s_tracks[i + 1].start : s_disc_sectors) - s_tracks[i].start;
     plog("cd: %zu tracks, %u sectors\n", s_tracks.size(), s_disc_sectors);
