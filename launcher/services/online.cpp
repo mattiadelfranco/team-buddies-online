@@ -423,9 +423,9 @@ bool s_game_known = false;
 bool s_link_wsa = false;
 #endif
 
-void parse_list(const std::string& v, int* out) {
+void parse_list(const std::string& v, int* out, int most = 6) {
     size_t p = 0;
-    for (int k = 0; k < 6 && p <= v.size(); k++) {
+    for (int k = 0; k < most && p <= v.size(); k++) {
         out[k] = atoi(v.c_str() + p);
         const size_t c = v.find(',', p);
         if (c == std::string::npos) break;
@@ -551,6 +551,8 @@ bool room_link_poll(RoomView& v) {
         else if (k == "between") r.between = i != 0;
         else if (k == "players") r.players = i;
         else if (k == "bases") r.bases = i;
+        else if (k == "rules") parse_list(val, r.rules, 3);
+        else if (k == "level") r.level = from_hex(val);
         else if (k == "pick") {
             const std::vector<std::string> p = split(val, ',');
             for (size_t j = 0; j < p.size() && j < std::size(r.pick); j++) r.pick[j] = atoi(p[j].c_str());
