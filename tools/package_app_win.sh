@@ -1,6 +1,7 @@
 #!/bin/sh
 # package_app_win.sh - the Windows release as one program to open: launcher/boot/boot_win.cpp with package_win.sh's zip inside.
-#   tools/package_app_win.sh <version>     (after package_win.sh; LLVM and XWIN as in build_clangcl.sh; DIST = dist/)
+#   tools/package_app_win.sh <version>     (after package_win.sh; LLVM and XWIN as in build_clangcl.sh, SIGN_... as in
+#                                          sign_windows.sh; DIST = dist/)
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=${1:?usage: package_app_win.sh <version>}
@@ -28,5 +29,6 @@ sed -e "s|{VERSION}|$VERSION|g" -e "s|{NUMBERS}|$NUMBERS|g" -e "s|{TITLE}|$TITLE
         "/libpath:$XWIN/crt/lib/x86_64" "/libpath:$XWIN/sdk/lib/ucrt/x86_64" "/libpath:$XWIN/sdk/lib/um/x86_64" \
         user32.lib shell32.lib ole32.lib
 )
+sh "$ROOT/tools/sign_windows.sh" "$STAGE/$NAME" # before its hash is taken
 mv "$STAGE/$NAME" "$DIST/$NAME"
 sh "$ROOT/tools/add_sum.sh" "$DIST" "$NAME"
