@@ -30,7 +30,8 @@ static const float kTitleH = 36; // DIPs
 static const UINT WM_APP_MSG = WM_APP + 1;                 // wParam: AppMsg, lParam: its argument
 
 static HWND s_hwnd;
-static float s_zoom = 1;           // on top of the screen's scale, on a screen too small (window_size.h)
+static float s_zoom = 1;           // on top of the screen's scale: the window's own, when it does not fill the screen (window_size.h)
+static UINT s_dpi = 96;            // of the monitor the window is on
 static bool s_opened;               // on screen: from here on a new size is the player's
 static HANDLE s_mutex;
 static HANDLE s_game;
@@ -373,9 +374,30 @@ static winsize::Fit fit_monitor(HMONITOR mon, UINT dpi) {
     GetMonitorInfoW(mon, &mi);
     const float k = 96.0f / (float)dpi;
     const winsize::Fit f = winsize::fit((float)(mi.rcWork.right - mi.rcWork.left) * k, (float)(mi.rcWork.bottom - mi.rcWork.top) * k,
-                                        (float)g_settings.launcher_width, (float)g_settings.launcher_height);
+                                        (float)g_settings.launcher_width, (float)g_settings.launcher_height, g_settings.launcher_size);
     s_zoom = f.zoom;
+    s_dpi = dpi;
     return f;
+}
+// the automatic size draws a window that fills its screen larger, as much as fits (window_size.h), as main_linux.cpp does
+static void zoom_window(HWND h) {
+    float zoom = s_zoom;
+    if (g_settings.launcher_size == LAUNCHER_SIZE_AUTO && IsZoomed(h)) {
+        RECT r;
+        GetClientRect(h, &r);
+        const float k = 96.0f / (float)s_dpi;
+        zoom = winsize::filled_zoom((float)r.right * k, (float)r.bottom * k, zoom);
+    }
+    ui::set_dpi((float)s_dpi * zoom); // and the picture's size with it (on_resize)
+}
+void plat::size_changed() { // the window as it would open, where it is
+    if (!s_hwnd) return;
+    const winsize::Fit f = fit_monitor(MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST), s_dpi);
+    const float px = (float)s_dpi / 96 * s_zoom;
+    if (!IsZoomed(s_hwnd) && !IsIconic(s_hwnd))
+        SetWindowPos(s_hwnd, nullptr, 0, 0, (int)std::lround(f.w * px), (int)std::lround(f.h * px), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    zoom_window(s_hwnd);
+    InvalidateRect(s_hwnd, nullptr, FALSE);
 }
 static void keep_size() { // the size as the player left it
     if (IsIconic(s_hwnd)) return;
@@ -416,7 +438,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     case WM_GETMINMAXINFO: {
         MINMAXINFO* mm = (MINMAXINFO*)l;
-        mm->ptMinTrackSize = {(LONG)std::lround(winsize::kMinW / scale), (LONG)std::lround(winsize::kMinH / scale)};
+        const float px = (float)s_dpi / 96 * s_zoom; // not the zoom of a maximized window: it has to go back to its size
+        mm->ptMinTrackSize = {(LONG)std::lround(winsize::kMinW * px), (LONG)std::lround(winsize::kMinH * px)};
         return 0;
     }
     case WM_ENTERSIZEMOVE: GetWindowRect(h, &s_sizing); return 0;
@@ -435,7 +458,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     case WM_ERASEBKGND: return 1;
     case WM_SIZE:
-        ui::on_resize();
+        zoom_window(h);
         InvalidateRect(h, nullptr, FALSE);
         if (s_opened && (w == SIZE_MAXIMIZED || (w == SIZE_RESTORED && g_settings.launcher_maximized)))
             app_window_size(g_settings.launcher_width, g_settings.launcher_height, w == SIZE_MAXIMIZED);
@@ -445,6 +468,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         fit_monitor(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), HIWORD(w));
         ui::set_dpi((float)HIWORD(w) * s_zoom);
         SetWindowPos(h, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        zoom_window(h); // a maximized one may keep its size, and no WM_SIZE comes
         return 0;
     }
     case WM_MOUSEMOVE:
@@ -597,7 +621,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (!d.empty() && d.back() != L'\\' && d.back() != L'/') d += L'\\';
         app_shots(d);
         ui::shutdown();
-        return 0;
+        return ui::reach_failed() ? 1 : 0; // TB_LAUNCHER_REACH: a screen has something the arrows do not reach
     }
     ShowWindow(s_hwnd, g_settings.launcher_maximized && show == SW_SHOWNORMAL ? SW_MAXIMIZE : show);
     s_opened = true;

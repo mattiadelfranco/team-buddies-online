@@ -50,6 +50,7 @@ struct BattleOptions {
 // the same with what is out of range brought back into it: they come from a file or from another PC
 BattleOptions battle_options_kept(BattleOptions options);
 
+enum LauncherSize { LAUNCHER_SIZE_AUTO = 0, LAUNCHER_SIZE_NORMAL, LAUNCHER_SIZE_LARGE, LAUNCHER_SIZE_LARGER }; // launcher/ui/window_size.h
 enum MapsOrder { MAPS_BY_CREATION, MAPS_BY_CHANGE, MAPS_BY_PLAY, MAPS_BY_NAME }; // the latest first; the last by name
 
 struct Settings {
@@ -108,6 +109,8 @@ struct Settings {
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
     bool launcher_maximized = false;
+    int launcher_size = LAUNCHER_SIZE_AUTO; // how large the launcher is drawn: automatic grows when it fills a large screen (a TV)
+    bool launcher_fullscreen = false;       // the launcher over the whole screen (F11)
     int maps_order = MAPS_BY_CREATION; // how the launcher lists the player's maps
     bool launcher_music = true; // the launcher plays its song (its title bar's button)
     int launcher_music_volume = 50; // percent, 0-100: how loud, whatever the game's volume (its title bar's slider)

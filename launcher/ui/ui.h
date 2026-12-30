@@ -92,9 +92,12 @@ void state_layer(Rc r, int id, u32 on_color, float radius); // M3 hover/press ov
 // does nothing for it: a move takes the selection to the nearest thing that way, MV_CHOOSE is a click on it, MV_BACK is Esc.
 // Whichever was used last shows: a move brings the ring, the mouse takes it away.
 // MV_MAIN is a click on the page's main thing, its button_hero(), wherever the selection is; MV_SCROLL_* is the wheel's turn.
-enum Move { MV_LEFT, MV_RIGHT, MV_UP, MV_DOWN, MV_NEXT, MV_PREV, MV_PAGE_UP, MV_PAGE_DOWN, MV_CHOOSE, MV_BACK, MV_MAIN, MV_SCROLL_UP, MV_SCROLL_DOWN };
+// MV_ERASE and MV_SPACE are a controller's, for the on-screen keyboard.
+enum Move { MV_LEFT, MV_RIGHT, MV_UP, MV_DOWN, MV_NEXT, MV_PREV, MV_PAGE_UP, MV_PAGE_DOWN, MV_CHOOSE, MV_BACK, MV_MAIN, MV_SCROLL_UP, MV_SCROLL_DOWN,
+            MV_ERASE, MV_SPACE };
 void move(Move m);            // a key or a controller's button went down; acted on in the next frame
 bool selection_shows();       // the keys or a controller were used last
+void mouse_in_use();          // as if the mouse had moved: the selection shows no more (the snapshots)
 bool selected(int id);        // and it shows
 void select(int id);          // from the next frame on
 void select_first(int id);    // say it each frame: where the selection goes when it is on nothing that is drawn
@@ -124,6 +127,32 @@ bool choice_button(int id, Rc r, wchar_t glyph, const std::wstring& name, const 
 void choice_fixed(Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value);
 bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled = true);
 float segmented_width(const std::vector<std::wstring>& items);
+
+// Typing. One text_field() at a time is the one typed in: chosen with the mouse or the keys it takes what type_char() is
+// given; chosen with a controller it opens the on-screen keyboard, a dialog of keys the selection stays in (A a key, B closes
+// it, Menu is Done, X erases, Y is a space). Its text is UTF-8, ASCII if not `latin`.
+struct Field {
+    int most = 60;                      // letters
+    const char* alphabet = nullptr;     // the only ones it takes; without, every one that ASCII prints
+    bool upper = false;                 // small letters are typed as capitals
+    bool latin = false;                 // the accented letters of Latin-1 too (shared/chat_text.h)
+    bool always = false;                // it is typed in without being chosen, whenever no other is
+    bool enabled = true;
+    int cells = 0;                      // drawn as so many boxes with a letter in each (the room code)
+    std::wstring hint;                  // shown while it is empty
+    float left = 12, right = 12;        // the room beside its words
+    u32 ink = 0, hint_ink = 0;          // 0: the surface's
+    std::vector<std::wstring> phrases;  // on the on-screen keyboard, said at once (the chat)
+};
+enum { TYPED = 1, ENTERED = 2 };        // what text_field() returns: its text changed; Enter or Done on it
+int text_field(int id, Rc r, std::string& value, const Field& how = {});
+bool typing();                // a field is being typed in: the platform's text input follows this
+void type_in(int id);         // this one from now on; 0: none
+void type_char(wchar_t c);    // a typed character, for the field typed in; L'\b' erases
+bool type_enter();            // Enter; false: no field takes it (the selection is on something else)
+void pad_in_use(bool on);     // a controller was used last, not the keyboard (the mouse says so by itself)
+Rc keyboard();                // call after the dialogs: draws the on-screen keyboard while it is open; its board, w 0 closed
+bool keyboard_open();
 void popups();                // call last: draws the open dropdown menu and handles its clicks
 // a dialog is up (say so every frame, before drawing): no widget takes input but those drawn between
 // modal_drawing(true) and modal_drawing(false)
@@ -134,5 +163,9 @@ void close_popup();
 
 // test harness: draw frames into a PNG instead of the window (frame() runs begin/draw/end itself)
 bool snapshot(const std::wstring& png, void (*frame)(), int frames = 1);
+// of what the last frame offered to the selection, how many the arrows never reach (which: where they are; of: out of how many).
+// With TB_LAUNCHER_REACH=1 every snapshot() asks, and says on stderr which screen has some: reach_failed() is true from then on
+int unreachable(std::vector<Rc>* which = nullptr, int* of = nullptr);
+bool reach_failed();
 Rc last_rect(int id);         // where a widget was drawn in the previous frame
 } // namespace ui

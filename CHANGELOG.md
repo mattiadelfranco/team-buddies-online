@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **The launcher with a controller**: everything in the launcher can be done from the sofa. The d-pad or the stick moves a ring from
+  one thing to the next, A chooses, B goes back, LB and RB change section, Menu starts the battle; a row at the bottom says which
+  button does what, with the signs of your controller. A text is typed on a keyboard on the screen, with ready phrases for the chat.
+  The arrows, Enter and Esc do the same from the keyboard. *Settings > Display > Launcher size* draws everything larger for a TV, by
+  itself when the launcher fills a big screen; F11 is full screen on Linux and macOS. The Level Editor still needs a mouse.
 - **The host can kick a player out of the room**: in the waiting room of the launcher, the X beside each player, which asks before it
   does. Whoever is kicked is told so and can't come back to that room, and neither can anyone on the same internet connection.
 - **Problem reports, if you want them**: the first time, the launcher asks whether it may send us a report when the game closes by

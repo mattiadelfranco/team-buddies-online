@@ -148,6 +148,12 @@ so the same input gives the same fingerprints whatever the graphics settings.
 against you. It is the same game once more, unseen, with nobody at the pad (`game/online/online_bot.h`); `--lag` and `--loss` make its
 connection a bad one. Never package a build made with `BOT=1`: in a player's hands it is a way to cheat.
 
+**The launcher with keys and a controller.** `TB_LAUNCHER_SHOTS=<folder>/ ./TeamBuddiesLauncher` draws every screen of the launcher to a
+PNG there, without a window (the folder must exist; `SDL_VIDEODRIVER=dummy` where there is no display). With `TB_LAUNCHER_REACH=1` each
+screen is also checked: from where the selection starts, the arrows must reach everything the screen lets you press (`ui::unreachable`,
+`launcher/ui/ui.cpp`). A screen that fails is a line `unreachable: <png>: N of M` with the places, and the run ends with status 1.
+`tools/check.sh` only compiles, so it cannot run this: run it after a change to a page of the launcher.
+
 ## Release package
 
 No package holds anything from the game. It has the game's program (`engine` mode of the build scripts) and `maker/`: the converter of

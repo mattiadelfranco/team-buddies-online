@@ -90,5 +90,37 @@ class Addresses(unittest.TestCase):
                              ["game-addresses  baseline entry no longer found, remove it: game/gone.cpp: 0x80012345"])
 
 
+class Forbidden(unittest.TestCase):
+    INSTEAD = " - a page does not read the mouse: use ui::clicked (or a widget made from it), ui::hovered, ui::held, ui::scroll_area"
+
+    def test_page_that_uses_the_widgets_passes(self):
+        src = ('if (ui::clicked(ID_PLAY, r) || in.enter) play(); // not in.pressed\n'
+               'if (hovered(r)) tip("in.mx"); float y = ui::scroll_area(view, h, s_scroll, 40) + plugin.down + main.wheel;\n')
+        with tree({"launcher/pages/new_page.cpp": src, "launcher/ui/ui.cpp": "if (in.pressed) s_active = id;\n"}) as d:
+            self.assertEqual(check_arch.run(d, policy("pages-no-mouse"))[0], [])
+
+    def test_page_reading_the_mouse_fails_and_is_told_what_to_use(self):
+        src = "if (in.pressed && r.in(in.mx, ui::in.my)) play();\nif (ui::in.pressed) stop(); s_scroll -= in.wheel * 40;\n"
+        with tree({"launcher/pages/new_page.cpp": src}) as d:
+            self.assertEqual(check_arch.run(d, policy("pages-no-mouse"))[0],
+                             ["pages-no-mouse  launcher/pages/new_page.cpp: %s%s" % (what, self.INSTEAD)
+                              for what in ("in.mx x1", "in.my x1", "in.pressed x2", "in.wheel x1")])
+
+    def test_baseline_passes_and_one_more_use_fails(self):
+        known = {"pages-no-mouse": ["launcher/pages/app.cpp: in.mx x1"]}
+        with tree({"launcher/pages/app.cpp": "ui::in.mx = 1;\n"}) as d:
+            self.assertEqual(check_arch.run(d, policy("pages-no-mouse", known))[0], [])
+        with tree({"launcher/pages/app.cpp": "ui::in.mx = 1;\nfloat x = in.mx;\n"}) as d:
+            self.assertEqual(check_arch.run(d, policy("pages-no-mouse", known))[0],
+                             ["pages-no-mouse  launcher/pages/app.cpp: in.mx x2" + self.INSTEAD,
+                              "pages-no-mouse  baseline entry no longer found, remove it: launcher/pages/app.cpp: in.mx x1"])
+
+    def test_the_repository_keeps_its_policy(self):
+        with open(POLICY, encoding="utf-8") as f:
+            p = json.load(f)
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        self.assertEqual(check_arch.run(root, policy("pages-no-mouse", p["baseline"]))[0], [])
+
+
 if __name__ == "__main__":
     unittest.main()

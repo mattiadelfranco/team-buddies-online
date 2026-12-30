@@ -13,7 +13,7 @@ using community::View;
 enum { ID_ACC = 23000, ID_ACC_CARD, ID_ACC_SIGN, ID_ACC_CANCEL, ID_ACC_FIELD, ID_ACC_SAVE, ID_ACC_GUEST, ID_ACC_OUT, ID_ACC_DELETE, ID_ACC_YES, ID_ACC_NO };
 
 std::string s_text;            // the name being typed
-bool s_typing, s_read, s_delete;
+bool s_read, s_delete;
 
 void read_name() {             // the box starts with the name there is, or the one Discord knows
     if (s_read) return;
@@ -21,28 +21,36 @@ void read_name() {             // the box starts with the name there is, or the 
     const View v = community::view();
     s_text = v.signed_in ? settings_nickname(v.nick.empty() ? plat::to_utf8(v.who) : v.nick) : g_settings.nickname;
 }
-void name_box(Rc r, bool on = true) {
-    using namespace ui;
-    if (on && clicked(ID_ACC_FIELD, r)) { s_typing = true; request_frame(); }
-    look::field(r, s_typing && on);
-    const bool typed = !s_text.empty() || s_typing;
-    text(typed ? plat::from_utf8(s_text) + (s_typing && on ? L"|" : L"") : T(L"Type a name"), {r.x + 14, r.y, r.w - 28, r.h}, F_BODY,
-         typed ? 0xFF1C1406 : 0xFF6E5C36);
-}
 bool name_ok() { return settings_nickname(s_text).size() >= 3; }
 void save_guest(const AccountApp& a) {
     g_settings.nickname = settings_nickname(s_text);
     g_settings.guest = true;
     a.save();
-    s_typing = false;
+    ui::type_in(0);
     ui::request_frame();
+}
+void name_box(const AccountApp& a, Rc r, bool on = true) { // Enter in it is the button beside it
+    using namespace ui;
+    Field name;
+    name.most = NICKNAME_MAX;
+    name.alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz -_.";
+    name.enabled = on;
+    name.hint = T(L"Type a name");
+    name.left = name.right = 14;
+    name.ink = 0xFF1C1406;
+    name.hint_ink = 0xFF6E5C36;
+    if (!(text_field(ID_ACC_FIELD, r, s_text, name) & ENTERED) || !name_ok()) return;
+    const View v = community::view();
+    if (!v.signed_in) save_guest(a);
+    else if (!v.nick_busy && settings_nickname(s_text) != v.nick) { type_in(0); community::set_nick(settings_nickname(s_text)); }
 }
 void sign_button(Rc r, bool hero, const View& v) {
     using namespace ui;
     if (v.signing_in) {
         if (button_outlined(ID_ACC_CANCEL, r, T(L"Cancel"))) community::sign_in_cancel();
     } else if (hero ? button_filled(ID_ACC_SIGN, r, T(L"Sign in with Discord")) : button_tonal(ID_ACC_SIGN, r, T(L"Sign in with Discord"))) {
-        s_typing = s_read = false;
+        s_read = false;
+        ui::type_in(0);
         community::sign_in();
     }
 }
@@ -60,11 +68,11 @@ void nickname_card(const AccountApp& a, Rc c, const View& v) { // a registered p
                : T(L"The name the other players see, online and on your maps. You can change it once a month."),
          {c.x + 24, c.y + 42, c.w - 48, 22}, F_BODY, col::on_surface_variant);
     const Rc b = {c.x + 24, c.y + 76, 260, 44};
-    name_box(b, !v.nick_busy);
+    name_box(a, b, !v.nick_busy);
     const bool changed = settings_nickname(s_text) != v.nick;
     if (button_filled(ID_ACC_SAVE, {b.r() + 12, b.y + 2, 110, 40}, v.nick_busy ? T(L"Saving\u2026") : first ? T(L"Use it") : T(L"Change"), 0,
                       name_ok() && changed && !v.nick_busy)) {
-        s_typing = false;
+        type_in(0);
         community::set_nick(settings_nickname(s_text));
     }
     text(v.nick_error.empty() ? std::wstring(T(L"3 to 15 letters, digits, spaces, - _ or .")) : v.nick_error, {c.x + 24, c.y + 126, c.w - 48, 20}, F_BODY_SMALL,
@@ -153,7 +161,7 @@ void account_draw(const AccountApp& a) {
     const Rc g = {x, 312, w, 146};
     look::board(g);
     text(T(L"Guest name"), {g.x + 24, g.y + 14, 300, 26}, F_HEAD, col::on_surface);
-    name_box({g.x + 24, g.y + 48, 260, 44});
+    name_box(a, {g.x + 24, g.y + 48, 260, 44});
     if (button_tonal(ID_ACC_GUEST, {g.x + 296, g.y + 50, 90, 40}, T(L"Save"), 0, name_ok() && (!g_settings.guest || settings_nickname(s_text) != g_settings.nickname))) save_guest(a);
     text(T(L"The others see you as"), {g.x + 24, g.y + 104, 150, 20}, F_BODY_SMALL, col::on_surface_variant);
     player_name(settings_nickname(s_text).empty() ? "Name" : settings_nickname(s_text), false, {g.x + 28 + text_width(T(L"The others see you as"), F_BODY_SMALL), g.y + 104, 400, 20}, F_LABEL, col::on_surface);
@@ -185,7 +193,7 @@ void account_ask(const AccountApp& a) {
     text(T(L"Pick a name and play, without an account. The others see [GUEST] before it."), {r.x + 24, ty, r.w - 48, 50}, F_BODY, col::on_surface_variant, A_LEFT, true);
     player_name("Mattia", true, {l.x + 24, l.b() - 98, 200, 22}, F_TITLE, col::on_surface);
     sign_button({l.x + 24, l.b() - 64, l.w - 48, 44}, true, v);
-    name_box({r.x + 24, r.b() - 148, r.w - 48, 44});
+    name_box(a, {r.x + 24, r.b() - 148, r.w - 48, 44});
     const std::string n = settings_nickname(s_text);
     player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::on_surface_variant : col::on_surface);
     if (button_tonal(ID_ACC_GUEST, {r.x + 24, r.b() - 64, r.w - 48, 44}, T(L"Play as a guest"), 0, name_ok())) save_guest(a);
@@ -206,21 +214,7 @@ void account_dialog(const AccountApp& a) {
     if (button_text(ID_ACC_NO, {d.r() - pad - 130 - 8 - 90, by, 90, 40}, T(L"Cancel")) || in.escape) { s_delete = false; request_frame(); }
 }
 
-bool account_typing() { return s_typing; }
-void account_char(wchar_t c) {
-    if (!s_typing || account_modal()) return;
-    if (c == L'\b') { if (!s_text.empty()) s_text.pop_back(); }
-    else if (((c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || c == L' ' || c == L'-' || c == L'_' || c == L'.') &&
-             (int)s_text.size() < NICKNAME_MAX && !(c == L' ' && s_text.empty())) s_text += (char)c;
-    plat::redraw();
-}
-void account_enter(const AccountApp& a) {
-    if (!s_typing || !name_ok()) return;
-    const View v = community::view();
-    if (!v.signed_in) save_guest(a);
-    else if (!v.nick_busy && settings_nickname(s_text) != v.nick) { s_typing = false; community::set_nick(settings_nickname(s_text)); }
-}
-void account_leave() { s_typing = s_read = false; }
+void account_leave() { s_read = false; }
 
 void account_shots(const std::wstring& dir, void (*frame)(), int& page) {
     const std::string had = g_settings.nickname;
@@ -233,21 +227,26 @@ void account_shots(const std::wstring& dir, void (*frame)(), int& page) {
     page = 3;
     shot(L"ask");
     s_text = "Lucky Luca";
-    s_typing = true;
+    ui::type_in(ID_ACC_FIELD);
     shot(L"ask_guest");
+    ui::pad_in_use(true); // chosen with a controller: the on-screen keyboard
+    ui::select(ID_ACC_FIELD);
+    ui::move(ui::MV_CHOOSE);
+    ui::snapshot(dir + L"launcher_keyboard_name.png", frame, 3);
+    ui::mouse_in_use();
     v.signing_in = true;
-    s_typing = false;
+    ui::type_in(0);
     shot(L"ask_browser");
     v.signing_in = false;
     v.signed_in = true;
     v.who = L"Mattia";
     s_text = "Mattia";
-    s_typing = true;
+    ui::type_in(ID_ACC_FIELD);
     shot(L"nickname");
     v.nick_error = L"Someone already has this nickname. Try another one.";
     shot(L"nickname_taken");
     v.nick_error.clear();
-    s_typing = false;
+    ui::type_in(0);
     v.nick = "Mattia";
     page = 7;
     shot(L"registered");

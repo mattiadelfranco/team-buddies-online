@@ -223,6 +223,7 @@ bool snapshot(const std::wstring& png, void (*frame)(), int frames) {
         rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         for (int i = 0; i < frames; i++) frame();
         s_snap = false;
+        detail::snapshot_drawn(png);
         s_rt = saved_rt;
         s_brush = saved_brush;
         IWICStream* st = nullptr;

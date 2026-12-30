@@ -263,7 +263,7 @@ static void open_saves() {
 }
 
 static bool s_text_input; // typed letters are wanted: Space is one of them, not a press of what is selected
-static void text_input(bool on) {
+static void text_input(bool on) { // after each frame: on while one of the ui's text fields is typed in
     s_text_input = on;
     plat::text_input(on);
 }
@@ -782,7 +782,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_DISC_ROW,
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
     ID_STORY_HD = 48, ID_AICLEAR,
-    ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
+    ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE, ID_LAUNCHER_SIZE, ID_LAUNCHER_FULL,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
@@ -1077,14 +1077,20 @@ static float key_hints(float left, float right, float middle) {
     const bool ps = pad && (icons == 1 || (icons == 0 && pad_look() == PAD_LOOK_PLAYSTATION));
     struct Hint { std::wstring sign, sign2, does; u32 colour; bool round; };
     std::vector<Hint> list;
-    if (pad) {
+    if (pad && ui::keyboard_open()) { // its keys, and the buttons that are keys of it
+        list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
+        list.push_back({ps ? L"\u25A1" : L"X", L"", T(L"Erase"), ps ? 0xFFC65BB5 : 0xFF2E6FD9, true});
+        list.push_back({ps ? L"\u25B3" : L"Y", L"", T(L"Space"), ps ? 0xFF2F9E8A : 0xFFD99A1C, true});
+        list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
+        list.push_back({ps ? L"Options" : L"Menu", L"", T(L"Done"), 0xFFF4F1E6, false});
+    } else if (pad) {
         list.push_back({L"\u271A", L"", T(L"Navigate"), 0xFFF4F1E6, false});
         list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
         list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
         if (!s_room && !ui::popup_open()) list.push_back({ps ? L"L1" : L"LB", ps ? L"R1" : L"RB", T(L"Section"), 0xFFF4F1E6, false});
     } else {
         list.push_back({L"\u2190\u2191\u2193\u2192", L"", T(L"Navigate"), 0xFFF4F1E6, false});
-        list.push_back({T(L"Enter"), L"", T(L"Choose"), 0xFFF4F1E6, false});
+        list.push_back({T(L"Enter"), L"", ui::keyboard_open() ? T(L"Done") : T(L"Choose"), 0xFFF4F1E6, false});
         list.push_back({L"Esc", L"", T(L"Back"), 0xFFF4F1E6, false});
     }
     const float sign_h = 26, gap = 22;
@@ -1113,6 +1119,12 @@ static float key_hints(float left, float right, float middle) {
         x += w + gap;
     }
     return width + 16;
+}
+
+// The on-screen keyboard, and over it what the controller's buttons do there
+static void keyboard_draw() {
+    const Rc k = ui::keyboard();
+    if (k.w > 0 && ui::selection_shows()) key_hints(k.x, k.r(), k.y - 30);
 }
 
 static void footer() {
@@ -1420,7 +1432,6 @@ static void solo_open(const std::string& level = "") {
 }
 static void page_solo() {
     using namespace ui;
-    plat::text_input(false);
     if (solo_here() || (s_room && s_rv.solo)) {
         page_room();
         return;
@@ -1483,7 +1494,14 @@ static void reset_tab() {
     Settings& s = g_settings;
     switch (s_tab) {
     case 0: s.scale = d.scale; s.anti_aliasing = recommended_aa(); s.frame_rate = d.frame_rate; break;
-    case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
+    case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale;
+            s.launcher_size = d.launcher_size;
+            plat::size_changed();
+#ifndef _WIN32
+            s.launcher_fullscreen = d.launcher_fullscreen;
+            plat::fullscreen(s.launcher_fullscreen);
+#endif
+            break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; the language and the reports are the player's answers, not settings gone wrong
         s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
@@ -1812,7 +1830,11 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 || s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6; // Display and Controls have 8 rows, Game 7
+#ifdef _WIN32 // Display has the launcher's size after the game's 8 rows, and its full screen where it has one; Controls 8, Game 7
+    s_rows = s_tab == 1 ? 9 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+#else
+    s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+#endif
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1942,6 +1964,29 @@ static void page_settings() {
                 save();
             }
         }
+        { // the launcher's own: one layout, drawn larger (window_size.h)
+            const std::vector<std::wstring> sizes = {T(L"Automatic"), T(L"Normal"), T(L"Large"), T(L"Larger")};
+            int v = std::clamp(s.launcher_size, 0, 3);
+            const wchar_t* const sub = v == LAUNCHER_SIZE_AUTO ? T(L"Bigger by itself when the launcher fills a large screen, as a TV")
+                                     : v == LAUNCHER_SIZE_NORMAL ? T(L"The launcher's own size, as it has always been")
+                                     : T(L"Bigger text and buttons, for a TV or a screen far away");
+            if (dropdown(ID_LAUNCHER_SIZE, row(8, T(L"Launcher size"), sub, 200), sizes, v)) {
+                s.launcher_size = v;
+                save();
+                plat::size_changed();
+            }
+        }
+#ifndef _WIN32
+        {
+#ifdef __APPLE__ // macOS keeps F11 for itself
+            const wchar_t* const sub = T(L"The launcher takes the whole screen");
+#else
+            const wchar_t* const sub = T(L"The launcher takes the whole screen (F11)");
+#endif
+            bool full = s.launcher_fullscreen;
+            if (toggle(ID_LAUNCHER_FULL, row(9, T(L"Launcher in full screen"), sub, 52), full)) app_fullscreen(full);
+        }
+#endif
         break;
     }
     case 2: {
@@ -2147,7 +2192,6 @@ static void online_tick() {
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
     const bool page = s_page == 3;
     const bool want = page && (s_room ? quick_wait : !s_game);
-    if (!s_room || s_rv.solo) text_input(s_set_open || (page && !s_game) || (s_page == 6 && community_typing()) || (s_page == 7 && account_typing()));
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);
@@ -2202,12 +2246,10 @@ static std::string s_rules_sent; // the "rules ..." line the game has, as s_pick
 static unsigned long long s_rules_at;
 
 static std::string s_chat;       // the room's chat line being typed (shared/chat_text.h; chat_section)
-static bool s_chat_on = true;    // keys go to it
 static void battles_known();
 static void room_ended() {
     if (!s_room) return;
     s_chat.clear();
-    s_chat_on = true;
     s_pick_sent.clear(); // a new room's game hears the choice again (the choice itself stays)
     s_rules_sent.clear();
     s_room = false;
@@ -2898,13 +2940,6 @@ static void set_open_new(const std::vector<int>& from) {   // starting from what
     }
     set_open(set);
 }
-static void set_char(wchar_t c) {   // its name takes the keys
-    if (s_set_slot >= 0) return;
-    std::string& name = s_set_edit.name;
-    if (c == L'\b') { if (!name.empty()) name.pop_back(); }
-    else if (c >= L' ' && c <= L'~' && name.size() < kSetName && !(c == L' ' && name.empty())) name += (char)c;
-    plat::redraw();
-}
 static int set_new_weapons(const ToySet& set) {
     std::vector<int> fresh;
     for (const int toy : set_toys(set))
@@ -3005,9 +3040,10 @@ static void set_draw() {
     text(s_set_edit.file.empty() ? T(L"New set") : T(L"Change the set"), {p.x + 28, p.y + 14, 300, 32}, F_TITLE_LARGE, col::on_surface);
     if (icon_button(ID_SET_CLOSE, {p.r() - 60, p.y + 14, 44, 44}, ic::close) || in.escape) { s_set_open = false; in.escape = false; request_frame(); return; }
     text(T(L"Name"), {p.x + 28, p.y + 56, 60, 38}, F_LABEL, col::on_surface);
-    const Rc field = {p.x + 88, p.y + 56, 300, 38};
-    look::field(field, true);
-    text(plat::from_utf8(s_set_edit.name) + L"|", {field.x + 12, field.y, field.w - 24, field.h}, F_BODY, col::on_surface);
+    Field named;   // its name takes the keys
+    named.most = (int)kSetName;
+    named.always = true;
+    text_field(ID_SET_NAME, {p.x + 88, p.y + 56, 300, 38}, s_set_edit.name, named);
     const std::vector<std::wstring> pads = {T(L"Every pad"), T(L"3 x 3 pads")};
     const float pads_w = segmented_width(pads);
     segmented(ID_SET_PADS, {p.r() - 28 - pads_w, p.y + 57, pads_w, 36}, pads, s_set_pads);
@@ -3670,12 +3706,12 @@ static void chat_section(Rc r, const RoomView& v) {
         if (button_tonal(ID_ONL_EMOTE + i, {x, log.b() + 8, ws[i] + extra, qh}, T(kEmote[i]), 0, v.stage == 4)) room_link_send(("emote " + std::to_string(i + 1)).c_str());
         x += ws[i] + extra + 6;
     }
-    if (clicked(ID_ONL_CHAT, in)) s_chat_on = true;
-    look::field(in, s_chat_on);
-    const bool typed = !s_chat.empty() || s_chat_on;
-    std::wstring line = typed ? plat::from_utf8(s_chat) + (s_chat_on ? L"|" : L"") : T(L"Say something");
-    while (typed && line.size() > 1 && text_width(line, F_BODY) > in.w - 24) line.erase(0, 1); // its end shows
-    text(line, {in.x + 12, in.y, in.w - 24, in.h}, F_BODY, typed ? col::on_surface : col::on_surface_variant);
+    Field chat;   // the keys go to it; with a controller, things to say at once
+    chat.most = (int)chat_text::LETTERS;
+    chat.latin = chat.always = true;
+    chat.hint = T(L"Say something");
+    chat.phrases = {L"GG", T(L"Ready?"), T(L"Wait"), T(L"Thanks"), T(L"Good luck"), T(L"One more?")};
+    if (text_field(ID_ONL_CHAT, in, s_chat, chat) & ENTERED) chat_send();
     if (button_tonal(ID_ONL_SEND, {in.r() + 8, in.y, 44, ih}, L"", ic::send, !s_chat.empty() && chat_live(v))) chat_send();
 }
 
@@ -4185,25 +4221,9 @@ static void page_room() {
     chat_section({rin.x, from, rin.w, rin.b() - from}, v);
 }
 
-void app_char(wchar_t c) {
-    if (s_dlg || question_shows() || s_kick_ask || kicked_shows()) return; // a pop-up is over the page
-    if (s_set_open) { set_char(c); return; }
-    if (s_page == 3 && s_room && !s_rv.solo) { // the room's chat (the game runs in the background meanwhile)
-        if (!s_chat_on) return;
-        if (c == L'\b') chat_text::drop_last(s_chat);
-        else chat_text::add(s_chat, (char32_t)c);
-        plat::redraw();
-        return;
-    }
-    if (s_page == 6) { community_char(c); return; }
-    if (s_page == 7 || (s_page == 3 && account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER)) { account_char(c); return; }
-    if (s_page != 3 || s_game) return;
-    if (c == L'\b') { if (!s_code.empty()) s_code.pop_back(); }
-    else if (c < 128) {
-        const char u = (char)towupper(c);
-        static const char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // tbm::CODE_ALPHABET
-        if (u && strchr(kAlphabet, u) && s_code.size() < 5) s_code += u;
-    }
+void app_char(wchar_t c) {   // for the text field typed in (ui.h), which knows what it takes
+    ui::pad_in_use(false);
+    ui::type_char(c);
     plat::redraw();
 }
 
@@ -4291,18 +4311,18 @@ static void online_ways(float cx, float cw, float y, bool on) {
     if (button_tonal(ID_ONL_PRIVATE, {b.x + 14 + half + 8, b.b() - 60, half, 42}, T(L"Private"), ic::lock, on)) online_go({"--room"});
     board_card(c, ic::key, T(L"Join with a code"), T(L"Type the five letters your friend sent you."));
     const float jw = 64, bw = (c.w - 28 - jw - 8 - 4 * 3) / 5;
-    for (int i = 0; i < 5; i++) {
-        const Rc k = {c.x + 14 + i * (bw + 3), c.b() - 60, bw, 38};
-        look::field(k, (int)s_code.size() == i && on, 8);
-        if (i < (int)s_code.size()) text(std::wstring(1, (wchar_t)s_code[i]), k, F_HEAD, col::on_surface, A_CENTER);
-    }
-    if (button_filled(ID_ONL_JOIN, {c.r() - 14 - jw, c.b() - 60, jw, 42}, T(L"Join"), 0, on && s_code.size() == 5)) online_go({"--code", s_code});
+    Field code;   // typed without being chosen; Enter joins
+    code.most = code.cells = 5;
+    code.alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // tbm::CODE_ALPHABET
+    code.upper = code.always = true;
+    code.enabled = !s_game;
+    const bool enter = text_field(ID_ONL_CODE, {c.x + 14, c.b() - 60, 5 * bw + 4 * 3, 38}, s_code, code) & ENTERED;
+    if ((button_filled(ID_ONL_JOIN, {c.r() - 14 - jw, c.b() - 60, jw, 42}, T(L"Join"), 0, on && s_code.size() == 5) || (enter && on)) && s_code.size() == 5) online_go({"--code", s_code});
 }
 
 static void page_online() {
     using namespace ui;
     if (s_room && !s_rv.solo) { // the waiting room of the game started from here: the chat takes the keys
-        text_input(s_chat_on || s_set_open);
         page_room();
         return;
     }
@@ -5759,6 +5779,7 @@ static void draw() {
     if (disc_question_shows()) disc_question();
     else if (problem_question_shows()) problem_question();
     update_dialog();
+    keyboard_draw();         // a controller's keys, for the text field it chose
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
     ui::selection_off(true); // its buttons are the mouse's
     title_bar();
@@ -5768,11 +5789,11 @@ static void draw() {
     ui::popups();
     snackbar();
     ui::end_frame();
+    text_input(ui::typing());
 }
 
 // ---------------------------------------------------------------- test harness snapshots
 // the mouse moves: the selection that the keys of a picture before brought is gone
-static void shots_mouse() { ui::in.mx = ui::in.mx == 1 ? 2.0f : 1.0f; ui::in.my = 1; }
 // TB_LAUNCHER_SHOTS_KEYS=ddrc: a picture again after those moves of the selection (l r u d, n next, c choose, b back, m main)
 static void shots_keys(const std::wstring& dir, const std::wstring& name) {
     const char* keys = getenv("TB_LAUNCHER_SHOTS_KEYS");
@@ -5781,7 +5802,23 @@ static void shots_keys(const std::wstring& dir, const std::wstring& name) {
     for (const char* k = keys; *k; k++)
         if (const char* at = strchr("lrudn...cbm", *k)) { ui::move((ui::Move)(at - "lrudn...cbm")); count++; }
     ui::snapshot(dir + L"launcher_" + name + L"_keys.png", draw, count + 2);
-    shots_mouse();
+    ui::mouse_in_use();
+}
+// the on-screen keyboard of a text field of the page just drawn, as a controller's A on it opens it, and after these moves
+static void shots_keyboard(const std::wstring& dir, const wchar_t* name, int field, const char* keys = "") {
+    const std::wstring file = dir + L"launcher_keyboard_" + name + L".png";
+    ui::snapshot(file, draw, 1); // the mouse's last move is taken: it would put the controller aside
+    s_pad_last = true;
+    ui::pad_in_use(true);
+    ui::select(field);
+    ui::move(ui::MV_CHOOSE);
+    int count = 1;
+    for (const char* k = keys; *k; k++)
+        if (const char* at = strchr("lrudn...cbm", *k)) { ui::move((ui::Move)(at - "lrudn...cbm")); count++; }
+    ui::snapshot(file, draw, count + 2);
+    ui::type_in(0);
+    s_pad_last = false;
+    ui::mouse_in_use();
 }
 // the seats of a room online: every way the players, the computer teams and the map's bases can be
 static void seat_shots(const std::wstring& dir, float w, float h) {
@@ -5938,7 +5975,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     ui::W = kWinW;
     ui::H = kWinH;
     int w = 0, h = 0; // TB_LAUNCHER_SHOTS_SIZE=1600x1000: in a window of that size
-    if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) { ui::W = std::max(kWinW, (float)w); ui::H = std::max(kWinH, (float)h); }
+    if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) {
+        // as a window that fills a screen of that size: with the zoom of the launcher's size (launcher_size), so a 1920x1080
+        // TV's picture comes out as on the TV, 1280 x 720 DIPs drawn 1.5 times larger
+        float zoom = winsize::fit((float)w, (float)h, 0, 0, g_settings.launcher_size).zoom;
+        if (g_settings.launcher_size == LAUNCHER_SIZE_AUTO) zoom = winsize::filled_zoom((float)w, (float)h, zoom);
+        ui::W = std::max(kWinW, std::floor((float)w / zoom));
+        ui::H = std::max(kWinH, std::floor((float)h / zoom));
+    }
     struct S { int page, tab; const wchar_t* name; } list[] = {
         {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"}, {1, TAB_STORY, L"settings_story"},
         {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"vs_computer"}, {8, 0, L"weapons"}};
@@ -6000,6 +6044,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_version = L"0.18.0";
         s_ids.proto = 34;
         ui::snapshot(dir + L"launcher_account_rooms.png", draw, 2);
+        s_code = "KQ7";
+        shots_keyboard(dir, L"code", ID_ONL_CODE, "dr");
+        s_code.clear();
         s_room = true;
         s_rv = RoomView();
         s_rv.heard = s_rv.host = s_rv.can_start = true;
@@ -6012,6 +6059,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_account_room6.png", draw, 2);
         s_rv.slots = 4;
         ui::snapshot(dir + L"launcher_account_room4.png", draw, 2);
+        s_chat = "See you on the bridge";
+        shots_keyboard(dir, L"chat", ID_ONL_CHAT, "ddr");
+        shots_keyboard(dir, L"chat_signs", ID_ONL_CHAT, "ddddrc");
+        s_chat.clear();
         s_room = false;
         s_rv = RoomView();
         s_disc.state = disc_was;
@@ -6442,7 +6493,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::move(ui::MV_NEXT);
         ui::move(ui::MV_RIGHT);
         ui::snapshot(dir + L"launcher_cd_ask_keys.png", draw, 4);
-        shots_mouse();
+        ui::mouse_in_use();
         disc_question_open(false, T(L"Disc image not found") + std::wstring(L": D:\\Games\\Team Buddies\\Team Buddies.cue"));
         ui::snapshot(dir + L"launcher_cd_ask_gone.png", draw, 2);
         disc_question_refused(L"", L"");
@@ -6462,7 +6513,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_reports_ask.png", draw, 2);
         ui::move(ui::MV_NEXT);
         ui::snapshot(dir + L"launcher_reports_ask_keys.png", draw, 3);
-        shots_mouse();
+        ui::mouse_in_use();
         problem_question_close();
         last_report_open(R"json({"format": 1, "kind": "slow", "where": "Example Graphics 600", "version": "0.20.0", "game": "battles", "system": "Windows 11 (26100)",
             "cpu": "Example Processor 5", "threads": 12, "ram_mb": 16087, "gpu": "Example Graphics 600", "gpu_driver": "32.0.15", "gpu_api": "DX12", "vram_mb": 4096,
@@ -6534,7 +6585,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     ui::move(ui::MV_NEXT);
     ui::move(ui::MV_LEFT);
     ui::snapshot(dir + L"launcher_update_dialog_focus.png", draw, 4);
-    shots_mouse();
+    ui::mouse_in_use();
     s_dlg_scroll = 10000;
     ui::snapshot(dir + L"launcher_update_dialog_scrolled.png", draw, 3);
     s_update_notes.clear();
@@ -6580,7 +6631,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     // the menus open: press and release on the field, then draw the menu
     static int step, menu_id;
     struct M { int tab, id; const wchar_t* name; bool screen; } menus[] = {
-        {0, ID_SCALE, L"menu"}, {0, ID_AA, L"menu_aa"}, {0, ID_FRAMERATE, L"menu_framerate"}, {1, ID_FSRES, L"menu_screen_res"},
+        {0, ID_SCALE, L"menu"}, {0, ID_AA, L"menu_aa"}, {0, ID_FRAMERATE, L"menu_framerate"}, {1, ID_FSRES, L"menu_screen_res"}, {1, ID_LAUNCHER_SIZE, L"menu_launcher_size"},
         {0, ID_SCALE, L"menu_scale_screen", true}};
     for (auto& m : menus) {
         ui::close_popup();
@@ -6727,6 +6778,16 @@ void app_start() {
 
 void app_draw() { draw(); }
 
+#ifndef _WIN32
+void app_fullscreen(bool on) {
+    if (g_settings.launcher_fullscreen != on) {
+        g_settings.launcher_fullscreen = on;
+        save();
+    }
+    plat::fullscreen(on);
+}
+#endif
+
 void app_window_size(int w, int h, bool maximized) {
     Settings& s = g_settings;
     if (maximized) { w = s.launcher_width; h = s.launcher_height; }
@@ -6746,14 +6807,15 @@ static void pad_tick() {
     if (here != (SDL_WasInit(SDL_INIT_GAMEPAD) != 0)) { if (here) SDL_InitSubSystem(SDL_INIT_GAMEPAD); else SDL_QuitSubSystem(SDL_INIT_GAMEPAD); }
     if (here) pad_presses(presses);
     if (presses.empty()) return;
-    const bool over = s_dlg || question_shows() || ui::popup_open(); // something is over the page: the sections wait
+    const bool over = s_dlg || question_shows() || ui::popup_open() || ui::keyboard_open(); // something is over the page: the sections wait
     for (const PadPress p : presses) {
         static const ui::Move moves[PAD_PRESSES] = {ui::MV_LEFT, ui::MV_RIGHT, ui::MV_UP, ui::MV_DOWN, ui::MV_CHOOSE, ui::MV_BACK, ui::MV_CHOOSE, ui::MV_CHOOSE,
-                                                    ui::MV_MAIN, ui::MV_SCROLL_UP, ui::MV_SCROLL_DOWN};
+                                                    ui::MV_MAIN, ui::MV_SCROLL_UP, ui::MV_SCROLL_DOWN, ui::MV_ERASE, ui::MV_SPACE};
         if (p == PAD_SECTION_BEFORE || p == PAD_SECTION_AFTER) { if (!over && !s_room) go_section(p == PAD_SECTION_BEFORE ? -1 : 1); }
         else ui::move(moves[p]);
     }
     s_pad_last = true;
+    ui::pad_in_use(true);
     plat::redraw();
 }
 
@@ -6793,29 +6855,19 @@ bool app_key_nav(int key) {
     if (key == NK_CHOOSE && s_text_input) return false; // Space is a letter of what is being typed
     static const ui::Move moves[] = {ui::MV_NEXT, ui::MV_PREV, ui::MV_LEFT, ui::MV_RIGHT, ui::MV_UP, ui::MV_DOWN, ui::MV_PAGE_UP, ui::MV_PAGE_DOWN, ui::MV_CHOOSE, ui::MV_BACK};
     s_pad_last = false;
+    ui::pad_in_use(false);
     ui::move(moves[key]);
     plat::redraw();
     return true;
 }
 
 void app_key_enter() {
-    if (s_set_open || s_kick_ask || kicked_shows()) return;
+    if (s_kick_ask || kicked_shows()) return;
     if (s_dlg || question_shows() || ui::popup_open()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's selected button
-    // Enter is what is being typed, if something is; else a click on what is selected
-    const bool sends = s_page == 3 ? (s_room && !s_rv.solo ? s_chat_on : s_code.size() == 5) : (s_page == 6 && community_typing()) || (s_page == 7 && account_typing());
-    if (ui::selection_shows() && !sends) { s_pad_last = false; ui::move(ui::MV_CHOOSE); plat::redraw(); return; }
-    if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
-        if (s_chat_on) chat_send();
-        plat::redraw();
-        return;
-    }
-    if (s_page == 3) { // the ONLINE page: Enter joins the room whose code is typed
-        if (account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER) { account_enter(account_app()); return; }
-        if (!s_room && s_code.size() == 5 && !g_settings.match_server.empty()) online_go({"--code", s_code});
-        return;
-    }
-    if (s_page == 6) { community_enter(); return; }
-    if (s_page == 7) { account_enter(account_app()); return; }
+    ui::pad_in_use(false);
+    // Enter is the text field's, if one is typed in (it says so to its page: text_field()); else a click on what is selected
+    if (ui::type_enter()) { plat::redraw(); return; }
+    if (ui::selection_shows()) { s_pad_last = false; ui::move(ui::MV_CHOOSE); plat::redraw(); return; }
     if (s_page == 0 && !ui::popup_open()) { if (story_has_disc()) play_story(); else if (may_start()) choose_disc(); }
 }
 
