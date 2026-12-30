@@ -388,6 +388,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 174: every battle has the larger limits; the battle's bytes lose the choice, and its lists lie elsewhere
 // 175: only games of the same version play together, betas too: the version is in the fingerprint of the game that the server and the
 //      host compare, so that no release has to raise this number for it
+//     the host's Lobby says the bases of the map it picked; no match starts with more players than those, and a Bomb Ball map always has
+//     all its teams; between battles it says what it picks
 const u16 PROTO = 175; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
