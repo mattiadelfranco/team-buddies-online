@@ -100,7 +100,7 @@ void netplay_dialog() {
     child(s_dlg, "EDIT", std::to_string(g_settings.online_port).c_str(), ES_NUMBER | WS_TABSTOP, 140, 102, 80, 24, ID_PORT);
     child(s_dlg, "STATIC",
           "The waiting room opens in the game; the host starts once 2 to 6 players are in. Everyone needs the same "
-          "disc image and the same version of this port. The host's router port is opened automatically when "
+          "version of this port; the disc is not needed. The host's router port is opened automatically when "
           "it supports UPnP; otherwise forward the UDP port to the host's PC.",
           SS_LEFT, 16, 136, 420, 70, 0);
     child(s_dlg, "BUTTON", "Start", BS_DEFPUSHBUTTON | WS_TABSTOP, 236, 216, 96, 30, ID_START);
