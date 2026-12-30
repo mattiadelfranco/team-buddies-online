@@ -540,6 +540,10 @@ bool room_link_poll(RoomView& v) {
         else if (k == "stars") tbmap::stars_from_text(val, r.stars);
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);
+        else if (k == "kick") {
+            const std::vector<std::string> ids = split(val, ',');
+            for (size_t j = 0; j < ids.size() && j < std::size(r.kick); j++) r.kick[j] = (uint32_t)strtoul(ids[j].c_str(), nullptr, 10);
+        }
         else if (k == "regs") { // an older game does not say: guests
             int reg[6] = {};
             parse_list(val, reg);

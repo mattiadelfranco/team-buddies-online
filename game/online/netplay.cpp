@@ -589,6 +589,7 @@ std::string s_title;           // guarded: the window title the lobby wants (the
 std::string s_title_shown;     // game thread
 std::thread s_worker;
 std::atomic<bool> s_cancel{false}, s_start_req{false}, s_worker_done{false};
+std::atomic<u32> s_kick_req{0};  // the player (Hello.id) that the host puts out of the room, not asked for yet
 std::atomic<int> s_emote_req{0}; // quick chat this machine's player asked for (1..EMOTE_COUNT), not sent yet
 std::mutex s_chat_mtx;
 std::deque<std::string> s_chat_req;  // typed chat this machine's player asked for, not sent yet (s_chat_mtx)
@@ -852,6 +853,8 @@ struct Match {
     u32 last_battle;       // BATTLE
     int pass_n;            // which pass the last IDENT carried (s_pass_n)
     tbm::Names names;      // who plays, as the server knows it (h.type 0: it did not say)
+    u8 host_can;           // tbm::HostCan: what this server does for a room's host
+    u32 kicked;            // the player (Hello.id) that the last KICKED says is out
     tbm::RoomAbout other;  // what the room that refused this game runs (h.type 0: the server did not say)
 };
 Match s_mm;
@@ -925,6 +928,17 @@ void mm_about() { // the host, for the room list and for who can't come in
     q.room = s_mm.room;
     q.slot = s_mm.slot;
     q.about = my_about();
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
+}
+void mm_kick(u32 id) { // the host: that player out of the room, for good
+    tbm::KickReq q;
+    mm_hdr(q, tbm::T_KICK);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.id = id;
     mm_sign(q);
     mm_raw(&q, sizeof q);
 }
@@ -1023,6 +1037,14 @@ void mm_packet(const u8* buf, int n) {
         tbm::Names w;
         memcpy(&w, buf, sizeof w);
         if (s_mm.joined && w.room == s_mm.room) s_mm.names = w;
+    } else if (h.type == tbm::T_HOST_CAN && n == (int)sizeof(tbm::HostCanDo)) {
+        tbm::HostCanDo can;
+        memcpy(&can, buf, sizeof can);
+        if (s_mm.joined && can.room == s_mm.room) s_mm.host_can = can.what;
+    } else if (h.type == tbm::T_KICKED && n == (int)sizeof(tbm::Kicked)) {
+        tbm::Kicked k;
+        memcpy(&k, buf, sizeof k);
+        if (s_mm.joined && k.room == s_mm.room) s_mm.kicked = k.id;
     } else if (h.type == tbm::T_ROOM_ABOUT && n == (int)sizeof(tbm::RoomAbout)) { // the error follows
         memcpy(&s_mm.other, buf, sizeof s_mm.other);
         s_mm.other.about = tbm::about_clean(s_mm.other.about);
@@ -1395,6 +1417,7 @@ const char* mm_fatal() {
     case tbm::ERR_LIMIT: return "Too many tries from your connection. Wait a minute and try again.";
     case tbm::ERR_ROOM_CLOSED: return "The room was closed (the host left).";
     case tbm::ERR_LOBBY_EXPIRED: return "The room was closed: its match didn't start in time. Make a new room.";
+    case tbm::ERR_KICKED: return tbm::KICKED_WORDS;
     case tbm::ERR_NOT_MEMBER: return "The matchmaking server lost track of you (connection problem). Try again.";
     case tbm::ERR_NEED_PLAYERS: s_mm.start = false; break; // only players who joined by address: nothing to close
     default: break;
@@ -1631,6 +1654,48 @@ void reject(const sockaddr_in& to, const char* why, bool mismatch = false, u8 sa
     send_to(r, to);
     plog("netplay: refused a player from %s: %s\n", addr_str(to).c_str(), why);
 }
+// to a player the host put out, in case the server's word did not reach it
+void say_kicked(const sockaddr_in& to) {
+    Reject r;
+    init_hdr(r, P_REJECT);
+    snprintf(r.reason, sizeof r.reason, "%s", tbm::KICKED_WORDS);
+    send_to(r, to);
+}
+// The players the host puts out of its room (netplay_kick). The server does it, so that they stay out; the room here follows
+// when it says so, or without its word when none comes: it does not know a player who joined by address.
+class KickedPlayers {
+public:
+    void add(u32 id) {
+        if (id && !has(id)) all.push_back({id, now_ms()});
+    }
+    bool has(u32 id) const {
+        return std::any_of(all.begin(), all.end(), [&](const One& one) { return one.id == id; });
+    }
+    bool is_out(u32 id) const {
+        return std::any_of(all.begin(), all.end(), [&](const One& one) { return one.id == id && one.out; });
+    }
+    bool waits() const {
+        return std::any_of(all.begin(), all.end(), [](const One& one) { return !one.out; });
+    }
+    void tick(u32 now) {
+        constexpr u32 ASK_AGAIN_MS = 300, GIVE_UP_MS = 4000; // the server knows a new player's id within 2 s (mm_ident)
+        for (One& one : all) {
+            if (one.out) continue;
+            one.out = s_mm.kicked == one.id || now - one.since > GIVE_UP_MS;
+            if (one.out || (one.asked && now - one.asked < ASK_AGAIN_MS)) continue;
+            mm_kick(one.id);
+            one.asked = now;
+        }
+    }
+
+private:
+    struct One {
+        u32 id, since, asked = 0; // since, asked: ms; asked 0: not yet
+        bool out = false;
+        One(u32 id, u32 since) : id(id), since(since) {}
+    };
+    std::vector<One> all;
+};
 // the chunks of a file that were asked for
 void send_chunks(const std::vector<u8>& file, const PackNeed& pn, const sockaddr_in& to) {
     int sent = 0;
@@ -1686,6 +1751,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
         for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) for (int i = 0; i < 3; i++) send_to(bye, cl[k].addr);
     };
     s_start_req = false;
+    s_kick_req = 0;
+    KickedPlayers kicked;
     names_publish(nullptr, 0);
     char my_name[NAME_BYTES];
     name_put(my_name, g_settings.nickname);
@@ -1728,7 +1795,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             count = 1;
             ready = 1;
             for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) { count++; ready += cl[k].ready; }
-            can_start = count >= 2 && ready == count;
+            can_start = count >= 2 && ready == count && !kicked.waits();
             if (can_start && count > 4) { // the game's own maps have four bases at most: a custom level with enough, or no start
                 const BattleSetup b = netplay_battle_pick();
                 can_start = b.on && launcher_battle_fits(b, count);
@@ -1746,7 +1813,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
             L.count = count;
             L.me = 0;
             L.can_start = can_start;
+            L.can_kick = s_mm.on && (s_mm.host_can & tbm::HOST_CAN_KICK);
             for (int k = 0; k < MAX_PLAYERS; k++) {
+                L.id[k] = k && k < count ? cl[k].id : 0;
                 L.slot[k] = k == 0 ? LOBBY_SLOT_READY : k >= count ? LOBBY_SLOT_EMPTY : cl[k].ready ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k > 0 && k < count && cl[k].ready && cl[k].r.rtt_host != NO_RTT ? cl[k].r.rtt_host : -1;
             }
@@ -1786,6 +1855,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             const u8 type = buf[4];
             if (type == P_HELLO && n >= (int)offsetof(Hello, build)) {
                 Hello hi = read_pkt<Hello>(buf, n);
+                if (kicked.is_out(hi.id)) { say_kicked(from); continue; }
                 // matchmaking: a player tries all of this host's addresses (LAN, public, relay) and keeps the one
                 // that answers first; the address its HELLOs come from last is the one it uses
                 if (!k && s_mm.on)
@@ -1865,6 +1935,15 @@ bool host_session(int port, int forced_delay, u64 disc) {
         if (chat_next(0, t)) // its typed chat
             if (chat_show(0, t, 0))
                 for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) send_to(chat_pkt(0, t), cl[k].addr);
+        if (const u32 id = s_kick_req.exchange(0)) kicked.add(id);
+        kicked.tick(now);
+        for (int k = 1; k < MAX_PLAYERS; k++)
+            if (cl[k].used && kicked.is_out(cl[k].id)) {
+                plog("netplay: player %d is put out of the room by its host\n", k + 1);
+                say_kicked(cl[k].addr);
+                cl[k].used = false;
+                rev++; last_lobby = 0;
+            }
         // a client that went silent has gone; the others move up so the players stay 1..n
         for (int k = 1; k < MAX_PLAYERS; k++)
             if (cl[k].used && now - cl[k].last_rx > PEER_TIMEOUT) {
@@ -3808,6 +3887,7 @@ LobbyInfo netplay_lobby() {
 }
 
 void netplay_lobby_start() { s_start_req = true; }
+void netplay_kick(u32 id) { s_kick_req = id; }
 void netplay_set_battle(const BattleSetup& b) { std::lock_guard<std::mutex> lk(s_pick_mtx); s_battle_pick = b; }
 BattleSetup netplay_battle() { return s_active ? s_battle : BattleSetup{}; }
 void netplay_set_rules(const MatchRules& r) { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules_pick = r; s_rules_picked = true; }
