@@ -781,6 +781,7 @@ int text_field(int id, Rc r, std::string& value, const Field& how) {
     const float room = r.w - how.left - how.right;
     while (typed && line.size() > 1 && text_width(line, F_BODY) > room) line.erase(0, 1); // its end shows
     text(line, {r.x + how.left, r.y, room, r.h}, F_BODY, typed ? (how.ink ? how.ink : col::on_surface) : (how.hint_ink ? how.hint_ink : col::on_surface_variant));
+    if (lit && w.empty()) text(how.hint, {r.x + how.left + 8, r.y, room - 8, r.h}, F_BODY, how.hint_ink ? how.hint_ink : col::on_surface_variant); // past the mark
     return did;
 }
 

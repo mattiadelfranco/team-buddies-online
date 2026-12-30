@@ -77,10 +77,10 @@ const Strips& arrow_with(const HdButton* button) {
 
 const Strips* made_thing(int picture, int x, int z) {
     int team = 0;
-    const ToyPicture its = build_hud_rising(picture, x, z, team);
-    if (its.toy < 0) return nullptr;
-    const std::string name = "item " + std::to_string(its.toy) + " " + its.name + " " + std::to_string(its.number) + " " + std::to_string(team);
-    return &drawing_of(name, POINTS, [&](VecPic& drawing, float at_x, float at_y) { hd_item(drawing, its, at_x - HALF, at_y - HALF, POINTS, team); });
+    const int toy = build_hud_rising(picture, x, z, team);
+    if (toy < 0) return nullptr;
+    const std::string name = "item " + std::to_string(toy) + " " + std::to_string(team);
+    return &drawing_of(name, POINTS, [&](VecPic& drawing, float at_x, float at_y) { hd_item(drawing, toy, at_x - HALF, at_y - HALF, POINTS, team); });
 }
 
 const Strips& order(HdOrder order) {

@@ -652,6 +652,8 @@ W(L"These piles are on every map.", L"Queste pile ci sono su ogni mappa.", L"Est
 W(L"These piles are only on maps with 3 x 3 pads, which the level editor makes.", L"Queste pile ci sono solo sulle mappe con pedane 3 x 3, che si fanno nel level editor.", L"Estos montones solo están en los mapas con plataformas 3 x 3, que se hacen en el level editor.")
 W(L"Weapons only: the Buddies start the battle with this one.", L"Solo armi: i Buddy cominciano la battaglia con questa.", L"Solo armas: los Buddies empiezan la batalla con esta.")
 W(L"Buddies only: teams start the battle with this one.", L"Solo Buddy: le squadre cominciano la battaglia con questo.", L"Solo Buddies: los equipos empiezan la batalla con este.")
+W(L"Search by name", L"Cerca per nome", L"Buscar por nombre")
+W(L"Nothing has that name here.", L"Qui niente ha questo nome.", L"Aquí no hay nada con ese nombre.")
 W(L"Choose what this pile builds.", L"Scegli cosa costruisce questa pila.", L"Elige qué construye este montón.")
 W(L"Missing: choose another", L"Manca: scegline un'altra", L"Falta: elige otra")
 W(L"New weapons: {0} of 4", L"Armi nuove: {0} di 4", L"Armas nuevas: {0} de 4")

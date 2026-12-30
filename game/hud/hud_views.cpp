@@ -330,7 +330,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                     pods.back().hot = q.place >= 0 && q.place == hot && !q.picture.steered;
                     pods.back().number = orders.numbered && q.place >= 0 ? q.place + 1 : 0;
                     pods.back().chosen = q.place >= 0 && !q.picture.steered && (orders.gold >> q.place & 1);
-                    if (q.toy >= 0) pods.back().toy = build_hud_toy_picture(q.toy);
+                    if (q.toy >= 0) pods.back().toy = q.toy;
                 }
                 hd_pods(s.p, pod_unit, pods);
                 s.o.version++;
@@ -383,7 +383,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 if (v.team.free_build) { box(); hd_icon(s.p, HD_GLOBE, (x + 12) * u, 12 * u, 68 * u); x += 108; }
                 if (building > 0) {
                     box();
-                    if (const ToyPicture its = build_hud_item_picture(building); its.toy >= 0) hd_item(s.p, its, (x + 12) * u, 12 * u, 68 * u, its_team);
+                    if (const int toy = build_hud_item_toy(building); toy >= 0) hd_item(s.p, toy, (x + 12) * u, 12 * u, 68 * u, its_team);
                 }
                 s.o.version++;
             }

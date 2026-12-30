@@ -197,7 +197,7 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
         // the picture of row i: the crate, else the item's, or its number while the map is not loaded
         auto item = [&](int i, int x, int y) {
             if (i == 0) hd_icon(p, HD_CRATE, (float)x + pad, (float)y + pad, (float)C);
-            else if (icons.row[i].toy >= 0) hd_item(p, icons.row[i], (float)x + pad, (float)y + pad, (float)C, v.team);
+            else if (icons.row[i] >= 0) hd_item(p, icons.row[i], (float)x + pad, (float)y + pad, (float)C, v.team);
             else {
                 const std::string t = std::to_string(i);
                 vec_text(p, t, x + (cell - vec_text_width(t, 48 * u)) / 2, y + cell * 0.68f, 48 * u, 9 * u);

@@ -29,6 +29,7 @@
 - **Online, the host says whether orders with the mouse can be given**: *Orders with the mouse* in the room's rules, on at first. Each player
   orders the Buddies of their own team. Online: every player needs this version.
 
+- **Search by name** when you choose what a pile of a set builds: type part of a name in the launcher's language, accents or not.
 ### Changed
 - **Your maps are listed with the newest first**, and each says when it was made or downloaded. *Order by* puts first those you updated or played
   last instead, or lists them by name, on the *Maps* page and where you choose a map for a battle. The launcher remembers it.
@@ -49,6 +50,10 @@
   What each key and button does is chosen in *Settings*, *Buttons* alone. Online: every player needs this version.
 
 ### Fixed
+- **Every weapon, vehicle and Buddy has its own picture** in the launcher, the level editor and the battle's display. Seven turrets, the
+  Super Shotgun and Laser Eyes had a Buddy's head, many tanks the plain tank's, and four grenades a mine's. The better version of a thing has a
+  white rim. A turret that the crates build shows in the build boxes too, instead of a number.
+- When you choose what a pile of a set builds, the names are written in full.
 - **After a battle, the others in the room see what the host picks for the next one**: map, type, limit, everything. It stayed at the battle before.
 - A map that you do not have shows with its own name while the host picks it, not with another map's. After a battle on a custom map, the host is offered only
   the maps that everyone in the match can play.
