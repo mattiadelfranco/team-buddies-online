@@ -47,6 +47,7 @@ int platform_private_mb();
 
 void fps_frame_presented() {
     timing_picture();
+    session_watch_picture();
     static const long long hz = plat_tick_hz();
     const long long now = plat_ticks();
     s_presents.hit(now);

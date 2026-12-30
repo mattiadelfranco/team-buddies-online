@@ -64,6 +64,7 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out); // online: the nic
 const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot); // the battle's MENU button, above health and ammo
 bool hud_modern_panel(); // the list of who plays is shown, online with the pings: the ping chip is not
 const char* present_backend();               // what draws the window, for the FPS counter: "DX12", "VULKAN"
+int graphics_memory_mb();                    // the graphics card's own memory, MB; 0: cannot say
 int present_vram_mb();                       // video memory this process uses, MB; -1: cannot say
 
 // --- notice.cpp: short messages over the picture (a chip at the top of the window, a few seconds) ---

@@ -248,6 +248,10 @@ void settings_load(const std::string& path) {
     // up to 0.19 the song followed the game's volume: who comes from there hears it as loud as before
     s.launcher_music_volume = Settings{}.launcher_music_volume * std::clamp(s.volume, 0, 100) / 100;
     I("launcher_music_volume", s.launcher_music_volume);
+    if (kv.count("problem_reports")) {
+        const std::string& v = kv["problem_reports"];
+        s.problem_reports = v == "yes" ? REPORTS_YES : v == "no" ? REPORTS_NO : REPORTS_ASK;
+    }
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
     if (kv.count("weapon_set")) s.weapon_set = kv["weapon_set"];
     if (kv.count("buddy_pack")) s.buddy_pack = kv["buddy_pack"];
@@ -421,6 +425,7 @@ bool settings_save(const std::string& path) {
         f << "fast_loading = " << b(s.fast_loading) << "\n";
         f << "; the launcher looks for a newer release on GitHub when it opens\n";
         f << "check_updates = " << b(s.check_updates) << "\n";
+        f << "problem_reports = " << (s.problem_reports == REPORTS_YES ? "yes" : s.problem_reports == REPORTS_NO ? "no" : "ask") << "\n";
         f << "; the launcher's window as it was left (0: its own size)\n";
         f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
         f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";

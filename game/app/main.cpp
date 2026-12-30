@@ -161,6 +161,7 @@ int main(int argc, char** argv) {
         if (!g_renderer) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
         hd_buddy_ahead();
     }
+    session_watch_start(argc, argv);
     netplay_start(argc, argv); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);
 
