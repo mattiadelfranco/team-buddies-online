@@ -18,6 +18,9 @@
 ### Fixed
 - The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.
 - Battles with many Buddies, planes and explosions are smoother: shadows are simpler where the ground is level, and marks and effects outside the picture are no longer drawn.
+- **Buddies that have lost their base go on the attack**: a computer's team without its base used to stand about and wave. Now they all go for
+  the nearest enemies and their bases. Whoever has no weapon takes one from the ground if there is one near, and fights with bare hands
+  if not. Your own team does the same while it builds by itself (*AUTO*).
 
 ## 0.20.0-beta1 - 2026-12-30
 
