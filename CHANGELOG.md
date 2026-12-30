@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta3 - 2026-12-31
 
 ### Added
 - **The launcher with a controller**: everything in the launcher can be done from the sofa. The d-pad or the stick moves a ring from
@@ -55,7 +55,7 @@
 - In the battle's menu a volume that is dragged with the mouse no longer changes the ones above and below it.
 - **The Death Ray turret goes quiet when it stops shooting.** Every shot left behind a hum that never ended, and after a dozen of them other sounds
   went missing. The same goes for every turret, vehicle and weapon that sounds for as long as it shoots: the sound ends when whoever
-  shoots lets go, gets out, dies or runs out of ammunition, and when the turret is destroyed.
+  shoots lets go, gets out, dies or runs out of ammunition, and when the turret is destroyed. Story Mode has the same fix: it is 0.19.2's game.
 - The effects and speech volumes of a battle count at once for the sounds that are playing too, not only for the next ones: at zero they are silent.
 - **A Buddy that drives can be told to fetch a crate.** He gave the order up at once, and went home with the first crate he ran over. He now
   brings the crate he was sent for, and with jobs in a queue he loads the next one while the vehicle has room. The computer's drivers too.
