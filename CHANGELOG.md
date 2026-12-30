@@ -9,6 +9,8 @@
 - Every line of `teambuddies.log` starts with the time, and the log says when a mission loads, waits for *Continue* and starts.
 
 ### Fixed
+- The game no longer **crashes before its first menu**, in the story and in battles, with a disc whose `.cue` file does not say where
+  the track begins (no `INDEX 01` line, or `INDEX 1`).
 - **Choosing the saved game** fits the window: the saved game, the new one and what can be done with it have a plate each, and the one in
   use a gold frame. In a wide window every menu's name and buttons are at the window's edge, no longer some way in.
 - The questions about **saving and loading** are drawn like the menus, large and in the middle.
