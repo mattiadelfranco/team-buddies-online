@@ -69,7 +69,6 @@ void quick_resolve() {
     q.battle.cpus = (u8)computers;
     q.battle.buddies = (u8)g_quick.buddies;
     q.battle.stars = g_quick.stars;
-    q.battle.more = g_quick.more != 0;
     // more teams than the record has (six.cpp, g_six): set at a machine reset, unseen as no picture was drawn yet
     q.teams_beyond = players + computers > TEAMS_IN_RECORD ? players + computers : 0;
     if (six_mixed_teams() != q.teams_beyond) {
@@ -112,7 +111,7 @@ void offline_battle_start() {
     plog("quick battle: started by the port\n");
 }
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -131,7 +130,6 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 92) : -1;   // 89 to 92: a weapon set's new ones
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
             else if (key == "stars") tbmap::stars_from_text(v, g_quick.stars);
-            else if (key == "more") g_quick.more = v == "1";
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }
         plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,

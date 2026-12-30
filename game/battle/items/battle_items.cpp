@@ -19,13 +19,13 @@
 namespace items {
 namespace {
 
-const u32 LIST = ra(0x800B5874u);                    // of the places in use (game_list); the items: items_at()
+const u32 LIST = ra(0x800B5874u);                    // of the places in use (game_list); the items: ITEM_UNITS
 
-u32 item_at(u32 place) { return items_at() + place * item::SIZE; }
+u32 item_at(u32 place) { return ITEM_UNITS + place * item::SIZE; }
 
 // ---------------------------------------------------------------- it begins and ends
 u32 take_item() {
-    if (game_list::used(LIST) >= items_most()) return 0;
+    if (game_list::used(LIST) >= ITEM_COUNT) return 0;
     const s16 place = (s16)lists::take(LIST);
     const u32 one = item_at((u32)place);
     item::list_place.set(one, place);
@@ -181,20 +181,20 @@ struct Item final : Thing {
 
 const Thing& ITEM = Item{ra(0x80053534u)};
 
-// ENG 80073498 (): once, when the game's code for battles is loaded: the list has no rows yet, and all are items,
-// of which none is there
-void prepare(CPU* c) {
-    constexpr u32 PLACES_OF_GAME = 48;
-    lists::forget_rows_of(LIST);
-    for (u32 place = 0; place < PLACES_OF_GAME; place++) {
+// ENG 80073498 (): once, before the first battle
+void prepare(CPU*) { lists::forget_rows_of(LIST); }
+
+// All places are items', and none is there
+void begin_battle() {
+    lists::lay_out_list(LIST, ITEM_COUNT);
+    lists::clear_words(ITEM_UNITS, ITEM_COUNT * item::SIZE);
+    for (u32 place = 0; place < ITEM_COUNT; place++) {
         const u32 one = item_at(place);
         lists::make_bare(one);
         physics::make_new(one + thing::BODY);
         thing::routines.set(one, ITEM.mark);
     }
 }
-
-void begin_battle() { lists::lay_out_list(LIST, item_places()); }
 
 // ENG 80071650 (): the weapons and the vehicles that the level has lying there from the start
 void lay_down_the_levels(CPU* c) {
@@ -214,7 +214,7 @@ void lay_down_the_levels(CPU* c) {
 }
 
 u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
-    if (game_list::used(LIST) >= items_most() || !a_toy || !may_lie_here(a_toy)) return 0;
+    if (game_list::used(LIST) >= ITEM_COUNT || !a_toy || !may_lie_here(a_toy)) return 0;
     return item_from_toy(c, a_toy, who, place);
 }
 

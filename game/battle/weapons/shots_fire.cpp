@@ -151,7 +151,7 @@ u32 angle_between(s32 count) {
 }
 
 u32 new_child(CPU* c, u32 child_type, u32 shooter) {
-    if (game_list::used(SHOTS_LIST) >= shots_most()) return 0;
+    if (game_list::used(SHOTS_LIST) >= SHOT_COUNT) return 0;
     const bool is_puddle = shot_type::kind(child_type) == shot_type::PUDDLE;
     const u32 child = is_puddle ? make_puddle(c, take_place(), true) : make(c, take_place(), true);
     if (!child) return 0;

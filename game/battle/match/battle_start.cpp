@@ -72,7 +72,7 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
     request.teams = record;
     battle_setup_write(request);
     for (u32 i = 0; i < TEAMS_BESIDE_THOSE; i++) g_more_stars[i] = battle.stars[TEAMS_WITH_STARS + i];
-    battle_pick(players + battle.cpus, battle.buddies, battle.more != 0);
+    battle_pick(battle.buddies);
 }
 
 void battle::wait_for_next() {

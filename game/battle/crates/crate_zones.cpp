@@ -1,7 +1,7 @@
 // crate_zones.cpp - the crate zones of a custom level with settings of its own ("zones", custom_levels.cpp zones_levels) drop
 // their crates as often as the settings say. The game's own code (GAME 800EA0F0 runs a zone each tick, 800E9E58 drops; ours: crates_zones.cpp)
 // makes fewer of them, in three ways that change here, on those levels only:
-// - a crate that finds no room (`max` waiting, or 40 on the map, 195 with the extended limits) was lost and the next one
+// - a crate that finds no room (`max` waiting, or CRATES_DROPPED_MOST on the map) was lost and the next one
 //   came an interval later: it now waits and falls as soon as there is room;
 // - with so many crates on the map the red ones, the more frequent, took nearly every place that came free: a blue one
 //   that waits goes first;
@@ -42,6 +42,6 @@ u32 zone_budget(u32 budget) { return s_own ? 0xFFFFFFFFu : budget; }
 u32 zone_wait(u32 zone, u32 colour, u32 ticks) {
     if (!s_own || ticks) return ticks;
     const u32 ahead = colour == RED ? blue_ones_due() : 0;
-    if (has_room(zone, colour) && mem_read32(CRATES_IN_USE) + ahead < crates_dropped_most()) return 0;
+    if (has_room(zone, colour) && mem_read32(CRATES_IN_USE) + ahead < CRATES_DROPPED_MOST) return 0;
     return 1;   // the game takes one off and asks again at the next tick
 }

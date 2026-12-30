@@ -1,5 +1,5 @@
 // types_places.cpp - room for the weapons and the shots of a battle, laid out before it
-// starts. How many of each there may be battle_lists.cpp says. The vehicles' room is made in mode_lists.cpp; here is
+// starts. How many of each there may be: places_routines.h. The vehicles' room is made in mode_lists.cpp; here is
 // what the game does with the lists of all three as its code comes into memory and leaves it.
 //
 // Each routine here stands for one of the game's and leaves the same memory.
@@ -27,14 +27,14 @@ void make_room(CPU* c, u32 records_at, u32 places, u32 size, u32 (*make_unused)(
 
 } // namespace
 
-void lay_out_weapons() { lists::lay_out_list(WEAPON_LIST, gun_places()); }
-void lay_out_shots() { lists::lay_out_list(SHOT_LIST, shot_places()); }
+void lay_out_weapons() { lists::lay_out_list(WEAPON_LIST, GUN_COUNT); }
+void lay_out_shots() { lists::lay_out_list(SHOT_LIST, SHOT_COUNT); }
 
 void make_weapons(CPU* c) {
-    make_room(c, WEAPON_RECORDS, gun_places(), weapon::SIZE, weapons::make_unused);
+    make_room(c, WEAPON_RECORDS, GUN_COUNT, weapon::SIZE, weapons::make_unused);
 }
 
-void make_shots(CPU* c) { make_room(c, SHOT_RECORDS, shot_places(), shot::SIZE, shots::make_unused); }
+void make_shots(CPU* c) { make_room(c, SHOT_RECORDS, SHOT_COUNT, shot::SIZE, shots::make_unused); }
 
 // ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void begin_vehicle_list(CPU*) { lists::forget_rows_of(VEHICLE_LIST); }   // GAME 800F2AA4: the game's code comes into memory

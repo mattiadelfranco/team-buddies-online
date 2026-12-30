@@ -1,5 +1,5 @@
 // effects_lists.cpp - the lists of effects, small effects and steam sources, and the step
-// that all of them take together (effects.h). How many places the lists have is battle_lists.cpp's to say.
+// that all of them take together (effects.h). How many places the lists have: places_routines.h.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
 #include "effects.h"
@@ -12,13 +12,12 @@ const u32 EFFECTS_AT = ra(0x800BFF00u);            // -> the record of the first
 const u32 EFFECT_BYTES = ra(0x800BFF04u);          // and how long one is
 const u32 SOURCES_AT = ra(0x800BFEFCu), SOURCE_BYTES = ra(0x800BFF08u);   // the same for the sources
 const u32 HALF_800BFF34 = ra(0x800BFF34u);         // cleared with the list; nothing known looks at it
-const u32 FIRST_SMALL_EFFECTS = ra(0x800BC288u);   // the game's own 50 records of small effects
-constexpr u32 GAME_SMALL_EFFECTS = 50, SOURCES_MOST = 4;
+constexpr u32 SOURCES_MOST = 4;
 
 const u32 BATTLE_WAITS = ra(0x800C0460u);          // not 0: while its only player looks about
 
 u32 effect_at(u32 number) { return mem_read32(EFFECTS_AT) + number * mem_read32(EFFECT_BYTES); }
-u32 small_effect_at(u32 number) { return small_effects_at() + number * small_effect::SIZE; }
+u32 small_effect_at(u32 number) { return SMALL_EFFECTS + number * small_effect::SIZE; }
 u32 source_at(u32 number) { return mem_read32(SOURCES_AT) + number * mem_read32(SOURCE_BYTES); }
 
 // Does something for the number of each place in use. The one after it is read first: the place may be freed meanwhile
@@ -60,13 +59,13 @@ std::vector<u32> small_effects_there_are() {
 }
 
 u32 take_effect() {
-    if (game_list::used(EFFECT_LIST) >= effects_most()) return 0;
+    if (game_list::used(EFFECT_LIST) >= EFFECT_COUNT) return 0;
     const u32 place = lists::take(EFFECT_LIST), effect = effect_at(place);
     seen_effect::number.set(effect, (s16)place);
     return effect;
 }
 u32 take_small_effect() {
-    if (game_list::used(SMALL_LIST) >= small_effects_most()) return 0;
+    if (game_list::used(SMALL_LIST) >= SMALL_EFFECT_COUNT) return 0;
     const u32 place = lists::take(SMALL_LIST), effect = small_effect_at(place);
     small_effect::number.set(effect, (s16)place);
     return effect;
@@ -86,22 +85,22 @@ void end_small_effect(u32 effect, bool frees_place) {
     if (frees_place) give_back_small_effect(effect);
 }
 
-// The lists have no rows yet, and the small effects are all of a kind, so that each has a type
 void prepare() {
     for (const u32 list : {EFFECT_LIST, SMALL_LIST, SOURCE_LIST}) lists::forget_rows_of(list);
-    for (u32 i = 0; i < GAME_SMALL_EFFECTS; i++)
-        small_effect::routines.set(FIRST_SMALL_EFFECTS + i * small_effect::SIZE, small_effect_types::BURST.mark);
 }
 
+// The small effects are all of a kind, so that each has a type
 void lay_out_lists() {
-    lists::lay_out_list(EFFECT_LIST, effect_places());
-    lists::lay_out_list(SMALL_LIST, small_effect_places());
+    lists::lay_out_list(EFFECT_LIST, EFFECT_COUNT);
+    lists::lay_out_list(SMALL_LIST, SMALL_EFFECT_COUNT);
+    lists::clear_words(SMALL_EFFECTS, SMALL_EFFECT_COUNT * small_effect::SIZE);
+    for (u32 i = 0; i < SMALL_EFFECT_COUNT; i++) small_effect::routines.set(small_effect_at(i), small_effect_types::BURST.mark);
 }
 
 // Each record is as long as the longest kind needs
 void take_memory() {
     mem_write32(EFFECT_BYTES, seen_effect::SIZE);
-    mem_write32(EFFECTS_AT, battle_storage::take(effect_places() * seen_effect::SIZE));
+    mem_write32(EFFECTS_AT, battle_storage::take(EFFECT_COUNT * seen_effect::SIZE));
     mem_write16(HALF_800BFF34, 0);
 }
 

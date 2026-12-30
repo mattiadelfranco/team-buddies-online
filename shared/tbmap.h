@@ -66,8 +66,6 @@ inline bool stars_from_text(const std::string& text, TeamStars& stars) {   // th
 // How many Buddies a team of a battle can have at most, once for the game, the rooms, the levels and the launcher: the battle
 // or its level picks a number from the first, which is the game's own, to the second (six.cpp, g_team_max)
 inline constexpr int FEWEST_MEMBERS = 4, MOST_MEMBERS = 12;
-// More buddies in all than six teams of six build, carry and watch more than the original limits have room for
-constexpr bool needs_extended_limits(int teams, int members) { return teams * members > 6 * 6; }
 inline constexpr bool members_allowed(int most) { return most >= FEWEST_MEMBERS && most <= MOST_MEMBERS; }
 
 enum Mode : u32 { DEATHMATCH = 1, BOMBBALL = 2, DOMINATION = 4, CAPTURE = 8 };

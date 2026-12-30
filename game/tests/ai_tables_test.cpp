@@ -15,7 +15,7 @@ class FileInMemory {
 public:
     explicit FileInMemory(RoutineCase& test) : test_(test) {
         const u32 PLACES = ra(0x80119AECu), PLACES_FOR_FILE = 60;
-        start_ = next_ = mem_read32(PLACES) + (mind_places() - PLACES_FOR_FILE) * goal::SIZE;
+        start_ = next_ = mem_read32(PLACES) + (MIND_COUNT - PLACES_FOR_FILE) * goal::SIZE;
     }
     u32 start() const { return start_; }
     void write(u32 number) {

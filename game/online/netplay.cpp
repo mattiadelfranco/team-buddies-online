@@ -445,8 +445,8 @@ struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
-// a BattleSetup: on, type, map, limit, toys, computer teams, buddies, extended limits, then each team's stars
-constexpr size_t STARS_IN_BYTES = 8;
+// a BattleSetup: on, type, map, limit, toys, computer teams, buddies, then each team's stars
+constexpr size_t STARS_IN_BYTES = 7;
 using BattleBytes = std::array<u8, STARS_IN_BYTES + tbmap::MOST_TEAMS>;
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
              BattleBytes battle; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
@@ -679,12 +679,12 @@ u64 fnv(const void* p, size_t n, u64 h = 1469598103934665603ull) {
 u64 build_id() { return fnv(&PROTO, sizeof PROTO); }
 // a battle's setup as the packets have it
 BattleSetup battle_from(const BattleBytes& b) {
-    BattleSetup battle{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], {}, (u8)(b[7] != 0)};
+    BattleSetup battle{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], {}};
     for (size_t i = 0; i < battle.stars.size(); i++) battle.stars[i] = std::min<u8>(b[STARS_IN_BYTES + i], tbmap::MOST_STARS);
     return battle;
 }
 BattleBytes battle_bytes(const BattleSetup& b) {
-    BattleBytes bytes{b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, b.more};
+    BattleBytes bytes{b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies};
     std::copy(b.stars.begin(), b.stars.end(), bytes.begin() + STARS_IN_BYTES);
     return bytes;
 }

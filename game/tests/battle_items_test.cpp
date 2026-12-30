@@ -20,7 +20,7 @@ constexpr u32 BATTLE_TYPES_BY_GAME = 5, PILES = 18;
 
 u32 spare_memory() {
     constexpr u32 PLACES = 60;
-    return mem_read32(GOALS) + (mind_places() - PLACES) * goal::SIZE;
+    return mem_read32(GOALS) + (MIND_COUNT - PLACES) * goal::SIZE;
 }
 
 u32 toy_record(u32 row) { return mem_read32(ALL_TOYS) + row * toy::SIZE; }
@@ -56,7 +56,7 @@ void any_state(RoutineCase& test, u32 one) {
 std::vector<u32> items_that_lie() {
     std::vector<u32> items;
     for (u32 number = game_list::first(LIST); number != game_list::END; number = game_list::next(LIST, number))
-        items.push_back(items_at() + number * item::SIZE);
+        items.push_back(ITEM_UNITS + number * item::SIZE);
     return items;
 }
 
@@ -90,7 +90,7 @@ void toy_to_put(RoutineCase& test) {
     test.argument(0, a_toy);
     test.argument(1, test.chance(40) ? 0 : who);
     test.argument(2, who + thing::POSITION);
-    if (test.chance(10)) set(test, game_list::used, LIST, items_most());
+    if (test.chance(10)) set(test, game_list::used, LIST, ITEM_COUNT);
 }
 
 void items_to_step(RoutineCase& test) { some_items(test); }

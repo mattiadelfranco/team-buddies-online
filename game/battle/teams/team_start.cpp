@@ -249,7 +249,7 @@ void give_vehicle(CPU* c, u32 one, u32 number) {
 }
 
 void give_crate(CPU* c, u32 one) {
-    if (game_list::used(LIST_OF_CRATES) >= crates_dropped_most()) return;
+    if (game_list::used(LIST_OF_CRATES) >= CRATES_DROPPED_MOST) return;
     const u32 its_crate = crates::begin(c, crates::take_place(c), true);
     if (!its_crate) return;
     unit::carries.set(one, its_crate);

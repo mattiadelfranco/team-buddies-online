@@ -160,7 +160,7 @@ void rule_with_black_crates(RoutineCase& test) {
         test.set16(rule_drops::z.at(falls), (u32)test.random_between(-14000, 14000));
         test.set16(rule_drops::pick.at(falls), test.random(TOYS_IN_BLACK));
     }
-    if (test.chance(20)) test.set32(game_list::used.at(CRATE_LIST), crates_most());
+    if (test.chance(20)) test.set32(game_list::used.at(CRATE_LIST), CRATE_COUNT);
 }
 
 void rule_with_objects(RoutineCase& test) {

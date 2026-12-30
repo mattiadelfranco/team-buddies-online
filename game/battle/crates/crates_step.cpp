@@ -29,7 +29,7 @@ const u32 BLACK_SQUARE_COUNT = ra(0x80119C18u);   // u16: how many squares it ma
 const u32 BLACK_SQUARES = ra(0x80119C1Cu);        // the address of those squares, u16 each
 const u32 BLACK_CRATE = ra(0x80119C20u);          // -> the one in the battle, 0 none
 
-u32 crate_at(u32 place) { return crates_at() + place * crate::SIZE; }
+u32 crate_at(u32 place) { return CRATE_UNITS + place * crate::SIZE; }
 
 void give(CPU* c, u32 crate) { end(c, crate, true); }
 
@@ -80,10 +80,10 @@ void drop_black_one(CPU* c) {
 }
 
 // While the list is full nothing at all falls, and the zones' clocks stand still too.
-// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 200 crates with the extended limits
-// (crates_most).
+// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 200 crates, not 45
+// (CRATE_COUNT).
 void step_of_the_sky(CPU* c) {
-    if (game_list::used(LIST) >= crates_most()) return;
+    if (game_list::used(LIST) >= CRATE_COUNT) return;
     const u32 wait = mem_read16(BLACK_WAIT);
     if (wait) mem_write16(BLACK_WAIT, (u16)(wait - 1));
     else if (mem_read32(BLACK_DUE)) drop_black_one(c);
@@ -110,7 +110,7 @@ s32 height_to_fall_from(u32 layer) {
 
 // Puts a new crate in the air over a square of the pad. Gives 0 when the battle has no room for it.
 u32 crate_over_pad(CPU* c, u32 pad, Square square, bool blue) {
-    if (game_list::used(LIST) >= crates_dropped_most()) return 0;
+    if (game_list::used(LIST) >= CRATES_DROPPED_MOST) return 0;
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return 0;
     if (blue) make_blue(crate);
@@ -150,9 +150,9 @@ void fly_from_lost_holder(CPU* c, u32 crate) {
 } // namespace
 
 namespace crates {
-// Port changes inside: up to 200 crates with the extended limits (crates_most, crates_at).
+// Port changes inside: up to 200 crates, not 45 (CRATE_COUNT, CRATE_UNITS).
 u32 take_place(CPU* c) {
-    if (game_list::used(LIST) >= crates_most()) return 0;
+    if (game_list::used(LIST) >= CRATE_COUNT) return 0;
     const s16 place = (s16)lists::take(LIST);
     const u32 crate = crate_at((u32)(s32)place);
     crate::place.set(crate, place);
@@ -161,7 +161,7 @@ u32 take_place(CPU* c) {
 
 void give_back_place(u32 crate) { lists::give_back(LIST, (u32)(s32)crate::place(crate)); }
 
-// Port change inside: the crates are elsewhere with the extended limits (crates_at).
+// Port change inside: the crates are elsewhere (CRATE_UNITS).
 void step_all(CPU* c) {
     u32 place = game_list::first(LIST);
     while (place != game_list::END) {
@@ -175,7 +175,7 @@ void step_all(CPU* c) {
     rules::step_ball(c);
 }
 
-// Port change inside: the crates are elsewhere with the extended limits (crates_at).
+// Port change inside: the crates are elsewhere (CRATE_UNITS).
 void remove_all(CPU* c, bool with_a_bang, bool black_stays) {
     u32 place = game_list::first(LIST);
     while (place != game_list::END) {
@@ -188,8 +188,8 @@ void remove_all(CPU* c, bool with_a_bang, bool black_stays) {
     }
 }
 
-// Port changes inside: maps larger than the game's (map_sub16); the crates are elsewhere with the extended limits
-// (crates_at).
+// Port changes inside: maps larger than the game's (map_sub16);
+// the crates are elsewhere (CRATE_UNITS).
 u32 nearest_crate(u32 found_at, u32 from_place, u32 farther_than, u32 nearer_than) {
     u32 nearest_distance = 0xFFFFFFFF;
     for (u32 place = game_list::first(LIST); place != game_list::END; place = game_list::next(LIST, place)) {
@@ -214,7 +214,7 @@ u32 black_opened() {
 }
 
 // Over the squares that are still free, from the top layer down and from the far corner to the near one.
-// Port change inside: up to 195 crates with the extended limits (crates_dropped_most).
+// Port change inside: up to 195 crates, not 40 (CRATES_DROPPED_MOST).
 u32 drop_pile(CPU* c, u32 pad, u32 order, bool only_one) {
     order = order_in_table(order);
     const Box box = box_of_order(order);

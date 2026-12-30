@@ -7,8 +7,6 @@
 // of links: who it watches and who watches it. When A watches B there is a link for B in A's first chain and one for A in
 // B's second. Asked twice, it is one link that counts to 2 and goes when it was asked as often to watch no more.
 //
-// The lists, the tables and the links are longer in some battles (model_places.cpp, battle_lists.cpp).
-//
 // Each routine here stands for one of the game's and leaves the same memory, the game's mistakes included.
 #include "lists.h"
 #include "things.h"
@@ -21,17 +19,19 @@ namespace {
 const u32 NUMBERS = ra(0x800B7C8Cu);               // game_list of the numbers,
 const u32 LINKS = ra(0x800B7CA4u);                 // of the links
 const u32 ENDS = ra(0x800B7CBCu);                  // and of the chains' ends
-constexpr u32 NUMBER_COUNT = 480, LINK_COUNT = 480, ENDS_COUNT = 960;   // how many the game has of each
 constexpr u32 ENDS_SIZE = 8;                       // of a chain's list_ends
 
-const u32 WATCHERS = ra(0x800BE834u);              // three tables, a u32 for each number: -> whose number it is, 0 no one's
-const u32 WHAT_IT_WATCHES = ra(0x800BEFB4u);       // -> the chain (list_ends) of those that this one watches, 0 none
-const u32 WHO_WATCHES_IT = ra(0x800BF734u);        // -> the chain of those that watch it, 0 none
+// Three tables, a u32 for each number, and after them the rows of the list of numbers
+const u32 TABLE_BYTES = WATCHED_COUNT * 4;
+const u32 WATCHERS = WATCHED_PLACES;                    // -> whose number it is, 0 no one's
+const u32 WHAT_IT_WATCHES = WATCHERS + TABLE_BYTES;     // -> the chain (list_ends) of those that this one watches, 0 none
+const u32 WHO_WATCHES_IT = WHAT_IT_WATCHES + TABLE_BYTES;   // -> the chain of those that watch it, 0 none
+const u32 ROWS_OF_NUMBERS = WHO_WATCHES_IT + TABLE_BYTES;
 
 const u32 LINK_ROUTINES = ra(0x800535D8u);         // watch_link::routines
 
 // Where a table has its word for a number. NO_NUMBER gives the word before the table: the game does not look
-u32 row_of(u32 table, u32 number) { return watched_table(table) + number * 4; }
+u32 row_of(u32 table, u32 number) { return table + number * 4; }
 u32 chain_of(u32 table, u32 one) { return mem_read32(row_of(table, watcher::number(one))); }
 
 bool is_known(u32 one) { return watcher::number(one) != watcher::NO_NUMBER; }
@@ -52,21 +52,21 @@ u32 find_link(u32 ends, u32 other) {
 u32 chain_made(u32 table, u32 one) {
     const u32 row = row_of(table, watcher::number(one));
     if (const u32 ends = mem_read32(row)) return ends;
-    const u32 ends = link_heads_at() + take(ENDS) * ENDS_SIZE;
+    const u32 ends = LINK_HEADS + take(ENDS) * ENDS_SIZE;
     mem_write32(row, ends);
     return ends;
 }
 
 void give_back_chain(u32 table, u32 one, u32 ends) {
     make_empty(ends);
-    give_back(ENDS, (ends - link_heads_at()) / ENDS_SIZE);
+    give_back(ENDS, (ends - LINK_HEADS) / ENDS_SIZE);
     mem_write32(row_of(table, watcher::number(one)), 0);
 }
 
 void count_once_more(u32 link) { watch_link::times.set(link, watch_link::times(link) + 1); }
 
 void add_link(u32 ends, u32 other) {
-    const u32 link = links_at() + take(LINKS) * watch_link::SIZE;
+    const u32 link = LINK_PLACES + take(LINKS) * watch_link::SIZE;
     const u32 before = watch_link::other(link);    // 0: a link that was given back is empty
     if (!before) {
         watch_link::other.set(link, other);
@@ -81,7 +81,7 @@ void give_back_link(u32 ends, u32 link) {
     watch_link::other.set(link, 0);
     watch_link::times.set(link, 0);
     take_out(ends, link);
-    give_back(LINKS, (link - links_at()) / watch_link::SIZE);
+    give_back(LINKS, (link - LINK_PLACES) / watch_link::SIZE);
 }
 
 void drop(u32 ends, u32 other) {
@@ -209,28 +209,17 @@ void start_to_watch(u32 who, u32 what) {
 void watch_once_less(u32 who, u32 what) { unlink_both(who, what, drop_one); }
 
 void begin_program_of_watchers() {
-    for (const u32 list : {NUMBERS, LINKS, ENDS}) clear_words(game_list::next_row.at(list), 3 * 4);   // no rows yet
-    const u32 links = ra(0x800B7CD4u), all_ends = ra(0x800BA254u);
-    clear_words(links, LINK_COUNT * watch_link::SIZE);
-    for (u32 i = 0; i < LINK_COUNT; i++) watch_link::routines.set(links + i * watch_link::SIZE, LINK_ROUTINES);
-    clear_words(all_ends, ENDS_COUNT * ENDS_SIZE);
+    for (const u32 list : {NUMBERS, LINKS, ENDS}) forget_rows_of(list);
 }
 
-// The game empties only half of the chains' ends; the others were emptied as they were given back, or as its program started.
-// Then the lists that this battle has longer
 void begin_battle_of_watchers() {
-    lay_out_list(NUMBERS, NUMBER_COUNT);
-    lay_out_list(LINKS, LINK_COUNT);
-    lay_out_list(ENDS, ENDS_COUNT);
-    for (const u32 table : {WATCHERS, WHAT_IT_WATCHES, WHO_WATCHES_IT}) clear_words(table, NUMBER_COUNT * 4);
-    const u32 links = ra(0x800B7CD4u), all_ends = ra(0x800BA254u);
-    for (u32 i = 0; i < LINK_COUNT; i++) {
-        watch_link::times.set(links + i * watch_link::SIZE, 0);
-        watch_link::other.set(links + i * watch_link::SIZE, 0);
-    }
-    clear_words(all_ends, ENDS_COUNT / 2 * ENDS_SIZE);
-    watched_places();
-    link_places();
+    clear_words(WATCHERS, 3 * TABLE_BYTES);
+    lay_out_list_at(NUMBERS, WATCHED_COUNT, ROWS_OF_NUMBERS);
+    clear_words(LINK_HEADS, LINK_HEAD_COUNT * ENDS_SIZE);
+    lay_out_list_at(ENDS, LINK_HEAD_COUNT, LINK_HEADS + LINK_HEAD_COUNT * ENDS_SIZE);
+    clear_words(LINK_PLACES, LINK_COUNT * watch_link::SIZE);
+    lay_out_list_at(LINKS, LINK_COUNT, LINK_PLACES + LINK_COUNT * watch_link::SIZE);
+    for (u32 i = 0; i < LINK_COUNT; i++) watch_link::routines.set(LINK_PLACES + i * watch_link::SIZE, LINK_ROUTINES);
     ai_detour_reset();
     powerup_battle();
 }

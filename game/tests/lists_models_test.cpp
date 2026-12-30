@@ -13,7 +13,7 @@ namespace {
 
 const u32 MODEL_COUNT = ra(0x800C05D4u), MODELS = ra(0x800BE0E4u), MODEL_ROWS = ra(0x800BE56Cu);
 constexpr u32 KINDS = 9;
-const u32 FIGURE_LIST = ra(0x800BD974u), FIGURES = ra(0x800BE724u), BONE_LIST = ra(0x800BE72Cu);
+const u32 FIGURE_LIST = ra(0x800BD974u), BONE_LIST = ra(0x800BE72Cu);
 const u32 SPARE_MEMORY = PORT_RAM + 0xFE000;       // nothing is kept there,
 const u32 SPARE_FOR_ANSWER = SPARE_MEMORY + 0x1000;   // nor there
 
@@ -107,8 +107,8 @@ u32 any_in_use(RoutineCase& test, u32 list) {
     return places.empty() ? 0 : test.pick(places);
 }
 
-void any_figure(RoutineCase& test) { test.argument(0, mem_read32(FIGURES) + any_in_use(test, FIGURE_LIST) * figure::SIZE); }
-void any_bones(RoutineCase& test) { test.argument(0, figures_at() + any_in_use(test, BONE_LIST) * bone_row::SIZE); }
+void any_figure(RoutineCase& test) { test.argument(0, MODEL_PLACES + any_in_use(test, FIGURE_LIST) * figure::SIZE); }
+void any_bones(RoutineCase& test) { test.argument(0, FIGURE_PLACES + any_in_use(test, BONE_LIST) * bone_row::SIZE); }
 
 void figure_and_thing(RoutineCase& test) {
     any_figure(test);

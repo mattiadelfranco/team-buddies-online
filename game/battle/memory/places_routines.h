@@ -29,54 +29,33 @@ u32 units_next_animal(CPU* c);
 u32 units_next_placed(CPU* c);
 u32 units_nearest_buddy(CPU* c);
 
-// the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
+// How many of each thing a battle has room for, on any map. The game had far fewer (45 crates, 18 vehicles, 8 animals ...) and
+// filled some of its lists without looking whether they were full, over whatever came after them. The records of these are in
+// the port's own memory, at the address beside the number; those of the last group in what the battle takes as it is loaded.
+// A figure (the bones of a unit's pose) for every unit there can be
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
 const u32 FIGURE_PLACES = PORT_RAM + 0x14C000, FIGURE_COUNT = TEAM_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;
-const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
-const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;
-const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;
-u32 figure_places();   // ENG 800ADF6C, a battle is being laid out: how many
-u32 figures_at();
-u32 animal_places();   // GAME 800E3400, the same
-u32 animals_at();
-u32 animals_now();     // how many places this battle has
+const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;   // placed units to come back
+const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;   // who watches what (lists_watch.cpp): two
+const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;                    // heads for each that is watched, and the links
 const u32 CRATE_UNITS = PORT_RAM + 0x80000, CRATE_COUNT = 200;
-u32 crate_places();    // GAME 800E449C: how many crates this battle can have on the map, 45 or CRATE_COUNT
-u32 crates_at();       // where they are, 240 bytes each
-u32 crates_most();     // how many places there are
-u32 crates_dropped_most();   // with so many on the map none drops from the sky, 40 in the game
-// The other things of a battle, for the extended limits alone. X_places: how many a battle that starts gets; X_most: how many
-// this one has. The game takes the memory of the vehicles, their guns, the shots and the effects by those numbers; the
-// things on the ground and the small effects have a fixed address, and more of them are in PORT_RAM.
-const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;
+const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;             // weapons, hearts and the like that lie on the ground
 const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
-u32 vehicle_places();        // 18 or 64
-u32 vehicles_most();
+
+const u32 VEHICLE_COUNT = 64, GUN_COUNT = 2 * VEHICLE_COUNT;   // guns: the weapons of units and vehicles
+const u32 SHOT_COUNT = 256;                                    // whatever flies or lies to explode
+const u32 EFFECT_COUNT = 512;                                  // smoke, sparks, flashes
+const u32 MIND_COUNT = 3840;                                   // what the units' minds have in hand: goals
+
+// With so many crates on the map none drops from the sky, and none comes out of a bigger one that breaks. The places left are
+// for what a team makes on its pad: with none it could make nothing
+const u32 CRATES_DROPPED_MOST = CRATE_COUNT - 5;
+
 u32 vehicle_size();          // bytes of the record of each
-u32 gun_places();            // the weapons of units and vehicles: 28 or 128
-u32 guns_most();
 bool room_for_vehicle(u32 guns);   // for one more, with so many guns on it
-u32 shot_places();           // whatever flies or lies to explode: 70 or 256
-u32 shots_most();
-u32 item_places();           // weapons, hearts and the like that lie on the ground: 48 or ITEM_COUNT
-u32 items_most();
-u32 items_at();
-u32 effect_places();         // smoke, sparks, flashes: 120 or 512
-u32 effects_most();
-u32 small_effect_places();   // 50 or SMALL_EFFECT_COUNT
-u32 small_effects_most();
-u32 small_effects_at();
 // ENG 8006CA58, 8006CD34, 8006D21C and 8006DAAC list what a body touches in a room of 32 pointers on their caller's stack. They
 // wrote on past it when more crates than that lay on top of each other, and the caller went on with what was there.
 const u32 TOUCHES_MOST = 32;
-u32 unit_return_places();
-u32 unit_returns_at();
-u32 unit_returns_most();
-void link_places();    // ENG 80074BC4: the game has just laid out its own
-u32 link_heads_at();
-u32 links_at();
-u32 mind_places();
-u32 mind_bytes(u32 size);
 bool group_full(u32 group);     // ENG 80078D34, a unit joins a group
 u32 group_count(u32 group);     // ENG 80078D8C, one has left it: how many are in its list
 bool animals_full(u32 type);   // is a placed unit of this type an animal, and no place left for one?

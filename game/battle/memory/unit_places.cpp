@@ -52,8 +52,9 @@ u32 way_squared(u32 from, u32 to) {
 namespace unit_places {
 
 void make_units() {
-    const UnitPlaces buddies = buddy_places(), placed = placed_unit_places(), animals = animals_of_game();
-    for (const UnitPlaces& places : {buddies, placed, animals, return_places()}) lists::forget_rows_of(places.list);
+    const UnitPlaces buddies = buddy_places(), placed = placed_unit_places(), animals = animal_unit_places(), returns = return_places();
+    for (const UnitPlaces& places : {buddies, placed, animals, returns}) lists::forget_rows_of(places.list);
+    for (const UnitPlaces& places : {animals, returns}) lists::clear_words(places.first, places.count * places.size);
     for (u32 i = 0; i < animals.count; i++) species::quadruped_make_bare(animals.at(i));
     for (u32 i = 0; i < placed.count; i++) species::biped_make_bare(placed.at(i));
     for (u32 i = 0; i < buddies.count; i++) unit_make_bare(buddies.at(i));
@@ -62,8 +63,8 @@ void make_units() {
 void begin_lists() {
     lists::lay_out_list(buddy_places().list, buddy_places().count);
     lists::lay_out_list(placed_unit_places().list, placed_unit_places().count);
-    lists::lay_out_list(animal_unit_places().list, animal_places());        // how many depends on the battle
-    lists::lay_out_list(return_places().list, unit_return_places());
+    lists::lay_out_list(animal_unit_places().list, animal_unit_places().count);
+    lists::lay_out_list(return_places().list, return_places().count);
 }
 
 void set_edges(s16 least_x, s16 least_z, s16 most_x, s16 most_z) {

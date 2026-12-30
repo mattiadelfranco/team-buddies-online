@@ -435,7 +435,7 @@ void one_with_any_bones(RoutineCase& test) {
 
 // ---------------------------------------------------------------- striking and dying
 void shots_left(RoutineCase& test) {
-    if (test.chance(15)) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most() - test.random(3));
+    if (test.chance(15)) test.set32(game_list::used.at(LIST_OF_SHOTS), SHOT_COUNT - test.random(3));
 }
 void blows_it_has(RoutineCase& test) {
     if (test.skipped() || !test.chance(50)) return;

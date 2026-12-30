@@ -16,7 +16,7 @@ constexpr u32 MOST_ZONES = 4, TOYS = 84;
 
 u32 spare_memory() {
     constexpr u32 PLACES = 60;
-    return mem_read32(GOALS) + (mind_places() - PLACES) * goal::SIZE;
+    return mem_read32(GOALS) + (MIND_COUNT - PLACES) * goal::SIZE;
 }
 
 void a_zone_row(RoutineCase& test, u32 row) {

@@ -12,6 +12,7 @@ namespace lists {
 
 // ---- a list of numbered places, some of them in use (game_list; lists_places.cpp)
 void lay_out_list(u32 list, u32 places);   // all free, its rows cut from the battle's store
+void lay_out_list_at(u32 list, u32 places, u32 rows);   // the same, its three rows of u16 at `rows`
 u32 take(u32 list);                        // -> the place, first of those in use now; nothing looks whether there is a free one
 void give_back(u32 list, u32 place);
 void forget_rows_of(u32 list);              // it has no rows yet

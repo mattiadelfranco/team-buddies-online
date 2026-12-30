@@ -37,7 +37,7 @@ const u32 MATCH_IS_OVER = ra(0x80117364u);
 const u32 LIMIT_CONDITION = ra(0x801197FCu);       // the condition that holds when a battle's time or points are up
 
 const u32 VEHICLE_LIST = ra(0x8011736Cu), VEHICLE_RECORDS = ra(0x80117EF4u), VEHICLE_SIZE = ra(0x8011A38Cu);
-const u32 ITEM_LIST = ra(0x800B5874u);             // the items themselves: items_at()
+const u32 ITEM_LIST = ra(0x800B5874u);             // the items themselves: ITEM_UNITS
 
 const u32 PLAYER = ra(0x800BD878u);                // the player whose view is worked on ...
 const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 6 keeps here
@@ -301,7 +301,7 @@ void rules::count_item(u32 some_sensor, u32 some_item) {
 void rules::count_items(u32 some_sensor) {
     sensor::count.set(some_sensor, 0);
     for (u32 place = game_list::first(ITEM_LIST); place != game_list::END; place = game_list::next(ITEM_LIST, place))
-        count_item(some_sensor, items_at() + place * item::SIZE);
+        count_item(some_sensor, ITEM_UNITS + place * item::SIZE);
 }
 
 namespace {
