@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta2 - 2026-12-30
 
 ### Added
 - **Random maps**: on the *Maps* page, *Random* has the level editor make a whole map from a seed, without AI and without a connection. A
@@ -23,6 +23,9 @@
   needs this version.
 
 ### Fixed
+- **The launcher installs updates by itself again**. In beta 1 it stops with *the package holds something other than files*: download
+  this version and open it once. It installs over beta 1 and keeps your saves, maps and settings.
+- **Story Mode no longer closes as it starts** with a disc whose `.cue` doesn't say where its track begins.
 - The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.
 - Battles with many Buddies, planes and explosions are smoother: shadows are simpler where the ground is level, and marks and effects outside the picture are no longer drawn.
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which

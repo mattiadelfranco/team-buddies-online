@@ -206,7 +206,7 @@ bool list_files(const std::wstring& root, const std::wstring& rel, std::vector<s
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ok = false;
         else if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ok = rel.size() < 64 && list_files(root, rel + n + L"\\", out);
         else out.push_back(rel + n);
-        if (out.size() > 256) ok = false;
+        if (out.size() > kPackageFiles) ok = false;
     } while (ok && FindNextFileW(f, &fd));
     FindClose(f);
     return ok;
