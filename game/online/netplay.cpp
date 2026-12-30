@@ -383,7 +383,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 171: a turret that shoots by itself never shoots through its own team's base
 // 172: at a battle's end a unit nobody sees, on its way through a tunnel, comes out of it before it goes on along its path: a game of before stayed there for ever when a pad was throwing a Superbuddy
 // 173: the computer's teams, and a player's team that builds by itself, choose what to build by how full the team is and how many of it are unarmed; a player's Buddy that is hit near its leader fights; Superbuddies leave weapons where they lie
-const u16 PROTO = 173; // 4: the frames of a load take no input (netplay_sync);
+// 174: every battle has the larger limits; the battle's bytes lose the choice, and its lists lie elsewhere
+const u16 PROTO = 174; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
