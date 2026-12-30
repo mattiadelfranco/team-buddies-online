@@ -552,8 +552,11 @@ const FpsOverlay* word_piece(const Shown& s, const Window& win) {
     const bool anyone = s.number > 0 || s.all;
     const std::string who = s.all ? all : anyone ? std::string() : nobody;
     const float word_w = vec_text_width(word, high / 0.71f), who_w = !who.empty() ? vec_text_width(who, high / 0.71f) : s.number > 0 ? 2 * disc : 0;
-    const int w = (int)std::ceil(edge + word_w + 14 * u + who_w + edge), h = (int)std::ceil(64 * u);
-    const std::string key = word + "|" + who + "|" + std::to_string(s.number) + "|" + std::to_string(s.filled) + "|" + std::to_string(w);
+    // under them, small: that a click chooses who goes, which nobody finds out alone
+    const std::string hint = anyone ? words("CLICK: WHO GOES?") : std::string();
+    const float hint_high = 15 * u, hint_w = hint.empty() ? 0 : vec_text_width(hint, hint_high / 0.71f);
+    const int w = (int)std::ceil(edge + std::max(word_w + 14 * u + who_w, hint_w) + edge), h = (int)std::ceil((hint.empty() ? 64 : 86) * u);
+    const std::string key = word + "|" + who + "|" + hint + "|" + std::to_string(s.number) + "|" + std::to_string(s.filled) + "|" + std::to_string(w);
     if (s_word.begin(key, w, h)) {
         VecPic& p = s_word.p;
         hd_plate(p, 0, 0, (float)w, (float)h, 18 * u, u, PLATE_NIGHT, 0.9f);
@@ -568,6 +571,7 @@ const FpsOverlay* word_piece(const Shown& s, const Window& win) {
             vec_rect(p, edge, bar_y, bar_w, bar_h, bar_h / 2, INK, 0.8f);
             if (s.filled > 0) vec_rect(p, edge, bar_y, bar_w * s.filled / FILLED, bar_h, bar_h / 2, s.all ? GOLD : WHITE);
         }
+        if (!hint.empty()) hd_line(p, hint, edge, 69 * u, hint_high, hint_w + 1, -1, 0xB8C0BA);
         s_word.painted();
     }
     // below the pointer, to its right; inside the picture
