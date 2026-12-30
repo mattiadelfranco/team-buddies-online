@@ -149,10 +149,15 @@ void steer_by_pad(u16 pressed) {
     else if ((pressed & PAD_CROSS) && chosen != NOTHING) press(choice);
 }
 
-void steer_by_pointer(bool has_pointer, int x, int y, bool click) {
+// asked at every turn, open or not: a mouse that lies still when the box opens does not take the choice from the pad
+bool pointer_moved(int x, int y) {
     static int last_x = -1, last_y = -1;
     const bool moved = x != last_x || y != last_y;
     last_x = x, last_y = y;
+    return moved;
+}
+
+void steer_by_pointer(bool has_pointer, bool moved, int x, int y, bool click) {
     if (!has_pointer || (!moved && !click)) return;
     Choice choice{};
     {
@@ -235,6 +240,7 @@ void chat_box_input() {
     int x = -1, y = -1;
     bool down = false;
     const bool has_pointer = hud_mouse(x, y, down), click = has_pointer && down && !s_click_before;
+    const bool moved = pointer_moved(x, y);
     s_click_before = has_pointer && down;
     const bool key = plat_focused() && bind_key_held(BA_CHAT), key_pressed = key && !s_key_before;
     s_key_before = key;
@@ -243,7 +249,7 @@ void chat_box_input() {
         if (!can_open()) close_box();
         else {
             steer_by_pad(pressed);
-            steer_by_pointer(has_pointer, x, y, click);
+            steer_by_pointer(has_pointer, moved, x, y, click);
         }
         pad.buttons = 0;
         pad.lx = pad.ly = 0x80;
