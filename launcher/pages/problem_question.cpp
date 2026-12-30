@@ -19,13 +19,11 @@ static question::Answers s_answers = {ID_ANSWERS};
 
 void problem_question_open() {
     s_asks = true;
-    s_answers.again();
     ui::close_popup();
     ui::request_frame();
 }
 void problem_question_close() { s_asks = false; ui::request_frame(); }
 bool problem_question_is_open() { return s_asks; }
-void problem_question_key(int key) { s_answers.key(key); }
 
 // ---------------------------------------------------------------- the question
 struct Line { const wchar_t *what, *more; };
@@ -71,7 +69,6 @@ ProblemAnswer problem_question_draw() {
     text(T(L"Reports are deleted after 90 days. In Settings, under Game, you can change your mind and read the last one."), {40, by + 64, W - 80, 22}, F_BODY,
          col::on_surface_variant, A_CENTER);
     modal_drawing(false);
-    s_answers.pressed = false;
     return yes ? PROBLEM_YES : no ? PROBLEM_NO : PROBLEM_NONE;
 }
 
@@ -145,9 +142,7 @@ static void lines_draw(Rc view) {
     const float width = view.w - 20;
     float total = 0;
     for (const ReportLine& one : s_lines) total += line_height(one, width);
-    const float most = std::max(0.0f, total - view.h);
-    if (hovered(view)) s_scroll -= in.wheel * 72;
-    s_scroll = std::clamp(s_scroll, 0.0f, most);
+    const float most = scroll_area(view, total, s_scroll, 72);
     const float shown = anim(ID_REPORT_SCROLL, s_scroll, 20);
     push_clip(view);
     float y = view.y - shown;

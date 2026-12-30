@@ -12,5 +12,4 @@ void disc_question_close();
 bool disc_question_is_open();
 void disc_question_found();                                                        // the file chosen is the CD
 void disc_question_refused(const std::wstring& title, const std::wstring& what);   // it is not, and what to do about it
-void disc_question_key(int key);                                                   // a NavKey (plat.h)
 DiscQuestionWay disc_question_draw();

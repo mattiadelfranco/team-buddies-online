@@ -24,6 +24,7 @@
 #include "launcher/services/graphics_check.h"
 #include "launcher/services/story_game.h"
 #include "launcher/ui/music.h"
+#include "launcher/ui/pad_presses.h"
 #include "shared/discord_ipc.h"
 #include "shared/game_exit.h"
 #include "shared/battle_places.h"
@@ -62,7 +63,7 @@ static const wchar_t* const kSiteUrl = L"https://www.tbonline.it"; // the projec
 static const wchar_t* const kGameRepoUrl = L"https://github.com/mattiadelfranco/team-buddies-online"; // the code: this game's, and the level editor's
 static const wchar_t* const kEditorRepoUrl = L"https://github.com/mattiadelfranco/teambuddies-level-editor";
 static const float kNavW = 248, kFooterH = 80;
-enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR, TIMER_MUSIC };
+enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_TEST, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR, TIMER_MUSIC, TIMER_PAD };
 
 // ---------------------------------------------------------------- text helpers
 static std::wstring file_name(const std::wstring& p) {
@@ -260,6 +261,13 @@ static void open_saves() {
     plat::make_dirs(s_saves);
     plat::open_folder(s_saves);
 }
+
+static bool s_text_input; // typed letters are wanted: Space is one of them, not a press of what is selected
+static void text_input(bool on) {
+    s_text_input = on;
+    plat::text_input(on);
+}
+static bool s_pad_last;   // the selection was last moved by a controller, not by the keyboard: the footer shows its buttons
 
 static void check_pads() {
     std::vector<std::wstring> v;
@@ -879,10 +887,32 @@ static look::Ground page_ground() {
     return g[std::clamp(s_page, 0, 8)];
 }
 
+// The side bar's sections, as it lists them: s_page's value for each
+static const int kSections[] = {3, 5, 4, 8, 6, 0, 1, 2};
+static void go_page(int page) {
+    s_page = page;
+    s_notes_scroll = 0;
+    ui::close_popup();
+    if (s_page == 4 || s_page == 6) maps_scan();
+    if (s_page == 8) weapons_scan();
+    community_leave();
+    account_leave();
+    ui::request_frame();
+}
+// The section before or after this one (a controller's shoulder buttons), the selection with it
+static void go_section(int step) {
+    const int count = (int)(sizeof kSections / sizeof kSections[0]);
+    int at = 0;
+    while (at < count && kSections[at] != s_page) at++;
+    const int to = at == count ? 0 : std::clamp(at + step, 0, count - 1);
+    if (kSections[to] != s_page) go_page(kSections[to]);
+    ui::select(ID_NAV + kSections[to]);
+}
+
 static void nav() {
     using namespace ui;
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
-    struct Item { const wchar_t* label; const char* art; int page; bool main; } items[] = {
+    struct Item { const wchar_t* label; const char* art; int page; bool main; } items[] = { // in kSections' order
         {T(L"Online"), "online", 3, true}, {T(L"Offline Battle"), "offline", 5, true}, {T(L"Maps"), "maps", 4, true},
         {T(L"Weapons"), "weapons", 8, true}, {T(L"Community"), "community", 6, true},
         {T(L"Story Mode"), "story", 0, false}, {T(L"Settings"), "settings", 1, false}, {T(L"Patch notes"), "notes", 2, false}};
@@ -920,16 +950,7 @@ static void nav() {
             text(std::to_wstring(waiting), c, F_LABEL_SMALL, col::on_tertiary_container, A_CENTER);
         }
         if (sel) look::use_night();
-        if (clicked(ID_NAV + it.page, r) && !sel) {
-            s_page = it.page;
-            s_notes_scroll = 0;
-            close_popup();
-            if (s_page == 4 || s_page == 6) maps_scan();
-            if (s_page == 8) weapons_scan();
-            community_leave();
-            account_leave();
-            request_frame();
-        }
+        if (clicked(ID_NAV + it.page, r) && !sel) go_page(it.page);
     }
     if (account_card(account, s_page == 7) && s_page != 7 && !s_room) {
         s_page = 7;
@@ -1047,6 +1068,53 @@ static void story_hd_switch(Rc r) {
 }
 
 // the disc: on Story Mode's page how it is, and the story's look; on the others, which do without, only what it is for
+// What the keys or the controller in use do right now, in a row that ends at right, as far left as `left` at most; returns its
+// width. The signs are the controller's own (A and B, or Cross and Circle), or the keyboard's keys.
+static float key_hints(float left, float right, float middle) {
+    using namespace ui;
+    const int icons = g_settings.button_icons; // 0 auto, 1 PlayStation, 2 Xbox, 3 keyboard
+    const bool pad = icons == 0 ? s_pad_last : icons != 3;
+    const bool ps = pad && (icons == 1 || (icons == 0 && pad_look() == PAD_LOOK_PLAYSTATION));
+    struct Hint { std::wstring sign, sign2, does; u32 colour; bool round; };
+    std::vector<Hint> list;
+    if (pad) {
+        list.push_back({L"\u271A", L"", T(L"Navigate"), 0xFFF4F1E6, false});
+        list.push_back({ps ? L"\u2715" : L"A", L"", T(L"Choose"), ps ? 0xFF5B8DEF : 0xFF2F9E44, true});
+        list.push_back({ps ? L"\u25CB" : L"B", L"", T(L"Back"), 0xFFD9372A, true});
+        if (!s_room && !ui::popup_open()) list.push_back({ps ? L"L1" : L"LB", ps ? L"R1" : L"RB", T(L"Section"), 0xFFF4F1E6, false});
+    } else {
+        list.push_back({L"\u2190\u2191\u2193\u2192", L"", T(L"Navigate"), 0xFFF4F1E6, false});
+        list.push_back({T(L"Enter"), L"", T(L"Choose"), 0xFFF4F1E6, false});
+        list.push_back({L"Esc", L"", T(L"Back"), 0xFFF4F1E6, false});
+    }
+    const float sign_h = 26, gap = 22;
+    const auto sign_w = [&](const std::wstring& sign) { return std::max(sign_h, text_width(sign, F_LABEL) + 14); };
+    float width = 28;
+    for (const Hint& h : list) width += sign_w(h.sign) + (h.sign2.empty() ? 0 : sign_w(h.sign2) + 4) + 8 + text_width(h.does, F_LABEL) + gap;
+    width -= gap;
+    if (right - width < left + 120) return 0; // no room beside what the footer says
+    const Rc box = {right - width, middle - 20, width, 40};
+    fill(box, 0xDD080E32, 20);
+    stroke(box, 0xFF4A63C8, 20, 2);
+    float x = box.x + 14;
+    const auto sign = [&](const std::wstring& what, u32 colour, bool round) {
+        const Rc r = {x, middle - sign_h / 2, sign_w(what), sign_h};
+        fill(r, kInk, round ? sign_h / 2 : 7);
+        fill(r.inset(2, 2), colour, round ? sign_h / 2 - 2 : 5);
+        text(what, r, F_LABEL, colour == 0xFFF4F1E6 ? 0xFF1C1406 : 0xFFFFFFFF, A_CENTER);
+        x += r.w;
+    };
+    for (const Hint& h : list) {
+        sign(h.sign, h.colour, h.round);
+        if (!h.sign2.empty()) { x += 4; sign(h.sign2, h.colour, h.round); }
+        x += 8;
+        const float w = text_width(h.does, F_LABEL);
+        text(h.does, {x, middle - 12, w + 2, 24}, F_LABEL, 0xFFFFFFFF);
+        x += w + gap;
+    }
+    return width + 16;
+}
+
 static void footer() {
     using namespace ui;
     Rc f = {0, H - kFooterH, W, kFooterH};
@@ -1069,8 +1137,9 @@ static void footer() {
     const Rc b = {W - 28 - cw, f.y + 18, cw, 44};
     const Rc hd = {W - 28 - 170 - 312, f.y + 13, 312, 52}; // in one place, whatever the button says
     const float room = (story ? hd.x : b.x) - 52 - 20;
-    text(t, {52, f.y + 20, room, 22}, F_TITLE, col::on_surface);
-    text(d, {52, f.y + 42, room, 20}, F_BODY_SMALL, col::on_surface_variant);
+    const float hints = selection_shows() ? key_hints(52, (story ? hd.x : b.x) - 20, f.y + f.h / 2) : 0; // they take the room they need
+    text(t, {52, f.y + 20, room - hints, 22}, F_TITLE, col::on_surface);
+    text(d, {52, f.y + 42, room - hints, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (story) story_hd_switch(hd);
     if ((have || !story) && button_outlined(ID_CHOOSE, b, label, ic::disc)) choose_disc(); // without, the story's board has it
 }
@@ -1978,9 +2047,7 @@ static float notes_list(const std::vector<NoteLine>& notes, Rc view, float& scro
         hs[i] = note_h(notes[i], cw);
         total += hs[i];
     }
-    float maxs = std::max(0.0f, total - view.h + 16);
-    if (hovered(view)) scroll -= in.wheel * 72;
-    scroll = std::clamp(scroll, 0.0f, maxs);
+    const float maxs = scroll_area(view, total + 16, scroll, 72);
     float sy = anim(anim_id, scroll, 20);
     push_clip(view);
     float y = view.y - sy;
@@ -2080,7 +2147,7 @@ static void online_tick() {
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
     const bool page = s_page == 3;
     const bool want = page && (s_room ? quick_wait : !s_game);
-    if (!s_room || s_rv.solo) plat::text_input(s_set_open || (page && !s_game) || (s_page == 6 && community_typing()) || (s_page == 7 && account_typing()));
+    if (!s_room || s_rv.solo) text_input(s_set_open || (page && !s_game) || (s_page == 6 && community_typing()) || (s_page == 7 && account_typing()));
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);
@@ -2465,8 +2532,7 @@ static void picker_draw() {
     const float own_head = 52;   // over the player's own maps, the menu of their order
     const float total = 30 + rows_of(game.size()) * (th + gap) + (story.empty() ? 0 : 40 + rows_of(story.size()) * (th + gap)) +
                         (custom.empty() ? 0 : 10 + own_head + rows_of(custom.size()) * (th + gap));
-    if (hovered(view)) s_picker_scroll -= in.wheel * 60;
-    s_picker_scroll = std::clamp(s_picker_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_picker_scroll);
     push_clip(view);
     float y = view.y - s_picker_scroll;
     const auto section = [&](const wchar_t* title, const std::vector<int>& maps, float head = 30) {
@@ -2787,7 +2853,7 @@ static ToyAt toys_row(Rc r, const std::vector<int>& toys, float cell, bool heads
             const Rc b = {x, y, cell, cell};
             fill(b, t.mega ? 0xFFB9D6F5 : 0xFFF6CFC4, cell * 0.2f);
             toy_draw(t.toy, b.inset(cell * 0.07f, cell * 0.07f));
-            if (b.in(in.mx, in.my)) over = t;
+            if (hovered(b)) over = t;
             x += cell + gap;
         }
         x += between - gap;
@@ -2886,8 +2952,7 @@ static void set_toy_draw(Rc p) {
     float total = 0;
     for (const Group& g : groups) if (!g.toys.empty()) total += 30 + (float)((g.toys.size() + across - 1) / across) * (th + gap) + 6;
     if (s_set_slot >= (int)kSmallToys) total += th + 14;
-    if (hovered(view)) s_set_scroll -= in.wheel * 60;
-    s_set_scroll = std::clamp(s_set_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_set_scroll);
     const int now = toy_of_ref(s_set_edit.toys[(size_t)s_set_slot]);
     float y = view.y - s_set_scroll;
     int chosen = -1;
@@ -2900,7 +2965,7 @@ static void set_toy_draw(Rc p) {
         state_layer(t, ID_SET_AS_MAP, col::on_surface, 12);
         text(T(L"As on the map"), {t.x + 14, t.y, 160, t.h}, F_LABEL, sel ? col::on_secondary_container : col::on_surface);
         text_fit(T(L"The pile builds what the map's author chose."), {t.x + 180, t.y + (th - 20) / 2, t.w - 194, 20}, F_BODY_SMALL, sel ? col::on_secondary_container : col::on_surface_variant);
-        if (view.in(in.mx, in.my) && clicked(ID_SET_AS_MAP, t)) { s_set_edit.toys[(size_t)s_set_slot] = kAsTheMap; s_set_slot = -1; request_frame(); }
+        if (clicked(ID_SET_AS_MAP, t)) { s_set_edit.toys[(size_t)s_set_slot] = kAsTheMap; s_set_slot = -1; request_frame(); }
         y += th + 14;
     }
     if (s_set_slot < 0) { pop_clip(); return; }
@@ -2918,7 +2983,7 @@ static void set_toy_draw(Rc p) {
             fill(pic, mega ? 0xFFB9D6F5 : 0xFFF6CFC4, 8);
             toy_draw(toy, pic.inset(3, 3));
             text_fit(toy_name(toy), {pic.r() + 8, t.y + (t.h - 22) / 2, t.r() - pic.r() - 14, 22}, F_LABEL, toy == now ? col::on_secondary_container : col::on_surface);
-            if (view.in(in.mx, in.my) && clicked(id, t)) chosen = toy;
+            if (clicked(id, t)) chosen = toy;
         }
         y += (float)((g.toys.size() + across - 1) / across) * (th + gap) + 6;
     }
@@ -3007,10 +3072,9 @@ static void toys_draw() {
     const int mine = armed ? 0 : (int)sets.size() + make, games = 1 + (int)room_battles().toys.size();
     const bool words = armed || (between && sets.empty());
     const float mine_h = head + (words ? note : (float)((mine + 1) / 2) * (th + gap)) + 6, total = mine_h + head + (float)((games + 1) / 2) * (th + gap) - gap;
-    if (hovered(view)) s_toys_scroll -= in.wheel * 60;
-    s_toys_scroll = std::clamp(s_toys_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_toys_scroll);
     const float top = view.y - s_toys_scroll;
-    const bool over_view = view.in(in.mx, in.my);
+    const bool over_view = hovered(view);
     ToyAt over;
     push_clip(view);
     text(T(L"Your sets"), {view.x + 4, top, view.w, 26}, F_HEAD, col::on_surface);
@@ -3027,7 +3091,7 @@ static void toys_draw() {
             state_layer(t, ID_TOYS_TILE + 100 + at, col::on_surface, 12);
             text(T(L"+ New set"), {t.x + 14, t.y + 9, t.w - 28, 22}, F_LABEL, col::on_surface);
             text_fit(T(L"Your weapons and the game's, in the crates you like."), {t.x + 14, t.y + 32, t.w - 28, 20}, F_BODY_SMALL, col::on_surface_variant);
-            if (over_view && clicked(ID_TOYS_TILE + 100 + at, t)) set_open_new(toys_of(toys_picked(), s_pick.map));
+            if (clicked(ID_TOYS_TILE + 100 + at, t)) set_open_new(toys_of(toys_picked(), s_pick.map));
             continue;
         }
         const ToySet* set = own ? sets[(size_t)at] : nullptr;
@@ -3050,10 +3114,11 @@ static void toys_draw() {
         if (mw) state_layer(m, ID_TOYS_MORE + i, col::on_surface, 8);
         const ToyAt o = toys_row({t.x + 12, t.y + 31, t.w - 24, 28}, toys, 28, false);
         if (o.toy >= 0 && over_view) over = o;
-        if (!over_view) continue;
-        if (mw && m.in(in.mx, in.my)) {
-            if (clicked(ID_TOYS_MORE + i, m)) { if (own) set_open(*set); else set_open_new(toys); }
-        } else if (clicked(id, t)) {
+        // the tile first: a press on the word at its end is that word's
+        const bool whole = clicked(id, t);
+        if (mw && clicked(ID_TOYS_MORE + i, m)) {
+            if (own) set_open(*set); else set_open_new(toys);
+        } else if (whole) {
             s_pick.toys = choice;
             if (own) s_pick.set = set->file;
             s_toys_open = false;
@@ -4185,8 +4250,7 @@ static void rooms_list(const OnlineList& L, Rc view, bool ready) {
         h.push_back(r.can_join ? 46 : 38 + text_height(why.back(), F_BODY_SMALL, view.w - 52) + 8);
         total += h.back() + gap;
     }
-    if (hovered(view)) s_rooms_scroll -= in.wheel * 60;
-    s_rooms_scroll = std::clamp(s_rooms_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_rooms_scroll);
     push_clip(view);
     float y = view.y - s_rooms_scroll;
     for (size_t k = 0; k < L.rooms.size() && k < 12; k++) {
@@ -4238,7 +4302,7 @@ static void online_ways(float cx, float cw, float y, bool on) {
 static void page_online() {
     using namespace ui;
     if (s_room && !s_rv.solo) { // the waiting room of the game started from here: the chat takes the keys
-        plat::text_input(s_chat_on || s_set_open);
+        text_input(s_chat_on || s_set_open);
         page_room();
         return;
     }
@@ -5275,8 +5339,7 @@ static void page_maps() {
     pics_tick(keys);
     const float row_h = 88;
     const float total = row_h * (float)list.size();
-    if (hovered(view)) s_maps_scroll -= in.wheel * 60;
-    s_maps_scroll = std::clamp(s_maps_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_maps_scroll);
     push_clip(view);
     for (size_t k = 0; k < list.size(); k++) {
         const int i = list[k];
@@ -5342,8 +5405,7 @@ static void weapons_list(Rc view, bool can_edit) {
         return;
     }
     const float row_h = 88, total = row_h * (float)s_weapon_rows.size();
-    if (hovered(view)) s_weapons_scroll -= in.wheel * 60;
-    s_weapons_scroll = std::clamp(s_weapons_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_weapons_scroll);
     push_clip(view);
     for (size_t i = 0; i < s_weapon_rows.size(); i++) {
         const WeaponRow& m = s_weapon_rows[i];
@@ -5404,8 +5466,7 @@ static void sets_list(Rc view) {
         return;
     }
     const float row_h = 88, total = row_h * (float)s_sets.size();
-    if (hovered(view)) s_weapons_scroll -= in.wheel * 60;
-    s_weapons_scroll = std::clamp(s_weapons_scroll, 0.0f, std::max(0.0f, total - view.h));
+    scroll_area(view, total, s_weapons_scroll);
     push_clip(view);
     for (size_t i = 0; i < s_sets.size(); i++) {
         const ToySet& set = s_sets[i];
@@ -5513,22 +5574,15 @@ static void page_notes() {
 // Update now hands over to the side bar's card, which shows the download; Later asks again the next time the
 // launcher opens; Skip this version keeps its tag in the ini (update_skip): no pop-up until a newer one.
 enum { DLG_SKIP, DLG_LATER, DLG_UPDATE }; // the buttons, left to right
-static bool s_dlg_keys;             // the keyboard or a controller was used: the focus ring shows
-static int s_dlg_focus = DLG_UPDATE;
-static float s_dlg_scroll, s_dlg_page = 160; // the notes' offset, and a page of them (their height less a line)
+static float s_dlg_scroll;         // the notes' offset
 static Uint64 s_dlg_since;          // when it opened: a key or click in its first half second is not taken (a
                                     // press meant for the window behind, Enter to play)
 static std::vector<NoteLine> s_dlg_notes;
-static std::vector<SDL_Gamepad*> s_dlg_pads;
-static int s_dlg_pad_ids = -1;      // how many controllers were there at the last look
-static Uint32 s_dlg_held;           // their buttons held then (a press is a button that was not)
 static int s_dlg_test = -1;         // test harness (TB_UPDATE_POPUP, a test server only): the button it presses
 
 static void update_dialog_open() {
     update_log(L"popup: shown for %ls", s_update_raw_tag.c_str());
     s_dlg = true;
-    s_dlg_keys = false;
-    s_dlg_focus = DLG_UPDATE;
     s_dlg_scroll = 0;
     s_dlg_since = SDL_GetTicks();
     s_dlg_notes.clear();
@@ -5543,16 +5597,13 @@ static void update_dialog_open() {
         s_dlg_notes.erase(s_dlg_notes.begin());
     s_cap_action = -1; // a key slot waiting on the Buttons tab gives way (Esc is the pop-up's)
     ui::close_popup();
-    s_dlg_pad_ids = -1;
-    plat::set_timer(TIMER_DLG_PAD, 50);
+    plat::set_timer(TIMER_DLG_TEST, 50);
     plat::redraw();
 }
 
 static void dlg_close() {
     s_dlg = false;
-    plat::kill_timer(TIMER_DLG_PAD);
-    for (SDL_Gamepad* g : s_dlg_pads) SDL_CloseGamepad(g);
-    s_dlg_pads.clear();
+    plat::kill_timer(TIMER_DLG_TEST);
     plat::redraw();
 }
 
@@ -5577,53 +5628,6 @@ static void dlg_test() {
     dlg_choose(which);
 }
 
-
-bool app_key_nav(int key) {
-    if (disc_question_shows()) { disc_question_key(key); return true; }
-    if (problem_question_shows()) { problem_question_key(key); return true; }
-    if (!s_dlg) return false;
-    s_dlg_keys = true;
-    if (key == NK_NEXT) s_dlg_focus = (s_dlg_focus + 1) % 3; // the focus stays in the pop-up
-    else if (key == NK_PREV) s_dlg_focus = (s_dlg_focus + 2) % 3;
-    else if (key == NK_LEFT) s_dlg_focus = std::max(s_dlg_focus - 1, (int)DLG_SKIP);
-    else if (key == NK_RIGHT) s_dlg_focus = std::min(s_dlg_focus + 1, (int)DLG_UPDATE);
-    else if (key == NK_UP || key == NK_DOWN) s_dlg_scroll += key == NK_UP ? -40.0f : 40.0f; // notes_list keeps it in range
-    else if (key == NK_PAGE_UP || key == NK_PAGE_DOWN) s_dlg_scroll += key == NK_PAGE_UP ? -s_dlg_page : s_dlg_page;
-    else if (key == NK_CHOOSE) dlg_choose(s_dlg_focus);
-    else if (key == NK_BACK) dlg_choose(DLG_LATER);
-    plat::redraw();
-    return true;
-}
-
-// TIMER_DLG_PAD while it is open: the controllers' d-pad, A / Cross and B / Circle (the launcher has no other use
-// for their buttons, and lets them go while the game runs)
-static void dlg_pads() {
-    if (!s_dlg || !SDL_WasInit(SDL_INIT_GAMEPAD)) return;
-    SDL_UpdateGamepads();
-    int n = 0;
-    if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
-        if (n != s_dlg_pad_ids) { // at opening, or one came or went: open them (again)
-            for (SDL_Gamepad* g : s_dlg_pads) SDL_CloseGamepad(g);
-            s_dlg_pads.clear();
-            for (int i = 0; i < n; i++)
-                if (SDL_Gamepad* g = SDL_OpenGamepad(ids[i])) s_dlg_pads.push_back(g);
-            s_dlg_pad_ids = n;
-            s_dlg_held = ~0u; // what is held now is no press
-        }
-        SDL_free(ids);
-    }
-    static const SDL_GamepadButton kButtons[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_DPAD_LEFT,
-                                                 SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN};
-    static const int kKeys[] = {NK_CHOOSE, NK_BACK, NK_LEFT, NK_RIGHT, NK_UP, NK_DOWN};
-    Uint32 held = 0;
-    for (SDL_Gamepad* g : s_dlg_pads)
-        for (int b = 0; b < 6; b++)
-            if (SDL_GetGamepadButton(g, kButtons[b])) held |= 1u << b;
-    const Uint32 pressed = held & ~s_dlg_held;
-    s_dlg_held = held;
-    for (int b = 0; b < 6 && s_dlg; b++)
-        if (pressed & (1u << b)) app_key_nav(kKeys[b]);
-}
 
 static void update_dialog() {
     using namespace ui;
@@ -5650,7 +5654,6 @@ static void update_dialog() {
     if (nh > 0) {
         y += 16;
         const Rc view = {d.x + pad, y, nw, nh};
-        s_dlg_page = std::max(40.0f, nh - 40);
         if (notes_list(s_dlg_notes, view, s_dlg_scroll, ID_DLG_NOTES) > 0) { // it scrolls: dividers mark its edges
             line(view.x, view.y, view.r(), view.y, col::outline_variant);
             line(view.x, view.b(), view.r(), view.b(), col::outline_variant);
@@ -5662,12 +5665,11 @@ static void update_dialog() {
     const Rc ru = {d.r() - pad - (text_width(update, F_LABEL) + 18 + 8 + 48), y, text_width(update, F_LABEL) + 18 + 8 + 48, 40};
     const Rc rl = {ru.x - 8 - (text_width(later, F_LABEL) + 24), y, text_width(later, F_LABEL) + 24, 40};
     const Rc rs = {d.x + pad - 12, y, text_width(skip, F_LABEL) + 24, 40}; // a text button: its label on the edge
-    const Rc focus = s_dlg_focus == DLG_SKIP ? rs : s_dlg_focus == DLG_LATER ? rl : ru;
     int chosen = -1;
     if (button_text(ID_DLG_SKIP, rs, skip)) chosen = DLG_SKIP;
     if (button_text(ID_DLG_LATER, rl, later)) chosen = DLG_LATER;
     if (button_filled(ID_DLG_UPDATE, ru, update, ic::download)) chosen = DLG_UPDATE;
-    if (s_dlg_keys) stroke(focus.inset(-3, -3), col::tertiary, 14, 3); // M3 focus indicator
+    select_first(ID_DLG_UPDATE);
     modal_drawing(false);
     if (chosen < 0 && in.escape) chosen = DLG_LATER;
     if (chosen >= 0) dlg_choose(chosen);
@@ -5758,14 +5760,29 @@ static void draw() {
     else if (problem_question_shows()) problem_question();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
+    ui::selection_off(true); // its buttons are the mouse's
     title_bar();
+    ui::selection_off(false);
     ui::modal_drawing(false);
+    ui::selection_ring();
     ui::popups();
     snackbar();
     ui::end_frame();
 }
 
 // ---------------------------------------------------------------- test harness snapshots
+// the mouse moves: the selection that the keys of a picture before brought is gone
+static void shots_mouse() { ui::in.mx = ui::in.mx == 1 ? 2.0f : 1.0f; ui::in.my = 1; }
+// TB_LAUNCHER_SHOTS_KEYS=ddrc: a picture again after those moves of the selection (l r u d, n next, c choose, b back, m main)
+static void shots_keys(const std::wstring& dir, const std::wstring& name) {
+    const char* keys = getenv("TB_LAUNCHER_SHOTS_KEYS");
+    if (!keys) return;
+    int count = 0;
+    for (const char* k = keys; *k; k++)
+        if (const char* at = strchr("lrudn...cbm", *k)) { ui::move((ui::Move)(at - "lrudn...cbm")); count++; }
+    ui::snapshot(dir + L"launcher_" + name + L"_keys.png", draw, count + 2);
+    shots_mouse();
+}
 // the seats of a room online: every way the players, the computer teams and the map's bases can be
 static void seat_shots(const std::wstring& dir, float w, float h) {
     const std::wstring tail = L"_" + std::to_wstring((int)w) + L".png";
@@ -5931,6 +5948,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         if (s.page == 4) maps_scan();
         if (s.page == 8) weapons_scan();
         ui::snapshot(dir + L"launcher_" + s.name + L".png", draw, 2);
+        shots_keys(dir, s.name);
+        ui::close_popup();
+        s_picker = s_toys_open = s_stars_open = false;
     }
     { // Story Mode while its game is being made, waiting to be, failed and ready
         const struct { StoryState state; int pct; const wchar_t *error, *name; } story[] = {
@@ -6205,6 +6225,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         pics_tick({});
         seat_shots(dir, 1100, 760);
         ui::snapshot(dir + L"launcher_solo.png", draw, 2);
+        shots_keys(dir, L"solo");
         s_rv.pads = 1;
         s_solo_humans = 2;
         s_solo_cpus = 0;
@@ -6252,6 +6273,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49, 50}) all.push_back(m);
         picker_open(all, &s_pick.map);
         ui::snapshot(dir + L"launcher_map_picker.png", draw, 2);
+        shots_keys(dir, L"map_picker");
         { // further down, the player's own: the newest first, then by name
             const std::vector<MapRow> maps = s_maps;
             const int had = g_settings.maps_order;
@@ -6276,6 +6298,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_picker = false;
         s_toys_open = true;
         ui::snapshot(dir + L"launcher_toys_picker.png", draw, 2);
+        shots_keys(dir, L"toys_picker");
         set_open_new(toys_of(0, s_pick.map));   // a set of the player's own, and what one of its piles can build
         ui::snapshot(dir + L"launcher_toys_set.png", draw, 2);
         s_set_slot = 2;
@@ -6416,9 +6439,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         const DiscInfo disc = s_disc;
         disc_question_open(false, L"");
         ui::snapshot(dir + L"launcher_cd_ask.png", draw, 2);
-        disc_question_key(NK_NEXT);
-        disc_question_key(NK_RIGHT);
-        ui::snapshot(dir + L"launcher_cd_ask_keys.png", draw, 2);
+        ui::move(ui::MV_NEXT);
+        ui::move(ui::MV_RIGHT);
+        ui::snapshot(dir + L"launcher_cd_ask_keys.png", draw, 4);
+        shots_mouse();
         disc_question_open(false, T(L"Disc image not found") + std::wstring(L": D:\\Games\\Team Buddies\\Team Buddies.cue"));
         ui::snapshot(dir + L"launcher_cd_ask_gone.png", draw, 2);
         disc_question_refused(L"", L"");
@@ -6436,8 +6460,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     { // the problem reports: the question, the last report, none yet
         problem_question_open();
         ui::snapshot(dir + L"launcher_reports_ask.png", draw, 2);
-        problem_question_key(NK_NEXT);
-        ui::snapshot(dir + L"launcher_reports_ask_keys.png", draw, 2);
+        ui::move(ui::MV_NEXT);
+        ui::snapshot(dir + L"launcher_reports_ask_keys.png", draw, 3);
+        shots_mouse();
         problem_question_close();
         last_report_open(R"json({"format": 1, "kind": "slow", "where": "Example Graphics 600", "version": "0.20.0", "game": "battles", "system": "Windows 11 (26100)",
             "cpu": "Example Processor 5", "threads": 12, "ram_mb": 16087, "gpu": "Example Graphics 600", "gpu_driver": "32.0.15", "gpu_api": "DX12", "vram_mb": 4096,
@@ -6506,11 +6531,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     s_update_notes = plat::from_utf8(upd::release_notes(release, 4096));
     update_dialog_open();
     ui::snapshot(dir + L"launcher_update_dialog.png", draw, 3);
-    s_dlg_keys = true;
-    s_dlg_focus = DLG_LATER;
-    ui::snapshot(dir + L"launcher_update_dialog_focus.png", draw, 3);
-    s_dlg_keys = false;
-    s_dlg_focus = DLG_UPDATE;
+    ui::move(ui::MV_NEXT);
+    ui::move(ui::MV_LEFT);
+    ui::snapshot(dir + L"launcher_update_dialog_focus.png", draw, 4);
+    shots_mouse();
     s_dlg_scroll = 10000;
     ui::snapshot(dir + L"launcher_update_dialog_scrolled.png", draw, 3);
     s_update_notes.clear();
@@ -6677,6 +6701,7 @@ void app_start() {
         discord_follow();
     }
     plat::set_timer(TIMER_MUSIC, 300);
+    plat::set_timer(TIMER_PAD, 33);
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
     // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (From scratch), random (Random), ai (With AI) or a .tbmap
     // (Edit on it)
@@ -6712,8 +6737,29 @@ void app_window_size(int w, int h, bool maximized) {
     save();
 }
 
+// TIMER_PAD: what the controllers pressed, as the keyboard's keys
+static void pad_tick() {
+    static std::vector<PadPress> presses;
+    presses.clear();
+    // the game has the controllers while it shows; a room's game that waits unseen behind the launcher shares them
+    const bool here = !s_game || (s_room && !s_rv.playing);
+    if (here != (SDL_WasInit(SDL_INIT_GAMEPAD) != 0)) { if (here) SDL_InitSubSystem(SDL_INIT_GAMEPAD); else SDL_QuitSubSystem(SDL_INIT_GAMEPAD); }
+    if (here) pad_presses(presses);
+    if (presses.empty()) return;
+    const bool over = s_dlg || question_shows() || ui::popup_open(); // something is over the page: the sections wait
+    for (const PadPress p : presses) {
+        static const ui::Move moves[PAD_PRESSES] = {ui::MV_LEFT, ui::MV_RIGHT, ui::MV_UP, ui::MV_DOWN, ui::MV_CHOOSE, ui::MV_BACK, ui::MV_CHOOSE, ui::MV_CHOOSE,
+                                                    ui::MV_MAIN, ui::MV_SCROLL_UP, ui::MV_SCROLL_DOWN};
+        if (p == PAD_SECTION_BEFORE || p == PAD_SECTION_AFTER) { if (!over && !s_room) go_section(p == PAD_SECTION_BEFORE ? -1 : 1); }
+        else ui::move(moves[p]);
+    }
+    s_pad_last = true;
+    plat::redraw();
+}
+
 void app_timer(int id) {
-    if (id == TIMER_DLG_PAD) { dlg_test(); dlg_pads(); return; } // draws only on a press
+    if (id == TIMER_DLG_TEST) { dlg_test(); return; }
+    if (id == TIMER_PAD) { pad_tick(); return; } // draws only on a press
     if (id == TIMER_POLL) { check_pads(); check_saves(); cleanup_tick(); }
     if (id == TIMER_MUSIC) { plat::kill_timer(TIMER_MUSIC); s_music_ready = true; }
     if (id == TIMER_SNACK) plat::kill_timer(TIMER_SNACK); // the snackbar's time is up: draw it away
@@ -6742,9 +6788,22 @@ void app_activated() {
     plat::redraw();
 }
 
+// The keys that move the selection (ui.h), the keyboard's here and a controller's in pad_tick()
+bool app_key_nav(int key) {
+    if (key == NK_CHOOSE && s_text_input) return false; // Space is a letter of what is being typed
+    static const ui::Move moves[] = {ui::MV_NEXT, ui::MV_PREV, ui::MV_LEFT, ui::MV_RIGHT, ui::MV_UP, ui::MV_DOWN, ui::MV_PAGE_UP, ui::MV_PAGE_DOWN, ui::MV_CHOOSE, ui::MV_BACK};
+    s_pad_last = false;
+    ui::move(moves[key]);
+    plat::redraw();
+    return true;
+}
+
 void app_key_enter() {
     if (s_set_open || s_kick_ask || kicked_shows()) return;
-    if (s_dlg || question_shows()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
+    if (s_dlg || question_shows() || ui::popup_open()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's selected button
+    // Enter is what is being typed, if something is; else a click on what is selected
+    const bool sends = s_page == 3 ? (s_room && !s_rv.solo ? s_chat_on : s_code.size() == 5) : (s_page == 6 && community_typing()) || (s_page == 7 && account_typing());
+    if (ui::selection_shows() && !sends) { s_pad_last = false; ui::move(ui::MV_CHOOSE); plat::redraw(); return; }
     if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
         if (s_chat_on) chat_send();
         plat::redraw();

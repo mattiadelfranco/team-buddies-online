@@ -8,7 +8,6 @@ enum ProblemAnswer { PROBLEM_NONE, PROBLEM_YES, PROBLEM_NO }; // what was presse
 void problem_question_open();
 void problem_question_close();
 bool problem_question_is_open();
-void problem_question_key(int key); // a NavKey (plat.h)
 ProblemAnswer problem_question_draw();
 
 void last_report_open(const std::string& json, bool sent); // json "": there is none

@@ -356,6 +356,6 @@ float text_height(const std::wstring& s, Font f, float width) {
     return m.height;
 }
 
-void push_clip(Rc r) { s_rt->PushAxisAlignedClip(r2d(r), D2D1_ANTIALIAS_MODE_ALIASED); }
-void pop_clip() { s_rt->PopAxisAlignedClip(); }
+void detail::clip_push(Rc r) { s_rt->PushAxisAlignedClip(r2d(r), D2D1_ANTIALIAS_MODE_ALIASED); }
+void detail::clip_pop() { s_rt->PopAxisAlignedClip(); }
 } // namespace ui

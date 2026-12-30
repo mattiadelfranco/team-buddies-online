@@ -161,6 +161,8 @@ W(L"The European one in English, Italian and Spanish (SCES-02986)", L"Quello eur
 W(L"Change disc", L"Cambia disco", L"Cambiar disco")
 W(L"Choose disc", L"Scegli il disco", L"Elegir disco")
 W(L"Move", L"Muoviti", L"Moverse")
+W(L"Navigate", L"Sposta", L"Mover")
+W(L"Section", L"Sezione", L"Sección")
 W(L"Jump", L"Salta", L"Saltar")
 W(L"Fire, pick up", L"Spara", L"Disparar")
 W(L"Lock on", L"Aggancia", L"Fijar")

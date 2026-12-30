@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <vector>
 
 namespace ui {
 Input in;
@@ -24,17 +25,204 @@ struct Popup {
     std::vector<std::wstring> items;
     std::wstring why;               // under the items: what they depend on
     int selected = -1;
+    int cursor = -1;                // the item the keys are on
     float scroll = -1;              // list offset when it is taller than the window (-1: place the choice in view)
     int result_id = 0, result = -1; // choice made, delivered to dropdown(id) on the next frame
 } static s_pop;
 
+// ---------------------------------------------------------------- the selection (ui.h)
+struct Offer { int id; Rc r, clip; int group; };  // something that can be selected, as this frame drew it
+static std::vector<Offer> s_offers, s_before;     // this frame's, and the frame before's: a move goes by those
+static std::vector<Move> s_moves;                 // waiting, one a frame
+static std::vector<Rc> s_clips;                   // push_clip()'s, each already inside the one before
+static std::vector<int> s_adjustable, s_adjustable_before;
+static bool s_keys;               // the keys or a controller were used last
+static int s_selected, s_selected_page; // 0 none; _page: the last one that was not in a dialog, to come back to
+static int s_first;               // select_first()
+static int s_chosen;              // MV_CHOOSE on it: this frame it answers clicked()
+static int s_main, s_main_before; // the button_hero() that can be pressed, for MV_MAIN
+static int s_adjust;              // left or right on something adjusted(): -1, 1
+static int s_group, s_groups;     // of what is being drawn: 0 the page, a new one for each dialog
+static bool s_off;                // selection_off()
+static bool s_has_stray;
+static Move s_stray;
+static float s_last_mx = -1, s_last_my = -1;
+
+static Rc inside(Rc a, Rc b) {
+    const float x = std::max(a.x, b.x), y = std::max(a.y, b.y);
+    return {x, y, std::max(0.0f, std::min(a.r(), b.r()) - x), std::max(0.0f, std::min(a.b(), b.b()) - y)};
+}
+static Rc clip_now() { return s_clips.empty() ? Rc{0, 0, W, H} : s_clips.back(); }
+void push_clip(Rc r) {
+    s_clips.push_back(inside(clip_now(), r));
+    detail::clip_push(r);
+}
+void pop_clip() {
+    if (!s_clips.empty()) s_clips.pop_back();
+    detail::clip_pop();
+}
+
+static const Offer* offer_of(const std::vector<Offer>& list, int id) {
+    for (const Offer& o : list)
+        if (o.id == id) return &o;
+    return nullptr;
+}
+// What a move from `from` reaches: the nearest whose middle is that way, one in line before one to the side
+static int nearest(const std::vector<Offer>& list, const Offer& from, Move m) {
+    const bool across = m == MV_LEFT || m == MV_RIGHT;
+    const float sign = m == MV_LEFT || m == MV_UP ? -1.0f : 1.0f;
+    int best = 0;
+    float best_score = 0;
+    for (const Offer& o : list) {
+        if (o.id == from.id) continue;
+        const float along = sign * (across ? (o.r.x + o.r.w / 2) - (from.r.x + from.r.w / 2) : (o.r.y + o.r.h / 2) - (from.r.y + from.r.h / 2));
+        if (along <= 1) continue;
+        // how far apart their edges are that way, and to the side (0: one is in line with the other)
+        const float gap = across ? std::max(o.r.x - from.r.r(), from.r.x - o.r.r()) : std::max(o.r.y - from.r.b(), from.r.y - o.r.b());
+        const float side = across ? std::max(o.r.y - from.r.b(), from.r.y - o.r.b()) : std::max(o.r.x - from.r.r(), from.r.x - o.r.r());
+        const float middles = across ? std::fabs((o.r.y + o.r.h / 2) - (from.r.y + from.r.h / 2)) : std::fabs((o.r.x + o.r.w / 2) - (from.r.x + from.r.w / 2));
+        if (gap < -0.5f * std::min(across ? o.r.w : o.r.h, across ? from.r.w : from.r.h)) continue; // over each other: not that way
+        const float score = std::max(gap, 0.0f) + 4 * std::max(side, 0.0f) + 0.15f * middles + 0.01f * along;
+        if (!best || score < best_score) { best = o.id; best_score = score; }
+    }
+    return best;
+}
+// As a page is read: left to right, top to bottom
+static bool reads_before(const Offer& a, const Offer& b) {
+    return a.r.y + a.r.h <= b.r.y + 1 || (b.r.y + b.r.h > a.r.y + 1 && a.r.x < b.r.x);
+}
+static int in_reading_order(const std::vector<Offer>& list, int from, int step) {
+    std::vector<const Offer*> order;
+    for (const Offer& o : list) order.push_back(&o);
+    std::stable_sort(order.begin(), order.end(), [](const Offer* a, const Offer* b) { return reads_before(*a, *b); });
+    if (order.empty()) return 0;
+    for (size_t i = 0; i < order.size(); i++)
+        if (order[i]->id == from) return order[(i + order.size() + step) % order.size()]->id;
+    return order[0]->id;
+}
+static void popup_move(Move m);
+static bool blocked();
+
+// One waiting move, by what the frame before drew
+static void take_move() {
+    s_chosen = s_adjust = 0;
+    s_has_stray = false;
+    if (s_moves.empty()) return;
+    const Move m = s_moves.front();
+    s_moves.erase(s_moves.begin());
+    if (!s_moves.empty()) s_again = true;
+    if (m == MV_BACK) { in.escape = true; return; }
+    if (s_pop.open) { popup_move(m); return; }
+    if (m == MV_MAIN) { s_chosen = s_main_before; return; }
+    if (m == MV_SCROLL_UP || m == MV_SCROLL_DOWN) { s_has_stray = true; s_stray = m; return; }
+    const Offer* from = offer_of(s_before, s_selected);
+    if (!from) { // the first key only shows where the selection is
+        s_selected = offer_of(s_before, s_first) ? s_first : in_reading_order(s_before, 0, 1);
+        if (m == MV_PAGE_UP || m == MV_PAGE_DOWN) { s_has_stray = true; s_stray = m; }
+        return;
+    }
+    if (m == MV_CHOOSE) { s_chosen = s_selected; return; }
+    if (m == MV_NEXT || m == MV_PREV) { s_selected = in_reading_order(s_before, s_selected, m == MV_NEXT ? 1 : -1); return; }
+    if ((m == MV_LEFT || m == MV_RIGHT) && std::find(s_adjustable_before.begin(), s_adjustable_before.end(), s_selected) != s_adjustable_before.end()) {
+        s_adjust = m == MV_LEFT ? -1 : 1;
+        return;
+    }
+    const int to = m == MV_PAGE_UP || m == MV_PAGE_DOWN ? 0 : nearest(s_before, *from, m);
+    if (to) s_selected = to;
+    else { s_has_stray = true; s_stray = m; }
+}
+
+void move(Move m) {
+    s_keys = true;
+    if (s_moves.size() < 8) s_moves.push_back(m);
+}
+bool selection_shows() { return s_keys; }
+bool selected(int id) { return s_keys && s_selected == id; }
+void select(int id) { s_selected = id; }
+void select_first(int id) { s_first = id; }
+void selection_off(bool off) { s_off = off; }
+int adjusted(int id) {
+    s_adjustable.push_back(id);
+    return s_selected == id ? s_adjust : 0;
+}
+bool stray(Move& m) {
+    if (!s_has_stray) return false;
+    m = s_stray;
+    return true;
+}
+
+// The dialog drawn last that has something to select: only in it can the selection be (0: the page)
+static int top_group() {
+    int top = 0;
+    for (const Offer& o : s_offers) top = std::max(top, o.group);
+    return top;
+}
+
+void selection_ring() {
+    if (!s_keys || s_pop.open) return;
+    const Offer* o = offer_of(s_offers, s_selected);
+    if (!o || o->group != top_group()) return;
+    const float rad = std::min(14.0f, o->r.h * 0.3f);
+    push_clip({o->clip.x - 8, o->clip.y - 8, o->clip.w + 16, o->clip.h + 16});
+    stroke(o->r.inset(-7, -7), kInk, rad + 7, 2);
+    stroke(o->r.inset(-5, -5), 0xFFFFFFFF, rad + 5, 4);
+    stroke(o->r.inset(-1.5f, -1.5f), 0xFF1E4FD8, rad + 1.5f, 3);
+    pop_clip();
+}
+
+float scroll_area(Rc view, float content, float& scroll, float wheel_step) {
+    const float most = std::max(0.0f, content - view.h);
+    if (hovered(view)) scroll -= in.wheel * wheel_step;
+    Move m;
+    if (stray(m) && most > 0 && !blocked()) {
+        // up and down with nothing further to select that way move the view the selection is in; the others any view
+        const Offer* o = offer_of(s_before, s_selected);
+        const bool here = (m != MV_UP && m != MV_DOWN) || !o || (o->r.x < view.r() && o->r.r() > view.x && o->r.y < view.b() + 1 && o->r.b() > view.y - 1);
+        const float page = std::max(wheel_step, view.h - wheel_step);
+        const float by = m == MV_UP || m == MV_SCROLL_UP ? -wheel_step : m == MV_DOWN || m == MV_SCROLL_DOWN ? wheel_step : m == MV_PAGE_UP ? -page : m == MV_PAGE_DOWN ? page : 0;
+        if (here && by != 0 && (by < 0 ? scroll > 0 : scroll < most)) { scroll += by; s_has_stray = false; request_frame(); }
+    }
+    // the selection, if it is in this view and not all in sight (its offer is as wide as its clip lets it be seen)
+    if (s_keys)
+        if (const Offer* o = offer_of(s_before, s_selected); o && o->clip.x == view.x && o->clip.y == view.y && o->clip.w == view.w && o->clip.h == view.h) {
+            const float margin = std::min(24.0f, view.h / 6);
+            if (o->r.y < view.y + margin) { scroll -= view.y + margin - o->r.y; request_frame(); }
+            else if (o->r.b() > view.b() - margin) { scroll += o->r.b() - (view.b() - margin); request_frame(); }
+        }
+    scroll = std::clamp(scroll, 0.0f, most);
+    return most;
+}
+
 void detail::frame_start(double dt, bool snap) {
     s_dt = dt;
     s_animating = s_again = false;
+    // the mouse moved, pressed or turned its wheel: it is the one in use
+    if ((in.mx >= 0 && (in.mx != s_last_mx || in.my != s_last_my)) || in.pressed || in.wheel != 0) s_keys = false;
+    s_last_mx = in.mx;
+    s_last_my = in.my;
+    take_move();
     if (!snap && s_pop.open && in.escape) s_pop.open = in.escape = false; // the menu alone, not the dialog it is in
+    s_offers.clear();
+    s_adjustable.clear();
+    s_clips.clear();
+    s_group = s_groups = 0;
+    s_off = false;
+    s_first = s_main = 0;
 }
 
 bool detail::frame_finish() {
+    // only the dialog drawn last can be selected in; the selection that is on nothing drawn goes back to where it was on
+    // the page, or to where the page or the dialog has it start
+    const int top = top_group();
+    s_offers.erase(std::remove_if(s_offers.begin(), s_offers.end(), [top](const Offer& o) { return o.group != top; }), s_offers.end());
+    if (!s_pop.open) {
+        if (!offer_of(s_offers, s_selected))
+            s_selected = !top && offer_of(s_offers, s_selected_page) ? s_selected_page : offer_of(s_offers, s_first) ? s_first : 0;
+        if (!top && s_selected) s_selected_page = s_selected;
+        s_before = s_offers;
+        s_main_before = offer_of(s_offers, s_main) ? s_main : 0;
+        s_adjustable_before = s_adjustable;
+    }
     if (in.released) s_active = 0;
     in.pressed = in.released = in.enter = in.escape = false;
     in.wheel = 0;
@@ -69,20 +257,27 @@ void request_frame() { s_again = true; }
 static bool s_modal, s_modal_drawing; // a dialog is up; its own widgets are being drawn
 
 void set_modal(bool open) { s_modal = open; }
-void modal_drawing(bool on) { s_modal_drawing = on; }
+void modal_drawing(bool on) {
+    s_modal_drawing = on;
+    s_group = on ? ++s_groups : 0;
+}
 
 static bool blocked() {
     if (s_pop.open) return !s_pop.drawing; // the open menu is over everything, a dialog's own too
     return s_modal && !s_modal_drawing;
 }
 
-bool hovered(Rc r) { return !blocked() && r.in(in.mx, in.my); }
+// not while the selection shows: the pointer is where it was left, and lights nothing
+bool hovered(Rc r) { return !blocked() && !s_keys && inside(r, clip_now()).in(in.mx, in.my); }
 
 bool clicked(int id, Rc r) {
     s_rects[id] = r;
     if (blocked()) return false;
-    if (in.pressed && r.in(in.mx, in.my)) s_active = id;
-    return in.released && s_active == id && r.in(in.mx, in.my);
+    const Rc seen = inside(r, clip_now()); // of a list that scrolls, the part in its view
+    if (!s_off && !s_pop.drawing && seen.w >= std::min(r.w, 8.0f) && seen.h >= std::min(r.h, 8.0f)) s_offers.push_back({id, r, clip_now(), s_group});
+    if (s_chosen == id) { s_chosen = 0; request_frame(); return true; }
+    if (in.pressed && seen.in(in.mx, in.my)) s_active = id;
+    return in.released && s_active == id && seen.in(in.mx, in.my);
 }
 
 bool held(int id) { return s_active == id && in.down; }
@@ -131,6 +326,7 @@ static bool button(int id, Rc r, const std::wstring& label, wchar_t glyph, bool 
     float x = face.x + (face.w - tw - gw) / 2;
     if (glyph) icon(glyph, {x, face.y, gs, face.h}, fg, big ? F_ICON_LARGE : F_ICON);
     text(label, {x + gw, face.y, tw + 2, face.h}, tf, fg);
+    if (big && enabled) s_main = id;
     return enabled && clicked(id, r);
 }
 
@@ -219,6 +415,7 @@ static void open_menu(int id, Rc r, const std::vector<std::wstring>& items, int 
     s_pop.items = items;
     s_pop.why = why;
     s_pop.selected = v;
+    s_pop.cursor = std::clamp(v, 0, std::max(0, (int)items.size() - 1));
     s_pop.scroll = -1;
     request_frame();
 }
@@ -267,6 +464,21 @@ bool choice_button(int id, Rc r, wchar_t glyph, const std::wstring& name, const 
 }
 void choice_fixed(Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value) { choice_face(r, glyph, name, value, true, false, true); }
 
+// the open menu takes the moves: up and down go through its items, MV_CHOOSE picks
+static void popup_move(Move m) {
+    const int count = (int)s_pop.items.size();
+    if (!count) return;
+    if (m == MV_UP || m == MV_PREV) s_pop.cursor = std::max(0, s_pop.cursor - 1);
+    else if (m == MV_DOWN || m == MV_NEXT) s_pop.cursor = std::min(count - 1, s_pop.cursor + 1);
+    else if (m == MV_PAGE_UP) s_pop.cursor = std::max(0, s_pop.cursor - 6);
+    else if (m == MV_PAGE_DOWN) s_pop.cursor = std::min(count - 1, s_pop.cursor + 6);
+    else if (m == MV_CHOOSE) {
+        s_pop.result_id = s_pop.id;
+        s_pop.result = s_pop.cursor;
+        s_pop.open = false;
+    }
+}
+
 void popups() {
     if (!s_pop.open) return;
     s_pop.drawing = true;
@@ -286,6 +498,8 @@ void popups() {
     m.y = std::max(8.0f, m.y);
     if (s_pop.scroll < 0) s_pop.scroll = std::clamp(8 + ih * s_pop.selected + ih / 2 - mh / 2, 0.0f, maxs);
     if (maxs > 0 && m.in(in.mx, in.my)) s_pop.scroll = std::clamp(s_pop.scroll - in.wheel * ih * 2, 0.0f, maxs);
+    if (s_keys && maxs > 0) // the keys' item stays in sight
+        s_pop.scroll = std::clamp(s_pop.scroll, 8 + ih * (s_pop.cursor + 1) - mh + 8, std::max(8 + ih * (s_pop.cursor + 1) - mh + 8, std::min(maxs, 8 + ih * s_pop.cursor - 8)));
     if (!s_anim.count(0x7FFF0000 + s_pop.id)) s_anim[0x7FFF0000 + s_pop.id] = 0.0f;
     float k = anim(0x7FFF0000 + s_pop.id, 1.0f, 24); // grows in from the field
     Rc grow = {m.x, m.y, m.w, m.h * (0.85f + 0.15f * k)};
@@ -299,6 +513,7 @@ void popups() {
         state_layer(it, 0x7FFE0000 + i, col::on_surface, 0);
         if (sel) icon(ic::check, {it.x + 12, it.y, 20, ih}, col::on_secondary_container);
         text(s_pop.items[i], {it.x + 44, it.y, it.w - 56, ih}, F_BODY, sel ? col::on_secondary_container : col::on_surface);
+        if (s_keys && i == s_pop.cursor) { stroke(it.inset(3, 3), 0xFFFFFFFF, 8, 4); stroke(it.inset(4, 4), 0xFF1E4FD8, 7, 3); }
         const float hy = std::max(it.y, m.y);
         if (!fresh && clicked(0x7FFE0000 + i, {it.x, hy, it.w, std::min(it.b(), m.b()) - hy})) { // only its visible part
             s_pop.result_id = s_pop.id;
@@ -333,6 +548,10 @@ bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled) {
     if (enabled && (held(id) || tapped)) {
         float t = std::clamp((in.mx - r.x) / r.w, 0.0f, 1.0f);
         int nv = lo + (int)std::lround(t * (hi - lo));
+        if (nv != v) { v = nv; changed = true; }
+    }
+    if (const int by = enabled ? adjusted(id) : 0) { // left and right, a twentieth at a time
+        const int nv = std::clamp(v + by * std::max(1, (hi - lo) / 20), lo, hi);
         if (nv != v) { v = nv; changed = true; }
     }
     float t = (float)(v - lo) / (hi - lo);
