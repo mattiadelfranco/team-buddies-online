@@ -1,7 +1,7 @@
 // weapons_life.cpp - how a weapon begins and ends. The list of the weapons of a battle,
 // taking a place in it and giving it back.
 //
-// A place holds one weapon, in a hand, on a vehicle or on the ground. How many there are: gun_places() (places_routines.h). The game
+// A place holds one weapon, in a hand, on a vehicle or on the ground. How many there are: GUN_COUNT (places_routines.h). The game
 // does not look whether one is left before it takes it; who asks for a weapon has to.
 //
 // Each routine here stands for one of the game's and leaves the same memory.

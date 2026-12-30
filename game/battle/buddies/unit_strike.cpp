@@ -15,7 +15,7 @@ constexpr u32 SWISH = 25, SWISH_LOUDNESS = 2048;     // a sound
 
 // A free place of the list and a blow in it, 0 when there is none
 u32 new_blow(CPU* c, shots::BlowSort sort) {
-    if (game_list::used(LIST_OF_SHOTS) >= shots_most()) return 0;
+    if (game_list::used(LIST_OF_SHOTS) >= SHOT_COUNT) return 0;
     return shots::make_blow(c, shots::take_place(), true, sort);
 }
 

@@ -50,7 +50,7 @@ void drop_one(CPU* c, u32 zone, u32 colour) {
     const s32 height = -4000;
     zone::fallen.set(zone, colour, (u16)(zone::fallen(zone, colour) + 1));
     const u32 square = any_square(zone);
-    if (game_list::used(LIST) >= crates_dropped_most()) return;
+    if (game_list::used(LIST) >= CRATES_DROPPED_MOST) return;
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return;
 
@@ -118,8 +118,8 @@ void zone_begin(u32 zone, u32 squares, u32 count) {
     zone::reach.set(zone, (s16)std::max(half_x, half_z));
 }
 
-// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 195 crates with the extended limits
-// (crates_dropped_most).
+// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 195 crates, not 40
+// (CRATES_DROPPED_MOST).
 void zone_drop(CPU* c, u32 zone, u32 how_many, u32 colour) {
     // the game takes one off before it looks whether any is left, so 0 stands for 65536
     for (u32 left = how_many ? how_many : 0x10000; left > 0; left--) {

@@ -49,8 +49,8 @@ inline std::vector<u32> vehicles_in_battle() {
 inline std::vector<u32> crates_in_battle() {
     const u32 KIND_IN_TABLE = 8 * thing::KIND + 4;
     std::vector<u32> crates;
-    for (u32 i = 0; i < crates_most(); i++) {
-        const u32 place = crates_at() + i * crate::SIZE;
+    for (u32 i = 0; i < CRATE_COUNT; i++) {
+        const u32 place = CRATE_UNITS + i * crate::SIZE;
         const bool there = crate::sides(place) != crate::NO_CRATE;
         if (there && mem_read32(thing::routines(place) + KIND_IN_TABLE)) crates.push_back(place);
     }

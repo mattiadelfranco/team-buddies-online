@@ -18,7 +18,7 @@
 using namespace crates;
 
 namespace {
-const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list); they are at crates_at()
+const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list); they are at CRATE_UNITS
 const u32 ZONE_COUNT = ra(0x80117790u);           // u16
 const u32 ZONE_LIST = ra(0x80117794u);            // the address of the first zone
 const u32 STEP_NOW = ra(0x800BDF98u);             // the battle's steps so far
@@ -162,7 +162,7 @@ u32 nearest_zone(u32 found_place, u32 from_place) {
 u32 count_loose() {
     u32 loose = 0;
     for (u32 number = game_list::first(LIST); number != game_list::END; number = game_list::next(LIST, number)) {
-        const u32 crate = crates_at() + number * crate::SIZE;
+        const u32 crate = CRATE_UNITS + number * crate::SIZE;
         const bool on_pad = crate::on_pad(crate) != crate::NO_PAD;
         const bool taken = crate::state(crate) & (crate::CARRIED | crate::IN_VEHICLE);
         if (!on_pad && !taken) loose++;

@@ -60,8 +60,8 @@ bool lies_there(u32 a_crate) { return crate::sides(a_crate) != crate::NO_CRATE &
 bool is_clear(u32 opened, s32 x, s32 z) {
     bool clear = true;
     const auto look_at = [&](u32 one) { clear = clear && !is_touched_by(one, x, z); };
-    for (u32 i = 0; i < crates_most(); i++) {
-        const u32 one = crates_at() + i * crate::SIZE;
+    for (u32 i = 0; i < CRATE_COUNT; i++) {
+        const u32 one = CRATE_UNITS + i * crate::SIZE;
         if (one != opened && lies_there(one)) look_at(one);
     }
     vehicles_ours::each(look_at);
@@ -145,7 +145,7 @@ bool is_turret(u32 a_toy) {
     return a_toy && toy::kind(a_toy) == toy::VEHICLE && toy::number(a_toy) >= FIRST_TURRET && toy::number(a_toy) <= LAST_TURRET;
 }
 
-// With the original limits a battle has room for 18 vehicles in all
+// Enough to guard a base, and four teams leave room for the other vehicles
 bool has_room(u32 a_team) {
     constexpr u32 MOST_OF_A_TEAM = 3;
     return turrets_of(team::number(a_team)) < MOST_OF_A_TEAM;

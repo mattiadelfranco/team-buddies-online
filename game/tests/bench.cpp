@@ -41,7 +41,7 @@ const u32 BESIDE_PLACE = seen_effect::z.at(0) + 2;
 
 bool bench_is_beside_effect(u32 where) {
     const u32 first = mem_read32(EFFECTS_AT) & RAM_MASK;
-    return first && where >= first && where < first + effects_most() * seen_effect::SIZE && (where - first) % seen_effect::SIZE == BESIDE_PLACE;
+    return first && where >= first && where < first + EFFECT_COUNT * seen_effect::SIZE && (where - first) % seen_effect::SIZE == BESIDE_PLACE;
 }
 
 bool bench_leaves_out(u32 where) {
@@ -78,7 +78,7 @@ void bench_step() {
     std::vector<Skip> out = skip;
     out.push_back({sp > DEAD_STACK ? sp - DEAD_STACK : 0, sp});
     if (const u32 effects = mem_read32(EFFECTS_AT) & RAM_MASK)
-        for (u32 i = 0; i < effects_most(); i++) {
+        for (u32 i = 0; i < EFFECT_COUNT; i++) {
             const u32 beside = effects + i * seen_effect::SIZE + BESIDE_PLACE;
             out.push_back({beside, beside + 2});
         }

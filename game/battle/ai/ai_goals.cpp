@@ -24,16 +24,16 @@ void clear_list() {
 } // namespace
 
 // ------------------------------------------------------------------ the memory for goals
-// GAME 800CEC94. mind_places: 960, more with the extended limits (battle_lists.cpp).
+// GAME 800CEC94
 bool goals_make_list() {
-    lists::lay_out_list(PLACES_IN_USE, mind_places());
+    lists::lay_out_list(PLACES_IN_USE, MIND_COUNT);
     return true;
 }
 
 // GAME 800CECBC: a battle begins. Every place is as large as the largest sort of goal.
 bool goals_take_memory() {
     mem_write32(PLACE_BYTES, goal::SIZE);
-    const u32 memory = battle_storage::take(mind_bytes(goal::SIZE));
+    const u32 memory = battle_storage::take(MIND_COUNT * goal::SIZE);
     mem_write32(PLACES, memory);
     return true;
 }

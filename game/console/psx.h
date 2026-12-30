@@ -177,7 +177,7 @@ struct PadState {
 namespace next_battle {
 inline constexpr u8 MARK = 0x5A, STARS = 0xA3, MORE_STARS = 0xA4, MEMBERS = 0xA5;   // STARS: of the first six teams, MORE_STARS: of the others
 inline constexpr u8 LAST_SIGN = MEMBERS + 1 + tbmap::MOST_MEMBERS - tbmap::FEWEST_MEMBERS;
-inline constexpr u16 CPUS = 15, EXTENDED = 16;   // the buttons with the battle itself: how many computer teams; the extended limits
+inline constexpr u16 CPUS = 15;   // the buttons with the battle itself: how many computer teams
 inline constexpr u32 STARS_IN_PAD = 6;   // teams, half a byte each: in the left stick, then the lower buttons
 inline u8 sign_of(int buddies) { return (u8)(buddies ? MEMBERS + 1 + buddies - tbmap::FEWEST_MEMBERS : MEMBERS); }
 inline u8 buddies_of(u8 sign) { return (u8)(sign == MEMBERS ? 0 : sign - MEMBERS - 1 + tbmap::FEWEST_MEMBERS); }
@@ -197,7 +197,7 @@ extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots)
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (battle_pads.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
-void battle_pick(int teams, int most, bool more); // the next battle's teams, their most buddies (0 the map's own) and its limits (BattleSetup.more)
+void battle_pick(int most);      // the most buddies a team of the next battle has, 0 the map's own
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
 int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
@@ -285,7 +285,7 @@ void netplay_ids(u64& build, u64& data, int& proto); // what the server's room l
 // with START): BATTLE SELECT's rows as the game keeps them; on = 0: none picked (battle_that_fits)
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (battle_maps::toys_of)
 const int TOYS_SET = 26;   // and past it: those of the set the battle is played with ("crates", weapon_set.cpp)
-struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; tbmap::TeamStars stars = {}; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 12, 0 the map's own; stars: of each team; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; tbmap::TeamStars stars = {}; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 12, 0 the map's own; stars: of each team
 // --battle-now (offline_battle.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id; type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-11 (0 only with

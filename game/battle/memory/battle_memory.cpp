@@ -9,7 +9,7 @@ constexpr u32 STACK_BYTES = 0x10000;
 constexpr u32 STACK = (PORT_RAM & RAM_MASK) - STACK_BYTES;
 
 // Nothing is taken from the top in a battle, and the end of what is taken from below does not move from the first step to
-// the last: larger maps and the Extended limits only put it higher
+// the last: a larger map only puts it higher
 u32 end_of_taken() { return battle_storage::free_space().from & RAM_MASK; }
 
 }  // namespace

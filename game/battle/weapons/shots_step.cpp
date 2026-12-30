@@ -148,7 +148,7 @@ void make_crater(u32 the_shot, u32 reach) {
 
 // a shot of its own (make_blast), which hits all that is within reach in its only step
 void make_explosion(CPU* c, u32 the_shot, u32 reach) {
-    if (game_list::used(SHOTS_LIST) >= shots_most()) return;
+    if (game_list::used(SHOTS_LIST) >= SHOT_COUNT) return;
     const u32 blast = make_blast(c, take_place(), true);
     if (!blast) return;
     launch_blast(blast, shot::type(the_shot), shot::owner(the_shot));

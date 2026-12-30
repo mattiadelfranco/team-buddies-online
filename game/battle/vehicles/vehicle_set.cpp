@@ -260,7 +260,7 @@ u32 vehicle_toy(u32 number) { return number != s_making && has_toy(s_making) ? s
 
 int vehicle_of_object(u32 object) {
     const u32 pool = mem_read32(VEHICLE_POOL) & RAM_MASK, at = object & RAM_MASK;
-    const bool in_pool = pool && at >= pool && at < pool + vehicles_most() * vehicle_size();
+    const bool in_pool = pool && at >= pool && at < pool + VEHICLE_COUNT * vehicle_size();
     const u32 type = in_pool ? vehicle::type(object) : 0;
     return type ? (int)vehicle_type::number(type) : -1;
 }

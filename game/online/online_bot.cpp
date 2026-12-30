@@ -24,7 +24,7 @@ namespace {
 
 // ---------------------------------------------------------------- the game's places used here, only read
 const u32 BATTLE_STATE = ra(0x800BDF8Cu);            // 1: running
-const u32 ITEMS_IN_USE = ra(0x800B5874u);            // game_list; the items: items_at()
+const u32 ITEMS_IN_USE = ra(0x800B5874u);            // game_list; the items: ITEM_UNITS
 
 // ---------------------------------------------------------------- how it plays. Times are in frames, distances in map units
 constexpr int THINKS_EVERY = 20;                     // what it does next and which way, three times a second: as fast as a person
@@ -135,7 +135,7 @@ u32 nearest_enemy(u32 me) {
 template <class Wanted> u32 nearest_item(u32 me, s32 within, Wanted wanted) {
     return nearest(place_of(me), within, [&](auto will_do) {
         for (u32 i = game_list::first(ITEMS_IN_USE); i != game_list::END; i = game_list::next(ITEMS_IN_USE, i)) {
-            const u32 item = items_at() + i * item::SIZE;
+            const u32 item = ITEM_UNITS + i * item::SIZE;
             if (!(item::flags(item) & item::TAKEN) && wanted(item::type(item))) will_do(item);
         }
     });
@@ -143,8 +143,8 @@ template <class Wanted> u32 nearest_item(u32 me, s32 within, Wanted wanted) {
 
 template <class Wanted> u32 nearest_crate(u32 me, Wanted wanted) {
     return nearest(place_of(me), ANYWHERE, [&](auto will_do) {
-        for (u32 i = 0; i < crates_most(); i++) {
-            const u32 crate = crates_at() + i * crate::SIZE;
+        for (u32 i = 0; i < CRATE_COUNT; i++) {
+            const u32 crate = CRATE_UNITS + i * crate::SIZE;
             const bool in_use = crate::sides(crate) != crate::NO_CRATE && !(crate::state(crate) & (crate::LOOSE | crate::CARRIED | crate::IN_VEHICLE));
             const bool plain = !(crate::flags(crate) & (crate::PARACHUTE | crate::BLACK | crate::STAYS | crate::OVER));
             if (in_use && plain && wanted(crate)) will_do(crate);

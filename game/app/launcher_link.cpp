@@ -138,7 +138,7 @@ std::string state_line() {
     // the battle so far: this machine's choice when it hosts, else what the host's Lobby said
     const BattleSetup b = L.host || (netplay_active() && netplay_local_slot() == 0) ? netplay_battle_pick() : netplay_room_battle();
     char pick[112];
-    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d,%d stars=%s", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, b.more, tbmap::stars_as_text(b.stars).c_str());
+    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d stars=%s", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, tbmap::stars_as_text(b.stars).c_str());
     s += pick;
     s += " slot=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.slot[k]) + (k < 5 ? "," : "");
@@ -176,7 +176,6 @@ void command(const std::string& c) {
         g_quick.toys = b.toys;
         g_quick.buddies = b.buddies;
         g_quick.stars = b.stars;
-        g_quick.more = b.more;
         g_quick.cpus = s_solo_cpus;
         g_quick.players = s_solo_players;
         s_solo_state = 1;
@@ -194,13 +193,13 @@ void command(const std::string& c) {
     else if (c == "next") s_next = s_between && netplay_local_slot() == 0; // only the host's counts
     else if (c == "battle off") netplay_set_battle(BattleSetup{});
     else if (c.compare(0, 7, "battle ") == 0) {
-        int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0, e = 0; // n: computer teams, online; u: buddies; e: the extended limits
+        int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0; // n: computer teams, online; u: buddies
         char stars_said[tbmap::MOST_TEAMS + 1] = "";
         static_assert(tbmap::MOST_TEAMS == 12, "the text below has room for as many");
         tbmap::TeamStars stars;
-        if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %d %12s", &t, &m, &l, &y, &n, &u, &e, stars_said) == 8 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < tbmap::MOST_TEAMS && (u == 0 || tbmap::members_allowed(u)) && tbmap::stars_from_text(stars_said, stars) && e >= 0 && e <= 1)
-            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, stars, (u8)e});
+        if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %12s", &t, &m, &l, &y, &n, &u, stars_said) == 7 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < tbmap::MOST_TEAMS && (u == 0 || tbmap::members_allowed(u)) && tbmap::stars_from_text(stars_said, stars))
+            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, stars});
     } else if (c.compare(0, 8, "weapons ") == 0) {
         static std::string s_read;
         if (netplay_active() || (s_solo && s_solo_state) || c == s_read) return;
@@ -279,11 +278,11 @@ void launcher_link_input() {
     }
     s_next = false;
     stars_out = 0;
-    p.buttons = (u16)(b.cpus | (b.more ? next_battle::EXTENDED : 0));
+    p.buttons = b.cpus;
     p.lx = (u8)(b.type << 6 | (b.map & 63));
     p.ly = (u8)(b.limit << 5 | (b.toys & 31));
     p.ry = next_battle::sign_of(b.buddies);
-    plog("launcher: the next battle (type %d, map %d, limit %d, toys %d, computer teams %d, buddies %d, stars %s, limits %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, tbmap::stars_as_text(b.stars).c_str(), b.more);
+    plog("launcher: the next battle (type %d, map %d, limit %d, toys %d, computer teams %d, buddies %d, stars %s) goes out with this frame\n", b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, tbmap::stars_as_text(b.stars).c_str());
 }
 
 bool launcher_solo() { return s_solo; }

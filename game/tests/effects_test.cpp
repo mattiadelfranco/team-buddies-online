@@ -69,8 +69,8 @@ void new_one(RoutineCase& test, u32 bytes) {
 void nothing(RoutineCase&) {}
 void how_many_sources(RoutineCase& test) { test.argument(0, test.random(5)); }
 void sometimes_full(RoutineCase& test) {
-    if (test.chance(30)) set(test, game_list::used, EFFECT_LIST, effects_most());
-    if (test.chance(30)) set(test, game_list::used, SMALL_LIST, small_effects_most());
+    if (test.chance(30)) set(test, game_list::used, EFFECT_LIST, EFFECT_COUNT);
+    if (test.chance(30)) set(test, game_list::used, SMALL_LIST, SMALL_EFFECT_COUNT);
     set(test, game_list::used, SOURCE_LIST, 4);      // the levels have at most so many, and their own are never given back
 }
 
@@ -178,7 +178,7 @@ u32 a_small_one_taken(RoutineCase& test) {
 void one_small_that_ends(RoutineCase& test) {
     const u32 in_use = game_list::first(SMALL_LIST);
     const u32 place = in_use == game_list::END ? a_small_one_taken(test) : in_use;
-    test.argument(0, small_effects_at() + place * small_effect::SIZE);
+    test.argument(0, SMALL_EFFECTS + place * small_effect::SIZE);
     test.argument(1, test.random(4));
 }
 void new_mark(RoutineCase& test) {

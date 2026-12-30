@@ -132,7 +132,7 @@ u32 nearest_of_all(const Search& search) {
     u32 nearest = 0;
     u32 least = ~0u;
     for (u32 i = game_list::first(CRATES_IN_USE); i != game_list::END; i = game_list::next(CRATES_IN_USE, i)) {
-        const u32 what = crates_at() + i * crate::SIZE;
+        const u32 what = CRATE_UNITS + i * crate::SIZE;
         if (crate::on_pad(what) != crate::NO_PAD || !can_be_fetched(search, what)) continue;
         const u32 distance = distance_to(search.buddy, what);
         if (distance >= least) continue;

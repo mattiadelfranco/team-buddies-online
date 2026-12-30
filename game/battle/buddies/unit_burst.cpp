@@ -113,7 +113,7 @@ Space place_of_hand(u32 buddy, u32 hand) {
 
 // It flies as a shot does that no one sees: what is drawn is the unit's own hand, which goes where that is
 void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
-    const bool has_room = game_list::used(LIST_OF_SHOTS) < shots_most();
+    const bool has_room = game_list::used(LIST_OF_SHOTS) < SHOT_COUNT;
     const u32 flying = has_room ? shots::make(c, shots::take_place(), true) : 0;
     unit::lost_hands.set(buddy, hand, flying);
     if (!flying) return;

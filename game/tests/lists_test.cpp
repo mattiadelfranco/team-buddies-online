@@ -9,7 +9,8 @@
 namespace {
 
 const u32 NUMBERS = ra(0x800B7C8Cu), LINKS = ra(0x800B7CA4u), ENDS = ra(0x800B7CBCu);
-const u32 WHAT_IT_WATCHES = ra(0x800BEFB4u), WHO_WATCHES_IT = ra(0x800BF734u), WATCHERS = ra(0x800BE834u);
+// The three tables of who watches what, one after the other: lists_watch.cpp.
+const u32 WATCHERS = WATCHED_PLACES, WHAT_IT_WATCHES = WATCHERS + WATCHED_COUNT * 4, WHO_WATCHES_IT = WHAT_IT_WATCHES + WATCHED_COUNT * 4;
 const u32 TOY_COUNT = ra(0x800BC328u), TOYS = ra(0x800BC32Cu), MATCH_SETUP = ra(0x8004B394u);
 const u32 UNIT_TYPES = ra(0x80119B00u), TOYS_OF_BATTLE = ra(0x8011A328u);
 
@@ -19,7 +20,7 @@ template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record
 }
 
 u32 any_list(RoutineCase& test) { return test.pick({NUMBERS, LINKS, ENDS, ra(0x8011603Cu), ra(0x801198F8u), ra(0x800BC240u)}); }
-u32 word_of(u32 table, u32 number) { return mem_read32(watched_table(table) + number * 4); }
+u32 word_of(u32 table, u32 number) { return mem_read32(table + number * 4); }
 
 // ---------------------------------------------------------------- lists of places
 void list_alone(RoutineCase& test) { test.argument(0, any_list(test)); }
@@ -119,8 +120,8 @@ void who_and_what_to_watch(RoutineCase& test) {
     const u32 next_but_one = mem_read16(game_list::free_row(LINKS) + game_list::used(LINKS) * 2 + 2);
     const u32 left_in_it = someone(test);
     for (const u32 link : {next_link, next_but_one}) {
-        set(test, watch_link::other, links_at() + link * watch_link::SIZE, left_in_it);
-        set(test, watch_link::times, links_at() + link * watch_link::SIZE, test.random(4));
+        set(test, watch_link::other, LINK_PLACES + link * watch_link::SIZE, left_in_it);
+        set(test, watch_link::times, LINK_PLACES + link * watch_link::SIZE, test.random(4));
     }
     if (test.chance(70)) test.argument(test.random(2), left_in_it);
 }
@@ -165,7 +166,7 @@ void chain_and_new_link(RoutineCase& test) {
     }
     const u32 next_link = mem_read16(game_list::free_row(LINKS) + game_list::used(LINKS) * 2);
     test.argument(0, pair.ends);
-    test.argument(1, links_at() + next_link * watch_link::SIZE);
+    test.argument(1, LINK_PLACES + next_link * watch_link::SIZE);
 }
 
 // ---------------------------------------------------------------- things
@@ -206,7 +207,7 @@ u32 any_toy(RoutineCase& test) { return mem_read32(TOYS) + test.random(mem_read3
 void file_of_toys(RoutineCase& test) {
     constexpr u32 ROW_WORDS = 3, MOST_TOYS = 60, KINDS = 4, FEW_NUMBERS = 6, PLACES = 60;
     const u32 GOALS = ra(0x80119AECu);               // -> the memory for goals, whose last places no battle comes to
-    const u32 file = mem_read32(GOALS) + (mind_places() - PLACES) * goal::SIZE, count = test.random(MOST_TOYS);
+    const u32 file = mem_read32(GOALS) + (MIND_COUNT - PLACES) * goal::SIZE, count = test.random(MOST_TOYS);
     test.set32(file, count);
     for (u32 i = 0; i < count; i++) {
         const u32 row = file + 4 + i * ROW_WORDS * 4;

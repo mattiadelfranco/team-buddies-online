@@ -789,7 +789,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_SET_TOY = 61000, // + place in the list: the toys to choose from
     ID_TOYS_MORE = 62000, // + tile: what a tile of the toys picker has at its end, Edit or Copy
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
-    ID_STARS_CLOSE = 1200, ID_STARS_NONE, ID_BT_STARS, ID_BT_MORE,
+    ID_STARS_CLOSE = 1200, ID_STARS_NONE, ID_BT_STARS,
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5: 72 of them
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
@@ -2208,9 +2208,8 @@ static bool story_level(int m) {
 static const int kLimitPoints = 4;   // the last of the limits: a score to reach, not a time
 static const int kToysSet = 26;   // and past it: a set of the player's own (TOYS_SET; toy_sets.h)
 static const int kToysMap = 25;   // the map's own toys, past the game's 25 choices (game/console/psx.h TOYS_MAP)
-// buddies: the most a team can have, 0 as the map says; stars: each team's strength stars, 0 to 5, in the seats' order; more: 1 the extended
-// limits (game/console/psx.h BattleSetup), never kept: the launcher starts with the game's own
-struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0, more = 0; tbmap::TeamStars stars = {}; std::wstring set; };   // set: with toys kToysSet, the file of the player's own one
+// buddies: the most a team can have, 0 as the map says; stars: each team's strength stars, 0 to 5, in the seats' order
+struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0; tbmap::TeamStars stars = {}; std::wstring set; };   // set: with toys kToysSet, the file of the player's own one
 static BattlePick s_pick;
 static bool s_toys_open;         // the toys picker: every choice with what it holds
 static std::wstring s_session_set;   // the set that the session began with, which it keeps
@@ -3126,9 +3125,6 @@ static void stars_tile(Rc r, const RoomView& v) {
     }
 }
 
-// the battle has the extended limits whatever the host picks
-static bool so_many_buddies(const RoomView& v) { return tbmap::needs_extended_limits((int)star_teams(v).size(), pick_buddies()); }
-
 // players: all the battle's teams; cpus: the computer teams among them, for a room online (solo_send has the solo ones)
 static void pick_send(const BattleCatalog& c, int players, int cpus) {
     if (!c.have) return;
@@ -3138,7 +3134,7 @@ static void pick_send(const BattleCatalog& c, int players, int cpus) {
             if (map_fits(c, m, s_pick.type, players)) { s_pick.map = m; break; }
     const bool ok = map_fits(c, s_pick.map, s_pick.type, players);
     char line[80];
-    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %d %s", s_pick.type, s_pick.map, s_pick.limit, toys_picked(), cpus, pick_buddies(), s_pick.more || so_many_buddies(s_rv), tbmap::stars_as_text(stars_sent(s_rv)).c_str());
+    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %s", s_pick.type, s_pick.map, s_pick.limit, toys_picked(), cpus, pick_buddies(), tbmap::stars_as_text(stars_sent(s_rv)).c_str());
     else snprintf(line, sizeof line, "battle off"); // no map of that type for this many: the players pick in the game
     if (s_pick_sent != line || plat::ticks_ms() - s_pick_at > 2000) {
         room_link_send(line);
@@ -3279,7 +3275,6 @@ static void toys_tile(Rc r, int choice, int map, bool pick) {
     const std::vector<int>& toys = toys_of(choice, map);
     if (w > 120 && !toys.empty()) toys_row({x, r.y + (r.h - std::min(28.0f, (w - 38) / 12)) / 2, w, 28}, toys, 28, false);
 }
-static const wchar_t* const kBattleLimits[] = {N_(L"As the original"), N_(L"Extended")};
 static void battle_section(Rc r, const RoomView& v) {
     using namespace ui;
     const BattleCatalog& c = room_battles();
@@ -3306,8 +3301,7 @@ static void battle_section(Rc r, const RoomView& v) {
         choice_fixed(at(0, 1), ic::group_add, T(L"Max buddies"), TF(L"{0} a team", {std::to_wstring(buddies)}));
         choice_fixed(at(1, 1), ic::robot, T(L"Computer teams"), cpus ? std::to_wstring(cpus) : T(L"None"));
         toys_tile(at(0, 2, true), v.pick[4], v.pick[2], false);
-        stars_tile(at(0, 3), v);
-        choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(kBattleLimits[v.pick[7] == 1]));
+        stars_tile(at(0, 3, true), v);
         return;
     }
     if (!c.have) { // online its game tells them; offline the run that reads the disc for the maps' pictures
@@ -3354,10 +3348,7 @@ static void battle_section(Rc r, const RoomView& v) {
         else s_room_cpus = ci;
     }
     toys_tile(at(0, 2, true), toys_picked(), s_pick.map, live);
-    stars_tile(at(0, 3), v);
-    if (so_many_buddies(v)) choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(L"Extended (needed)"));
-    else choice(ID_BT_MORE, at(1, 3), ic::rules, T(L"Battle limits"), {T(L"Original: as on PlayStation"), T(L"Extended: more things on the map at once")}, s_pick.more, live,
-                T(kBattleLimits[s_pick.more]));
+    stars_tile(at(0, 3, true), v);
     pick_send(c, players, v.solo ? 0 : cpus);
 }
 

@@ -97,7 +97,7 @@ int crates_around(u32 team, u32 pad) {
     int all = 0, own = 0, pads = 0, held = 0;
     const u32 n = pads_in_battle();
     for (u32 i = 0; i < n; i++) pads += !mem_read32(pad_at(i) + PAD_OFF);
-    const u32 crates = crates_at(), places = crates_most();
+    const u32 crates = CRATE_UNITS, places = CRATE_COUNT;
     for (u32 i = 0; i < places; i++) {
         const u32 e = crates + i * CRATE_BYTES;
         if (mem_read16(e + SHAPE) != ONE_CRATE || (mem_read32(e + STATE) & NOT_FREE) || mem_read32(e + ON_PAD) != NO_PAD ||

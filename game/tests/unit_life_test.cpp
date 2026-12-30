@@ -74,7 +74,7 @@ void unit_looked_at(RoutineCase& test) {
     test.argument(2, test.random(2));
     set(test, unit::unseen_steps, buddy, test.random(240));
     set(test, unit::effect_flags, buddy, test.chance(80) ? unit::OUT_OF_SIGHT : 0);
-    set(test, unit::carries, buddy, test.chance(30) ? crates_at() : 0);
+    set(test, unit::carries, buddy, test.chance(30) ? CRATE_UNITS : 0);
     set(test, unit::powerup, other, test.chance(20) ? toy::SUPER_VISION : 0xFFFF);
 }
 
@@ -211,7 +211,7 @@ void unit_that_returns(RoutineCase& test) {
     if (game_list::full(placed_unit_places().list)) return test.skip();
     const u32 buddy = any_unit(test);
     if (test.skipped()) return;
-    const u32 waiting = unit_returns_at();
+    const u32 waiting = UNIT_RETURNS;
     test.argument(0, waiting);
     set(test, unit_return::place, waiting, 0);
     set(test, unit_return::type, waiting, unit_type::number(unit::type(buddy)));

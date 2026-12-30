@@ -142,7 +142,7 @@ void let_crates_out(CPU* c, u32 one) {
     constexpr s32 ABOVE = 256, BETWEEN_TWO = 256;
     u32 angle = 0;
     for (u32 left = scenery::hidden_crates(one); left; left--) {
-        if (game_list::used(CRATE_LIST) >= crates_dropped_most()) continue;
+        if (game_list::used(CRATE_LIST) >= CRATES_DROPPED_MOST) continue;
         const u32 out = crates::begin(c, crates::take_place(c), true);
         if (!out) continue;
         const u32 its_body = out + crate::BODY;

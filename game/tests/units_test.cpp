@@ -358,7 +358,7 @@ void unit_that_fires(RoutineCase& test) {
     set(test, unit::ammo, buddy, test.random(3));
     set_bits(test, unit::state_flags, buddy, {unit::ARMS_SHOWN});
     if (carried) set_bits(test, crate::flags, carried, {crate::BALL});
-    if (test.chance(50)) place_near(test, crates_at() + test.random(crates_most()) * crate::SIZE, buddy);
+    if (test.chance(50)) place_near(test, CRATE_UNITS + test.random(CRATE_COUNT) * crate::SIZE, buddy);
     test.set16(moves, test.random(4));
     test.argument(1, moves);
 }
@@ -591,7 +591,7 @@ void unit_in_the_line(RoutineCase& test) {
 }
 
 u32 shot_or_blow(RoutineCase& test, u32 buddy) {
-    const u32 list = mem_read32(SHOTS), what = list + (shots_most() - 3) * shot::SIZE, type = what + shot::SIZE;   // two of its last places
+    const u32 list = mem_read32(SHOTS), what = list + (SHOT_COUNT - 3) * shot::SIZE, type = what + shot::SIZE;   // two of its last places
     const u32 temperature = test.chance(60) ? 0 : (u32)test.random_between(-300, 300);
     test.set16(shot_type::number.at(type), test.chance(20) ? 68 : test.random(80));
     test.set16(shot_type::damage.at(type), test.chance(20) ? 0 : test.random(80));
@@ -656,7 +656,7 @@ void unit_that_strikes(RoutineCase& test) {
     const u32 buddy = g_cpu.r[4];
     set(test, unit::next_blow, buddy, test.chance(90) ? test.random(2) : test.random(5));
     if (test.chance(20)) test.set16(moveset::clips.at(unit_type::moves(unit::type(buddy)), moveset::KICK), test.random(3));
-    if (test.chance(20)) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most());
+    if (test.chance(20)) test.set32(game_list::used.at(LIST_OF_SHOTS), SHOT_COUNT);
 }
 
 // ---------------------------------------------------------------- small things
@@ -826,8 +826,8 @@ std::vector<u32> some_scenery(RoutineCase& test) {
 
 std::vector<u32> items_that_lie() {
     std::vector<u32> items;
-    for (u32 i = 0; i < items_most(); i++) {
-        const u32 one = items_at() + i * item::SIZE;
+    for (u32 i = 0; i < ITEM_COUNT; i++) {
+        const u32 one = ITEM_UNITS + i * item::SIZE;
         if (item::type(one) && thing::routines(one) && routine_in(thing::routines(one), thing::KIND)) items.push_back(one);
     }
     return items;

@@ -220,7 +220,7 @@ void take_unit_away(CPU* c, u32 one) {
 void drop_black_crates(CPU* c, u32 some_rule) {
     if (rule::state(some_rule) != rule::DONE) return;
     for (u32 i = 0; i < rule::black_crate_count(some_rule); i++) {
-        if (game_list::used(CRATE_LIST) >= crates_most()) return;
+        if (game_list::used(CRATE_LIST) >= CRATE_COUNT) return;
         const u32 one = crates::begin(c, crates::take_place(c), true);
         if (!one) return;
         drop_black_crate(one, rule::black_crate(some_rule, i));

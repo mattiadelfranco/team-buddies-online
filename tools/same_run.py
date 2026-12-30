@@ -59,7 +59,7 @@ SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0
         (0x80000000, 0x80000A00), (0x80001F34, 0x80001F40), (0x8004CCD8, 0x8004CD2C), (0x8004CE44, 0x8004CED8),
         (0x8004CEFC, 0x8004CF00), (0x8004CF24, 0x8004CF44), (0x8004CF64, 0x8004CF98),
         (0x8004D944, 0x8004D946)]
-# --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
+# --no-drawing: the lists of what to draw and the packets in them (the second place is theirs since the lists of a battle are longer),
 # where the next packet goes, and in the record of each view the game's own panels, but for the three values the port keeps
 # there (view::shown_unit, shown_goal and shown_sensor, game/battle/memory/game_records.h): the game's four views, and the
 # six of a battle of more teams, elsewhere (game/battle/teams/teams.h, view_at)

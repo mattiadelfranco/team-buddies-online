@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Battles always have the larger limits**: the *Battle limits* choice of Offline Battle and of the rooms online is gone. Every battle has room for
+  up to 200 crates on the map, 64 vehicles and turrets, 256 shots in the air and 192 things on the ground to pick up, at the same speed as before.
+  On the fullest maps crates no longer stop falling at 40, and big explosions keep all their smoke and sparks. Online: every player
+  needs this version.
+
 ## 0.20.0-beta1 - 2026-12-30
 
 ### Added

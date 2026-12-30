@@ -213,7 +213,7 @@ void go_all_the_way(u32 beam) {
 
 // an explosion where the beam ends (make_blast), which hits all that is within reach
 void explode(CPU* c, u32 beam) {
-    if (game_list::used(SHOTS_LIST) >= shots_most()) return;
+    if (game_list::used(SHOTS_LIST) >= SHOT_COUNT) return;
     const u32 blast = make_blast(c, take_place(), true);
     if (!blast) return;
     launch_blast(blast, shot::type(beam), shot::owner(beam));
