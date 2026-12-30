@@ -3,7 +3,9 @@
 //
 // The mind has no hands of its own: it presses the buttons of its unit's pad, as a player does, and sees what comes of it.
 #include "ai.h"
+#include "game/battle/buddies/units.h"
 #include "game/battle/crates/crates.h"
+#include "game/battle/items/items.h"
 #include "game/battle/physics/bodies.h"
 
 namespace ai {
@@ -122,9 +124,13 @@ bool Carry::begin_to_act(const Job& job) const {
 }
 
 // ------------------------------------------------------------------ a bit of it
+// Of what it can use: one that keeps its weapon would stand over another for ever
 void find_toy(const Task& task) {
-    const u32 WITHIN_SQUARED = 0x02400000, NO_LIMIT_KNOWN = 0;
-    const u32 toy = nearest_thing(task.c, task.buddy, kind_bit(KIND_TOY), 0, WITHIN_SQUARED, NO_LIMIT_KNOWN);
+    const u32 WITHIN_SQUARED = 0x02400000;
+    const u32 POWERUPS = items::SORT_AMMUNITION | items::SORT_HEART | items::SORT_OTHER_POWERUP;
+    const u32 here = place_of(task.buddy);
+    const u32 nearest = items::nearest_of_sorts(here, unit_changes_weapons(task.buddy) ? POWERUPS | items::SORT_WEAPON : POWERUPS);
+    const u32 toy = nearest && distance_squared(here, place_of(nearest)) < WITHIN_SQUARED ? nearest : 0;
     watch_item(task.of_mind, toy);
     walk_past(task.of_mind, mind::item(task.of_mind));
 }

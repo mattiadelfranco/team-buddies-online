@@ -594,8 +594,30 @@ Answer item_distance(const Asker& me) {
 // GAME 800CA44C: the item its team builds. big_pad_known: one of the port's big pad, as the one it is made from.
 Answer team_building(const Asker& me) { return big_pad_known(team::build_item(me.team())); }
 
-// GAME 800CA480: how many they are. team_known: a team larger than the game's own, as the tables know it.
-Answer team_members(const Asker& me) { return team_known(game_list::used(team::members.at(me.team()))); }
+// GAME 800CA480: how many they are, to know whether it is alone or who goes with whom: the tables know no more than four
+Answer team_members(const Asker& me) {
+    const u32 MOST_KNOWN = 4;
+    return std::min(game_list::used(team::members.at(me.team())), MOST_KNOWN);
+}
+
+// How much of the team is there, of the most it can have in this battle: what is worth building goes by this, so that six of twelve
+// think as two of four
+Answer team_fullness(const Asker& me) { return game_list::used(team::members.at(me.team())) * PERCENT / (u32)g_team_max; }
+
+// How many of the team have nothing to shoot with and could take a weapon
+Answer team_unarmed_percent(const Asker& me) {
+    const u32 its_team = me.team(), all = game_list::used(team::members.at(its_team));
+    const u32 unarmed = count_members(its_team, [](u32 member) { return !weapon_at_hand(member) && unit_changes_weapons(member); });
+    return all ? unarmed * PERCENT / all : 0;
+}
+
+// How many of the team have building for their attitude, whatever they are at right now
+Answer team_builders_percent(const Asker& me) {
+    const u32 BUILDS = 57;                          // the state whose number that attitude is
+    const u32 its_team = me.team(), all = game_list::used(team::members.at(its_team));
+    const u32 builders = count_members(its_team, [&](u32 member) { return mind::attitude_given(member + unit::MIND) == BUILDS; });
+    return all ? builders * PERCENT / all : 0;
+}
 
 // GAME 800CA4B4 (ENG 80079260): the team has something to build and its pad has not what it takes
 Answer team_lacks_crates(const Asker& me) {
@@ -852,6 +874,10 @@ constexpr Question k_questions[] = {
     {104, vehicle_carries},
     {105, wanted_vehicle_species},
     {106, wanted_vehicle_stands_still},
+    // ours
+    {107, team_fullness},
+    {108, team_unarmed_percent},
+    {109, team_builders_percent},
 };
 
 // A place for each number: this is asked thousands of times a second
@@ -862,7 +888,7 @@ public:
     }
     const Question* find(u32 number) const { return number < std::size(by_number) ? by_number[number] : nullptr; }
 private:
-    const Question* by_number[107] = {};
+    const Question* by_number[110] = {};
 };
 const QuestionFinder g_questions;
 
