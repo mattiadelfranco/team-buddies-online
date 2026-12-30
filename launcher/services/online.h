@@ -54,7 +54,7 @@ struct RoomView {
     tbmap::TeamStars stars = {};           // and its teams' strength stars
     int bases = 0;                         // those of its map, 0 not known
     std::string level;                     // the custom level it is on, by name (pick's map is -1 when it is not on this PC); empty: a map of the game
-    int rules[3] = {1, 0, 1};              // the host's rules: radar, the rivals' health, the server as referee
+    int rules[4] = {1, 0, 1, 1};           // the host's rules: radar, the rivals' health, the server as referee, orders with the mouse
     int pads = 0;                          // solo: the controllers the game sees
     int count = 0, me = 0, slots = 6, percent = 0;
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms

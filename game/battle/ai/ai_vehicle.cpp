@@ -275,13 +275,14 @@ bool Driving::is_done(const Job& job) const {
 }
 
 // ------------------------------------------------------------------ whether it can be
+// What it is going to (walk_past) is not in its way, as for one on foot. The game counted it in: a driver could not go to the
+// crate it was told to fetch, which stands on the last step of its way, and gave that order up at once.
 bool can_drive_to_step(const Job& job) {
     const u32 GROUND = 9;
     const u32 SOLID = kind_bit(KIND_CRATE) | kind_bit(KIND_VEHICLE) | kind_bit(KIND_SCENERY) | kind_bit(GROUND);
-    const u32 NONE_IGNORED = 0;
     if (!unit::vehicle(job.buddy)) return false;
     const u32 step = path_next(job.of_mind);
-    if (!on_the_map(step) || thing_at(job.c, job.buddy, step, SOLID, NONE_IGNORED)) return false;
+    if (!on_the_map(step) || thing_at(job.c, job.buddy, step, SOLID, mind::other_crate(job.of_mind))) return false;
     return drives(job.buddy) && !mem_read32(GROUND_IN_THE_WAY);
 }
 

@@ -9,6 +9,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/crates/special_crates.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
@@ -155,6 +156,9 @@ Answer warmth(const Asker& me) { return warmth_percent(me.unit()); }
 Answer presses_button_5(const Asker& me) { return unit::buttons_held(me.unit()) >> 5 & 1; }
 Answer presses_button_6(const Asker& me) { return unit::buttons_held(me.unit()) >> 6 & 1; }
 
+// Ours: an order that its player gives with the pointer waits for it (pointer_orders.cpp), 1 for one of the team, 2 for all
+Answer pointer_order_waits(const Asker& me) { return pointer_orders::waits_for(me.unit()); }
+
 // GAME 800CBBFC
 Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
 
@@ -271,6 +275,17 @@ Answer room_for_crates(const Asker& me) {
     if (!most) return CARRIES_NONE;
     const u32 left = most - vehicle::crates(its_vehicle);
     return vehicle::driver(its_vehicle) == me.unit() ? left : left + FOR_PASSENGERS;
+}
+
+// Ours: a driver has what it was to fetch, 1: the crate it is after is in its vehicle or is no more, or the vehicle has no room
+// for another. 0 with no crate in it, and for who does not drive. The game took any crate in the vehicle for that, so that a
+// driver went home with the first one it ran into, and never with two that it was told one after the other
+Answer has_loaded_its_crate(const Asker& me) {
+    const u32 its_vehicle = me.vehicle();
+    if (!its_vehicle || vehicle::driver(its_vehicle) != me.unit() || !vehicle::crates(its_vehicle)) return 0;
+    const u32 after = mind::crate(me.mind);
+    if (!after || crate::vehicle(after) == its_vehicle) return 1;
+    return vehicle::crates(its_vehicle) >= vehicle_type::most_crates(vehicle::type(its_vehicle));
 }
 
 // GAME 800CBAD8
@@ -878,6 +893,8 @@ constexpr Question k_questions[] = {
     {107, team_fullness},
     {108, team_unarmed_percent},
     {109, team_builders_percent},
+    {110, pointer_order_waits},
+    {111, has_loaded_its_crate},
 };
 
 // A place for each number: this is asked thousands of times a second
@@ -888,7 +905,7 @@ public:
     }
     const Question* find(u32 number) const { return number < std::size(by_number) ? by_number[number] : nullptr; }
 private:
-    const Question* by_number[110] = {};
+    const Question* by_number[112] = {};
 };
 const QuestionFinder g_questions;
 
@@ -921,3 +938,11 @@ bool question_ask(CPU* c, u32 number, u32 of_sense, u32 of_mind, TooNear too_nea
 }
 
 } // namespace ai
+
+// Ours, for the orders given with the pointer: what senses 98 and 85 ask of a mind (weapon_value, has_ammo_for_a_shot). One
+// that has neither drops an order to attack a vehicle, a base or scenery at once (values/minds.txt, state 8)
+bool ai_unit_has_a_shot(u32 buddy) {
+    const u32 at_hand = ai::weapon_at_hand(buddy), held = unit::in_hand(buddy);
+    if (!at_hand || !weapon_type::value(weapon::type(at_hand))) return false;
+    return !held || unit::ammo(buddy) >= weapon_type::ammo_a_shot(weapon::type(held));
+}

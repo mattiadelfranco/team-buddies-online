@@ -77,6 +77,17 @@ void put_in_rows(AllPads& rows) {
 
 }  // namespace
 
+PadState pad_as_last_read(u32 player) {
+    PadState pad{};
+    pad.lx = pad.ly = pad.rx = pad.ry = STICK_AT_REST;
+    if (row_of(player) >= PAD_COUNT) return pad;
+    const u32 row = row_at(row_of(player));
+    pad.buttons = controller::held(row);
+    pad.lx = controller::stick_x(row);
+    pad.ly = controller::stick_y(row);
+    return pad;
+}
+
 u32 pad_of_player(u32 player) { return view::pad(view_link::view(view_link_at(player))); }
 
 void read_battle_pads() {

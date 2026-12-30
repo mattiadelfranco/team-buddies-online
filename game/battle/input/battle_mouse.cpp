@@ -23,6 +23,7 @@
 // 0FFF the angle (0 along +z, 1024 along +x).
 // The mouse aims once it was moved or clicked in the battle, until a controller is used: a player with the keyboard alone
 // has the game's own controls.
+#include "game/battle/camera/view_camera.h"
 #include "game/battle/camera/view_frame.h"
 #include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/battle_program.h"
@@ -60,7 +61,11 @@ int s_since = DOUBLE_CLICK_FRAMES + 1, s_press; // frames since the button's las
 bool s_prev;
 
 // this machine's side
-struct ViewCam { bool ok; double r[3][3], t[3], ofx, ofy, h; } s_cam; // the player's view as last drawn
+struct ViewCam { // the player's view as last drawn
+    bool ok;
+    double r[3][3], t[3], ofx, ofy, h;
+    int left, top, wide, high; // what of its picture is on the screen, in dots
+} s_cam;
 bool s_mouse;            // the mouse aims
 int s_mouse_x = -1, s_mouse_y = -1, s_angle = -1;
 // every machine's, from the players' inputs
@@ -93,25 +98,40 @@ bool crate_in_reach() {
     return false;
 }
 
-// the angle from unit u to the window's pixel mx, my on the ground around it, -1 if there is none
-int angle_to(u32 u, int mx, int my) {
+// The picture of the player's view in the window: where a dot of it is, and how many dots it has
+struct PictureInWindow { double left, top, dot_w, dot_h; };
+bool picture_in_window(PictureInWindow& in) {
     int ww = 0, wh = 0;
     const DisplayInfo d = gpu_display();
-    if (!s_cam.ok || !hud_window(ww, wh) || d.w <= 0 || d.h <= 0 || s_cam.h <= 0) return -1;
+    if (!s_cam.ok || !hud_window(ww, wh) || d.w <= 0 || d.h <= 0 || s_cam.h <= 0) return false;
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
-    const double lines = d.h;
-    double px = (mx - (ww - vw) / 2) * d.w / vw - s_cam.ofx, py = (my - (wh - vh) / 2) * lines / vh - s_cam.ofy;
+    in = {(ww - vw) / 2, (wh - vh) / 2, vw / d.w, vh / d.h};
+    return true;
+}
+
+// the line of sight through the window's pixel mx, my: where the eye is and which way it goes; false if there is no view
+bool sight_through(int mx, int my, double eye[3], double ray[3]) {
+    PictureInWindow in;
+    if (!picture_in_window(in)) return false;
+    double px = (mx - in.left) / in.dot_w - s_cam.ofx, py = (my - in.top) / in.dot_h - s_cam.ofy;
     px /= wide_picture::narrowed(1.0);
     // the camera's rows are at right angles, each with its own scale: world = sum of row * coordinate / length squared
     const double v[3] = {px / s_cam.h, py / s_cam.h, 1};
-    double ray[3] = {0, 0, 0}, eye[3] = {0, 0, 0};
+    for (int k = 0; k < 3; k++) ray[k] = eye[k] = 0;
     for (int i = 0; i < 3; i++) {
         const double* r = s_cam.r[i];
         const double n = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-        if (n < 1e-6) return -1;
+        if (n < 1e-6) return false;
         for (int k = 0; k < 3; k++) { ray[k] += r[k] * v[i] / n; eye[k] -= r[k] * s_cam.t[i] / n; }
     }
+    return true;
+}
+
+// the angle from unit u to the window's pixel mx, my on the ground around it, -1 if there is none
+int angle_to(u32 u, int mx, int my) {
+    double ray[3], eye[3];
+    if (!sight_through(mx, my, eye, ray)) return -1;
     const double x = s16_at(u + 8), y = s16_at(u + 10) - CHEST, z = s16_at(u + 12); // y goes down
     double dx = ray[0], dz = ray[2]; // above the horizon: the ray's own way
     if (ray[1] * (y - eye[1]) > 0) {
@@ -137,7 +157,8 @@ u16 aim_word(bool open) {
     u16 w = g_settings.aim_assist ? 0 : AIM_SET | AIM_NO_ASSIST;
     if (!g_settings.mouse_aim || !s_mouse) { s_angle = -1; return w; }
     const u32 u = unit_of_player(local_player());
-    const int a = have && !open && u ? angle_to(u, mx, my) : -1; // else the last angle: the pointer is on the menu or away
+    // else the last angle: the pointer is on a menu, the pause's or that of an order's, or away
+    const int a = have && !open && !order_pointer_on_menu() && u ? angle_to(u, mx, my) : -1;
     if (a >= 0) s_angle = a;
     if (s_angle < 0) return w;
     return (u16)(w | AIM_SET | AIM_ON | (g_settings.move_to_aim ? AIM_MOVE : 0) | s_angle);
@@ -187,6 +208,55 @@ void battle_mouse_apply(AllPads& pads) {
     s_aimed = s_faked = 0;
 }
 
+// ---------------------------------------------------------------- the pointer and the world, for this machine's player
+bool mouse_in_view(int mx, int my) {
+    PictureInWindow in;
+    if (!picture_in_window(in)) return false;
+    const double x = (mx - in.left) / in.dot_w, y = (my - in.top) / in.dot_h;
+    return x >= s_cam.left && y >= s_cam.top && x < s_cam.left + s_cam.wide && y < s_cam.top + s_cam.high;
+}
+
+bool mouse_ground_at(int mx, int my, maths::Vector& place) {
+    double ray[3], eye[3];
+    const u32 u = unit_of_player(local_player());
+    if (!u || !sight_through(mx, my, eye, ray)) return false;
+    // the ground is not level: from the height of the Buddy's feet to that of the ground found, a few times
+    double height = s16_at(u + 10);
+    for (int i = 0; i < 4; i++) {
+        if (ray[1] * (height - eye[1]) <= 0) return false; // the pointer is over the horizon
+        const double t = (height - eye[1]) / ray[1];
+        const double x = eye[0] + ray[0] * t, z = eye[2] + ray[2] * t;
+        if (std::fabs(x) > 32000 || std::fabs(z) > 32000) return false;
+        place = {(s32)std::lround(x), 0, (s32)std::lround(z)};
+        if (!view_ours::is_on_map(place)) return false;
+        place.y = view_ours::height_under(place);
+        height = place.y;
+    }
+    return true;
+}
+
+bool mouse_window_at(const maths::Vector& place, int& wx, int& wy) {
+    PictureInWindow in;
+    if (!picture_in_window(in)) return false;
+    const double w[3] = {(double)place.x, (double)place.y, (double)place.z};
+    double v[3];
+    for (int i = 0; i < 3; i++) v[i] = s_cam.r[i][0] * w[0] + s_cam.r[i][1] * w[1] + s_cam.r[i][2] * w[2] + s_cam.t[i];
+    if (v[2] < 64) return false; // behind the eye
+    const double dot_x = wide_picture::narrowed(v[0] * s_cam.h / v[2]) + s_cam.ofx, dot_y = v[1] * s_cam.h / v[2] + s_cam.ofy;
+    wx = (int)std::lround(in.left + dot_x * in.dot_w);
+    wy = (int)std::lround(in.top + dot_y * in.dot_h);
+    return true;
+}
+
+bool mouse_view_middle(int& wx, int& wy, double& dot_wide) {
+    PictureInWindow in;
+    if (!picture_in_window(in)) return false;
+    wx = (int)std::lround(in.left + s_cam.ofx * in.dot_w);
+    wy = (int)std::lround(in.top + s_cam.ofy * in.dot_h);
+    dot_wide = wide_picture::narrowed(1.0) * in.dot_w;
+    return true;
+}
+
 // ---------------------------------------------------------------- the rules call these
 // the camera of a player's view is set
 void mouse_aim_view(u32 the_view) {
@@ -200,6 +270,10 @@ void mouse_aim_view(u32 the_view) {
     c.ofx = view_picture::wide(part) / 2;
     c.ofy = view_picture::high(part) / 2;
     c.h = view_picture::distance(part);
+    c.left = view_picture::shown_left(part);
+    c.top = view_picture::shown_top(part);
+    c.wide = view_picture::shown_wide(part);
+    c.high = view_picture::shown_high(part);
     c.ok = true;
     s_cam = c;
 }

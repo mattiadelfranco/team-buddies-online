@@ -554,7 +554,7 @@ bool room_link_poll(RoomView& v) {
         else if (k == "between") r.between = i != 0;
         else if (k == "players") r.players = i;
         else if (k == "bases") r.bases = i;
-        else if (k == "rules") parse_list(val, r.rules, 3);
+        else if (k == "rules") parse_list(val, r.rules, 4);
         else if (k == "level") r.level = from_hex(val);
         else if (k == "pick") {
             const std::vector<std::string> p = split(val, ',');

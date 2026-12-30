@@ -665,7 +665,9 @@ struct View { // from a part to the screen
     }
 };
 void paint(HdVertex& v, Rgb c, float l) { auto u = [l](float k) { return (u8)std::clamp(k * l + .5f, 0.f, 255.f); }; v.r = u(c.r); v.g = u(c.g); v.b = u(c.b); }
-void ink(HdVertex& v) { v.r = 13; v.g = 13; v.b = 14; }
+const HdFlash INK = {13, 13, 14}, POINTED = {255, 216, 74}; // the line around a Buddy, and around one that is pointed out: the HUD's gold
+const float WIDE = 1.5f, POINTED_WIDE = 3.6f;               // how wide: thicker than on the ground, as in the mock-up
+void ink(HdVertex& v, HdFlash c) { v.r = c.r; v.g = c.g; v.b = c.b; }
 
 // the lean: about a point low in the body, so that the feet stay under it
 void lean(const HdBuddy& b, double (&e)[3][3], double (&off)[3]) {
@@ -702,7 +704,7 @@ bool view_of(const HdBuddy& b, View& v) {
     for (int r = 0; r < 3; r++) v.row[r] = (float)(1 / std::sqrt(b.m[r][0] * b.m[r][0] + b.m[r][1] * b.m[r][1] + b.m[r][2] * b.m[r][2] + 1e-12));
     v.ox = b.ox; v.oy = b.oy; v.h = b.h; v.wide = b.wide;
     v.light = {b.light[0], b.light[1], b.light[2]};
-    v.k = 1.5f * b.line / b.h * (float)v.at[2]; // the line: thicker than on the ground, as in the mock-up
+    v.k = (b.pointed ? POINTED_WIDE : WIDE) * b.line / b.h * (float)v.at[2];
     return v.at[2] > 16;
 }
 
@@ -776,7 +778,7 @@ bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
     if (v.k > 0) for (int j = 0; j < ROWS; j++) for (int i = 0; i < AROUND; i++) { // its far side, grown
         if (seen[j * AROUND + i]) continue;
         HdVertex q[4];
-        for (int k = 0; k < 4; k++) { const int n = (j + (k >> 1)) * LINE + i + (k & 1); q[k] = v.place(v.lift(g.p[n] + g.n[n] * v.k)); ink(q[k]); }
+        for (int k = 0; k < 4; k++) { const int n = (j + (k >> 1)) * LINE + i + (k & 1); q[k] = v.place(v.lift(g.p[n] + g.n[n] * v.k)); ink(q[k], b.pointed ? POINTED : INK); }
         quad(q);
     }
     const std::vector<Paint>& painted = paints(pic_of(b.pack, b.look, b.mood));
@@ -983,9 +985,13 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(worn_look(b)) : &limb(b.part)};
     if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE));
     for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
-    if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }
+    if (b.part != HdBuddy::BODY) {
+        put_things(v, things, 0, out);
+        if (b.pointed) hd_line_in(out, POINTED);
+        return false;
+    }
     const bool lit = !model && b.white && !b.flash.is_white(); // its body too is worked out here then, for hd_flash_in()
-    const bool card = body && !model && !lit && body_seen(v, b, *body);
+    const bool card = body && !model && !lit && !b.pointed && body_seen(v, b, *body); // the card's line is the dark one
     put_things(v, things, -1, out);
     if (model) hd_textured_show(*model, HdBodySeen(out.seen[0]), out);
     else if (card) body->at = out.runs.size();
@@ -996,6 +1002,7 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     }
     if (!model) put_paint(b, out);
     put_things(v, things, 1, out);
+    if (b.pointed) { out.end(); hd_line_in(out, POINTED); }
     if (lit) hd_flash_in(out, b.flash);
     out.begin(nullptr, 0);
     if (b.asleep) for (int i = 0; i < 2; i++) { // one after the other, up and away
