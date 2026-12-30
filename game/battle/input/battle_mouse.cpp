@@ -248,6 +248,15 @@ bool mouse_window_at(const maths::Vector& place, int& wx, int& wy) {
     return true;
 }
 
+bool mouse_view_middle(int& wx, int& wy, double& dot_wide) {
+    PictureInWindow in;
+    if (!picture_in_window(in)) return false;
+    wx = (int)std::lround(in.left + s_cam.ofx * in.dot_w);
+    wy = (int)std::lround(in.top + s_cam.ofy * in.dot_h);
+    dot_wide = wide_picture::narrowed(1.0) * in.dot_w;
+    return true;
+}
+
 // ---------------------------------------------------------------- the rules call these
 // the camera of a player's view is set
 void mouse_aim_view(u32 the_view) {

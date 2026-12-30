@@ -101,6 +101,9 @@ struct HdButton { // what the player presses, as the port knows it now
     int mouse = 0;    // key_mouse (keys.h): 1 left, 2 middle, 3 right, 4 and 5 the side ones, 6 the wheel, 7 up, 8 down
     std::string cap;  // a key's
 };
+// player_buttons.cpp: the console's button (PAD_CROSS and the like) as that player has it: a key, a button of the mouse or of a
+// pad, which is a key with its name when the pad's button has no picture. false: on none
+bool hd_button_of(int player, u16 pad_button, HdButton& button);
 float hd_button_width(const HdButton& b, float h);
 void hd_button(VecPic& p, const HdButton& b, float x, float y, float h);     // round (x, y), h pixels high
 void hd_arrow_down(VecPic& p, float x, float y, float h, u32 colour = 0xF6C81C); // round (x, y); "this one"

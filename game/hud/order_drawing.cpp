@@ -9,6 +9,7 @@
 #include "shared/settings.h"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace order_hud {
 
@@ -36,9 +37,11 @@ namespace {
 Box box(float x, float y, float w, float h) { return {(int)std::lround(x), (int)std::lround(y), (int)std::lround(w), (int)std::lround(h)}; }
 }  // namespace
 
-MenuLayout menu_layout(float u, int members) {
+const float PAD_FOOT = 38; // units: the line under a menu of the pad's that says its buttons
+
+MenuLayout menu_layout(float u, int members, bool by_pad) {
     const int IN_ROW = 6;
-    const float edge = 18 * u, disc = 64 * u, gap = 12 * u, all_wide = 118 * u, head = 86 * u, least = 330 * u;
+    const float edge = 18 * u, disc = 64 * u, gap = 12 * u, all_wide = 118 * u, head = 86 * u, least = by_pad ? 430 * u : 330 * u;
     MenuLayout m;
     float right = 0, bottom = head;
     for (int i = 0; i <= members; i++) {
@@ -50,20 +53,20 @@ MenuLayout menu_layout(float u, int members) {
         bottom = std::max(bottom, y + disc);
     }
     m.w = (int)std::ceil(std::max(right + edge, least));
-    m.h = (int)std::ceil(bottom + edge);
+    m.h = (int)std::ceil(bottom + edge + (by_pad ? PAD_FOOT * u : 0));
     return m;
 }
 
-MateLayout mate_layout(float u) {
+MateLayout mate_layout(float u, bool by_pad) {
     const float edge = 14 * u, wide = 500 * u, head = 78 * u, row = 72 * u, gap = 8 * u;
     MateLayout m;
     for (int i = 0; i < MATE_ROWS; i++) m.rows[i] = box(edge, head + i * (row + gap), wide - 2 * edge, row);
     m.w = (int)std::ceil(wide);
-    m.h = (int)std::ceil(head + MATE_ROWS * (row + gap) - gap + edge);
+    m.h = (int)std::ceil(head + MATE_ROWS * (row + gap) - gap + edge + (by_pad ? PAD_FOOT * u : 0));
     return m;
 }
 
-PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open) {
+PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open, bool by_pad) {
     const float edge = 12 * u, wide = 400 * u, head = 50 * u, tick = 58 * u, row = 52 * u, gap = 6 * u, disc = 38 * u, cross = 44 * u, button = 46 * u;
     const float then = 36 * u, then_left = 74 * u, sign = 34 * u; // what comes after: the line's height, the room of its word, a sign's
     PanelLayout m;
@@ -88,7 +91,7 @@ PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open) 
         m.all = box(edge, y + 2 * u, wide - 2 * edge, button);
         y += button + 2 * u + gap;
     }
-    m.h = (int)std::ceil(y + edge - gap);
+    m.h = (int)std::ceil(y + edge - gap + (by_pad ? PAD_FOOT * u : 0));
     return m;
 }
 
@@ -173,6 +176,31 @@ void pause_sign(VecPic& p, float x, float y, float high) {
     vec_path(p, "M12 14H26V66H12ZM36 14H50V66H36Z", {x - 31 * k, y - 40 * k, k}, GOLD, INK, 6);
 }
 
+// Under what the pad is on, round the height y: its buttons as the player has them, each with what it does there. One of no
+// button (0) is what letting the orders button go does
+struct FootButton { u16 button; const char* does; u32 colour; };
+void pad_foot(VecPic& p, float x, float y, float room, float u, std::initializer_list<FootButton> buttons) {
+    const float high = 12.5f * u, button = 24 * u, gap = 16 * u;
+    const float right = x + room;
+    for (const FootButton& one : buttons) {
+        HdButton its;
+        if (one.button && !hd_button_of(0, one.button, its)) continue;
+        if (one.button) {
+            const float wide = hd_button_width(its, button);
+            hd_button(p, its, x + wide / 2, y, button);
+            x += wide + 6 * u;
+        }
+        x += hd_line(p, words(one.does), x, y, high, std::max(1.f, right - x), -1, one.colour) + gap;
+    }
+}
+
+// The line of a menu of the pad's: what answers it, as `answer` words it for the orders button let go and for a button pressed,
+// then the buttons that take the order back and turn the tick
+void menu_foot(VecPic& p, const Shown& s, float x, float y, float room, float u, const char* let_go, const char* press) {
+    const FootButton answer = s.by_press ? FootButton{PAD_CROSS, press, WHITE} : FootButton{0, let_go, WHITE};
+    pad_foot(p, x, y, room, u, {answer, {PAD_CIRCLE, "CANCEL", GREY}, {PAD_SQUARE, "QUEUE", s.queued ? GOLD : GREY}});
+}
+
 const FpsOverlay* mark_piece(const Shown& s, float u) {
     if (!s.mark) return nullptr;
     if (s.mark_on_ground) { // over the place, its tip on it
@@ -212,7 +240,8 @@ const FpsOverlay* word_piece(const Shown& s, const Window& win) {
     const std::string who = s.all ? all : anyone ? std::string() : nobody;
     const float word_w = vec_text_width(word, high / 0.71f), who_w = !who.empty() ? vec_text_width(who, high / 0.71f) : s.number > 0 ? 2 * disc : 0;
     // under them, small: what a click does, which nobody finds out alone
-    const std::string hint = anyone ? words(s.to_mate ? "CLICK: MORE ORDERS" : "CLICK: WHO GOES?") : std::string();
+    const char* const HINT[2][2] = {{"CLICK: WHO GOES?", "CLICK: MORE ORDERS"}, {"HOLD: WHO GOES?", "HOLD: MORE ORDERS"}}; // the mouse's, the pad's
+    const std::string hint = anyone ? words(HINT[s.by_pad][s.to_mate]) : std::string();
     const float hint_high = 15 * u, hint_w = hint.empty() ? 0 : vec_text_width(hint, hint_high / 0.71f);
     const int w = (int)std::ceil(edge + std::max(word_w + 14 * u + who_w, hint_w) + edge), h = (int)std::ceil((hint.empty() ? 64 : 86) * u);
     const std::string key = word + "|" + who + "|" + hint + "|" + number(s.number) + "|" + number(s.filled) + "|" + number(w);
@@ -243,9 +272,9 @@ const FpsOverlay* menu_piece(const Shown& s, const Window& win) {
     if (!s.menu) return nullptr;
     const float u = win.u;
     const int members = (int)s.numbers.size();
-    const MenuLayout m = menu_layout(u, members);
+    const MenuLayout m = menu_layout(u, members, s.by_pad);
     std::string key = number(s.menu_word) + "|" + number(s.hot) + "|" + number(s.nearest) + "|" + number(m.w) + "|" + number(g_settings.language) + "|" +
-                      number(s.queued);
+                      number(s.queued) + "|" + number(s.by_pad) + "|" + number(g_input_device);
     for (int one : s.numbers) key += "," + number(one);
     if (s_menu_piece.begin(key, m.w, m.h)) {
         VecPic& p = s_menu_piece.p;
@@ -269,6 +298,7 @@ const FpsOverlay* menu_piece(const Shown& s, const Window& win) {
             const float size = 30 * u, w = std::min(vec_text_width(all, size), c.w - 16 * u);
             vec_text(p, all, cx - w / 2, cy + size * 0.36f, size * w / std::max(1.f, vec_text_width(all, size)), 0, hot ? INK : WHITE);
         }
+        if (s.by_pad) menu_foot(p, s, edge, m.h - (PAD_FOOT / 2 + 6) * u, room, u, "LET GO: SEND", "SEND");
         s_menu_piece.painted();
     }
     return s_menu_piece.at(s.menu_x, s.menu_y);
@@ -290,9 +320,10 @@ const FpsOverlay* mate_piece(const Shown& s, const Window& win) {
         {"STAY THERE", "HOLDS HIS PLACE AND FIGHTS WHO COMES NEAR"},
         {"SWITCH TO HIM", "YOU STEER HIM: HIS ORDERS WAIT FOR YOU"}};
     const float u = win.u;
-    const MateLayout m = mate_layout(u);
+    const MateLayout m = mate_layout(u, s.by_pad);
     const std::string key = number(s.mate_number) + "|" + number(s.mate_job) + "|" + number(s.mate_hot) + "|" + number(s.mate_has_base) + "|" + number(m.w) +
-                            "|" + number(g_settings.language);
+                            "|" + number(g_settings.language) + "|" + number(s.by_pad) + "|" + number(s.by_press) + "|" + number(s.queued) + "|" +
+                            number(g_input_device);
     if (s_mate_piece.begin(key, m.w, m.h)) {
         VecPic& p = s_mate_piece.p;
         hd_plate(p, 0, 0, (float)m.w, (float)m.h, 22 * u, u, PLATE_NIGHT, 0.94f);
@@ -310,6 +341,7 @@ const FpsOverlay* mate_piece(const Shown& s, const Window& win) {
             if (never_ends(i == ROW_DEFEND ? W_DEFEND_BASE : i == ROW_STAY ? W_STAY : W_NONE)) no_end(p, x + wide + 1.4f * high, b.y + 25 * u, high, dim ? GREY : GOLD);
             hd_line(p, words(dim ? "THE TEAM HAS NO BASE" : ROWS[i].does), x, b.y + 52 * u, 13.5f * u, inside, -1, GREY, dim ? 0.6f : 1);
         }
+        if (s.by_pad) menu_foot(p, s, edge, m.h - (PAD_FOOT / 2 + 4) * u, m.w - 2 * edge, u, "LET GO: TELL HIM", "TELL HIM");
         s_mate_piece.painted();
     }
     return s_mate_piece.at(s.mate_x, s.mate_y);
@@ -320,9 +352,9 @@ const FpsOverlay* mate_piece(const Shown& s, const Window& win) {
 const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
     if (!s.panel) return nullptr;
     const float u = win.u;
-    const PanelLayout m = panel_layout(u, s.panel_rows, s.panel_open);
+    const PanelLayout m = panel_layout(u, s.panel_rows, s.panel_open, s.panel_by_pad);
     std::string key = number(s.panel_open) + "|" + number(s.panel_hot.part) + "|" + number(s.panel_hot.row) + "|" + number(s.panel_hot.chip) + "|" + number(m.w) +
-                      "|" + number(g_settings.language) + "|" + number(s.queued);
+                      "|" + number(g_settings.language) + "|" + number(s.queued) + "|" + number(s.panel_by_pad) + "|" + number(g_input_device);
     for (const PanelRow& r : s.panel_rows) {
         key += ";" + number(r.word) + (r.everyone ? "*" : "") + (r.paused ? "p" : "");
         for (int place : r.places) key += "," + number(place);
@@ -338,6 +370,11 @@ const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
         for (const PanelRow& r : s.panel_rows) busy += (int)r.places.size();
         if (!s.panel_open && busy) hd_number(p, busy, edge + name_w + 28 * u, head_y, 15 * u, u, false);
         caret(p, m.w - edge - 10 * u, head_y, 10 * u, s.panel_open, hot.part == PanelHot::HEAD ? GOLD : GREY);
+        HdButton onto;
+        if (!s.panel_by_pad && hd_button_of(0, PAD_R3, onto)) { // the button that puts the pad on the panel, for who has it on one
+            const float high = 22 * u;
+            hd_button(p, onto, m.w - edge - 30 * u - hd_button_width(onto, high) / 2, head_y, high);
+        }
         if (m.queue.w > 0) { // the tick, its name and under it what it does as it is now
             const Box& b = m.queue;
             const bool on = hot.part == PanelHot::QUEUE;
@@ -404,6 +441,11 @@ const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
             const bool on = hot.part == PanelHot::ALL;
             row_plate(p, m.all, u, on);
             hd_line(p, words("FOLLOW ME, ALL"), m.all.x + m.all.w / 2.f, m.all.y + m.all.h / 2.f, 16 * u, m.all.w - 24 * u, 0, on ? GOLD : WHITE);
+        }
+        if (s.panel_by_pad) { // what the pad's button does where it is, and the one that leaves
+            const char* does = hot.part == PanelHot::QUEUE ? (s.queued ? "TURN OFF" : "TURN ON") : hot.part == PanelHot::CHIP ? "HIS ORDERS" :
+                               hot.part == PanelHot::BACK ? "CALL BACK" : hot.part == PanelHot::THEN ? "REMOVE" : "CALL ALL";
+            pad_foot(p, edge, m.h - (PAD_FOOT / 2 + 4) * u, m.w - 2 * edge, u, {{PAD_CROSS, does, WHITE}, {PAD_CIRCLE, "EXIT", GREY}});
         }
         s_panel_piece.painted();
     }

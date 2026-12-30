@@ -13,8 +13,13 @@
 // With the panel's tick on, a new order waits for its turn after what the Buddy is at (order_queue.cpp), and the row of who
 // has more to do shows the signs of that: the pointer on one says what it is and marks what it is about, a click takes it out.
 //
+// With the binoculars up the middle of the picture is the pointer, for a controller as for the keys: a tap sends the nearest,
+// and the button held brings the menu, which the pad's directions go through and letting go answers; one button takes it
+// back and another turns the tick. The right stick's button puts the pad on the panel: its directions go through the tick, the
+// numbers, the crosses and the signs, a button does there what a click would, and the one that takes an order back leaves it.
+//
 // All of this is this machine's own. The battle gets one frame of the pad (pointer_orders.cpp) and does the rest, on
-// every machine alike. With the pointer at rest for a while, with a controller in use or with the binoculars up the button
+// every machine alike. With the pointer at rest for a while or with a controller in use, and the binoculars down, the button
 // is the game's own, about what the Buddy has ahead, as it is without the setting.
 #include "order_queue.h"
 #include "game/battle/ai/ai_routines.h"
@@ -97,9 +102,8 @@ double pixels_from_scenery(u32 one, int mx, int my) {
 // The scenery the pointer is on, of what an order can be given about: a base, which is large and seen from far, or what stands
 // near the place of the ground under the pointer. `away`: how far, of its reach; 1 and more is not on it
 struct Scenery { u32 thing = 0; double away = 1; };
-Scenery scenery_at_pointer(u32 me, const maths::Vector& near_place, int mx, int my, int high) {
+Scenery scenery_at_pointer(u32 me, const maths::Vector& near_place, int mx, int my, double BASE_REACH, double REACH_OF_OTHERS) {
     constexpr s32 REACH = 1024, MOST_SECTORS = 4;
-    const double BASE_REACH = 0.14 * high, REACH_OF_OTHERS = 0.07 * high;
     Scenery found;
     const auto look = [&](u32 one, double reach) {
         if (word_for(me, KIND_SCENERY, one) == W_NONE) return;
@@ -119,15 +123,17 @@ Scenery scenery_at_pointer(u32 me, const maths::Vector& near_place, int mx, int 
 }
 
 // The thing the pointer is nearest to, each kind counted by its own reach: a Buddy, a vehicle, a crate or a base. The ground
-// when there is none of them. On the HUD: the Buddy of the pod it is on, or nothing
-Target target_at(u32 me, int mx, int my, const Window& win) {
+// when there is none of them. The mouse on the HUD: the Buddy of the pod it is on, or nothing. binoculars: not 0 when the
+// player looks through them and mx, my is the picture's middle: the window pixels round it that they take in, for every kind
+Target target_at(u32 me, int mx, int my, double binoculars, const Window& win) {
+    const bool mouse = binoculars <= 0;
     if (!mouse_in_view(mx, my)) return {};
     // a pod is its Buddy; the HUD's other buttons are their own, and no order is about what is behind them
-    if (const int pod = buddy_pick_hot(); pod >= 0) {
+    if (const int pod = mouse ? buddy_pick_hot() : -1; pod >= 0) {
         const u32 one = team::units(unit::team(me), (u32)pod);
         return one && word_for(me, KIND_UNIT, one) == W_FOLLOW ? Target{W_FOLLOW, true, KIND_UNIT, one, {}} : Target{};
     }
-    if (menu_button_under(mx, my) || build_hud_under(mx, my) || order_pointer_under(mx, my)) return {};
+    if (mouse && (menu_button_under(mx, my) || build_hud_under(mx, my) || order_pointer_under(mx, my))) return {};
     maths::Vector ground{};
     const bool on_ground = mouse_ground_at(mx, my, ground);
     const maths::Vector near_place = on_ground ? ground : shots::vector_at(me + unit::POSITION);
@@ -135,7 +141,7 @@ Target target_at(u32 me, int mx, int my, const Window& win) {
     Target found;
     double least = 1; // of a kind's reach
     for (const auto& one : KINDS) {
-        const double reach = one.reach * win.high;
+        const double reach = mouse ? one.reach * win.high : binoculars;
         const u32 thing = thing_at_pointer(one.kind, near_place, mx, my, reach);
         const Word word = thing ? word_for(me, one.kind, thing) : W_NONE;
         int wx = 0, wy = 0;
@@ -145,7 +151,7 @@ Target target_at(u32 me, int mx, int my, const Window& win) {
         least = away;
         found = {word, true, one.kind, thing, {}};
     }
-    const Scenery scenery = scenery_at_pointer(me, near_place, mx, my, win.high);
+    const Scenery scenery = scenery_at_pointer(me, near_place, mx, my, mouse ? 0.14 * win.high : binoculars, mouse ? 0.07 * win.high : binoculars);
     if (scenery.away < least) found = {word_for(me, KIND_SCENERY, scenery.thing), true, KIND_SCENERY, scenery.thing, {}};
     if (found.word != W_NONE) return found;
     if (on_ground) return {W_GO, false, KIND_UNIT, 0, ground};
@@ -267,9 +273,16 @@ void publish(const Shown& shown, const Box& panel, const Box& menu) {
 
 // ---------------------------------------------------------------- this machine's player gives an order
 // HELD: the button is down. MENU, MATE: a menu is open, a thing's or a teammate's. OVER: given or taken back with the button
-// still down, which does nothing more until let go
-enum Phase { IDLE, HELD, MENU, MATE, OVER };
+// still down, which does nothing more until let go. PANEL: the pad is on the panel
+enum Phase { IDLE, HELD, MENU, MATE, OVER, PANEL };
 Phase s_phase;
+bool s_by_pad;                               // it is given with the binoculars up: the picture's middle points, the menus are the pad's
+bool s_from_panel;                           // or the pad opened the menu from the panel: its button answers, and the pad goes back there
+int s_pick;                                  // in a menu of the pad's: the chip or the row that letting go gives
+int s_line, s_along;                         // the pad on the panel: which of its lines (lines_of), and how far along it
+int s_way_x, s_way_y;                        // the pad's directions as they were held last
+bool s_circle_before, s_square_before, s_cross_before, s_r3_before;
+u16 s_buttons_taken;                         // the pad's buttons that an order or the panel took: theirs until they are let go
 int s_held;                                  // frames the button has been down
 bool s_key_before, s_left_before, s_right_before, s_start_before;
 bool s_start_taken;                          // the pause's button took an order back: it does not open the pause while it is down
@@ -362,17 +375,40 @@ void put_menu(int x, int y, int w, int h, const Window& win) {
     s_away = 0;
 }
 
-bool open_menu(u32 me, const Target& t, int mx, int my, const Window& win) {
+// What the player's hands do in a frame
+struct Hand {
+    bool key = false;             // the orders button is down
+    bool let_go = false;          // it is let go; with the binoculars up, or they are
+    bool click = false;           // of the left button, for the menus of the mouse
+    bool back = false;            // what is being given is taken back
+    bool have = false;            // the order points somewhere: x, y, a window pixel
+    int x = 0, y = 0;
+    double binoculars = 0;        // not 0 with the binoculars up: how far round x, y they take things in (target_at)
+    int step_x = 0, step_y = 0;   // a direction of the pad just pressed, for its menus
+    bool requeued = false;        // the pad's button has turned the tick
+};
+
+// What follows a menu
+Phase after_menu(const Hand& hand) { return s_from_panel ? PANEL : hand.key ? OVER : IDLE; }
+
+// A menu of the pad's is under the picture's middle, clear of what is looked at
+void put_pad_menu(const Hand& hand, int w, int h, const Window& win) { put_menu(hand.x - w / 2, hand.y + (int)(90 * win.u), w, h, win); }
+
+bool open_menu(u32 me, const Target& t, const Hand& hand, const Window& win) {
     s_menu_members = members_for(me, t);
     if (s_menu_members.empty()) return false;
     s_menu_target = t;
-    s_menu = menu_layout(win.u, (int)s_menu_members.size());
-    // the first choice is already under the pointer: the one a tap would have sent
+    s_menu = menu_layout(win.u, (int)s_menu_members.size(), s_by_pad);
     const int nearest = who_would_go(s_menu_members, t);
     s_menu_nearest = 0;
     for (int i = 0; i < (int)s_menu_members.size(); i++) if (s_menu_members[i].place == nearest) s_menu_nearest = i;
-    const Box& first = s_menu.chips[s_menu_nearest];
-    put_menu(mx - first.x - first.w / 2, my - first.y - first.h / 2, s_menu.w, s_menu.h, win);
+    if (s_by_pad) { // all of them are chosen at first, as the button held without the menu sends them all
+        s_pick = (int)s_menu_members.size();
+        put_pad_menu(hand, s_menu.w, s_menu.h, win);
+    } else { // the first choice is already under the pointer: the one a tap would have sent
+        const Box& first = s_menu.chips[s_menu_nearest];
+        put_menu(hand.x - first.x - first.w / 2, hand.y - first.y - first.h / 2, s_menu.w, s_menu.h, win);
+    }
     s_phase = MENU;
     return true;
 }
@@ -380,7 +416,7 @@ bool open_menu(u32 me, const Target& t, int mx, int my, const Window& win) {
 // A teammate's menu, its corner at x, y: no row is under the pointer yet, so that a second click by mistake tells him nothing
 void open_mate(const Member& mate, int x, int y, const Window& win) {
     s_mate = mate;
-    s_mate_menu = mate_layout(win.u);
+    s_mate_menu = mate_layout(win.u, s_by_pad);
     put_menu(x, y, s_mate_menu.w, s_mate_menu.h, win);
     s_phase = MATE;
 }
@@ -391,29 +427,39 @@ int mate_of(const std::vector<Member>& members, const Target& t) {
 }
 
 // The button is down
-void held_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have, int mx, int my, const Window& win) {
+void held_step(Shown& shown, u32 me, const Hand& hand, const Window& win) {
     s_held++;
-    const Target t = have ? target_at(me, mx, my, win) : Target{};
+    const Target t = hand.have ? target_at(me, hand.x, hand.y, hand.binoculars, win) : Target{};
     WhyNot why_not = NO_ONE_THERE;
     const std::vector<Member> members = members_for(me, t, &why_not);
     const int mate = mate_of(members, t);
     const int nearest = t.word == W_NONE ? -1 : mate >= 0 ? mate : who_would_go(members, t);
-    if (back) { s_phase = OVER; return; }
-    if (click && mate >= 0) { // beside the pointer; from his pod, under the pods
-        int right = 0, under_pods = 0;
-        const bool on_pod = buddy_pick_hot() >= 0 && hud_view_orders_place(right, under_pods);
-        open_mate({t.thing, mate}, mx + (int)(30 * win.u), on_pod ? under_pods : my - (int)(40 * win.u), win);
-        return;
+    const bool held_long = s_held >= HOLD_FRAMES;
+    if (hand.back) { s_phase = OVER; return; }
+    // the mouse's click, or the pad's button held: his menu, or the one that asks who goes
+    if (s_by_pad ? held_long && !hand.let_go : hand.click) {
+        if (mate >= 0 && s_by_pad) { // under the middle, with the row a tap gives chosen
+            s_pick = ROW_FOLLOW;
+            open_mate({t.thing, mate}, 0, 0, win);
+            put_pad_menu(hand, s_mate_menu.w, s_mate_menu.h, win);
+            return;
+        }
+        if (mate >= 0) { // beside the pointer; from his pod, under the pods
+            int right = 0, under_pods = 0;
+            const bool on_pod = buddy_pick_hot() >= 0 && hud_view_orders_place(right, under_pods);
+            open_mate({t.thing, mate}, hand.x + (int)(30 * win.u), on_pod ? under_pods : hand.y - (int)(40 * win.u), win);
+            return;
+        }
+        if (t.word != W_NONE && open_menu(me, t, hand, win)) return;
     }
-    if (click && t.word != W_NONE && open_menu(me, t, mx, my, win)) return;
-    const bool all = s_held >= HOLD_FRAMES;
-    if (!key) {
-        if (all && nearest >= 0) give_all(me, t);
+    if (hand.let_go) {
+        if (held_long && nearest >= 0) give_all(me, t);
         else if (nearest >= 0) give(member_at(members, nearest), t);
-        s_phase = IDLE;
+        s_phase = hand.key ? OVER : IDLE;
         return;
     }
-    shown.giving = have;
+    const bool all = held_long && !s_by_pad;
+    shown.giving = hand.have;
     shown.word = t.word;
     shown.all = all && !members.empty();
     shown.number = members.empty() ? 0 : nearest + 1;
@@ -421,29 +467,33 @@ void held_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
     shown.full = why_not == FULL;
     shown.to_mate = mate >= 0;
     shown.filled = std::min(FILLED, s_held * FILLED / HOLD_FRAMES);
-    shown.x = mx;
-    shown.y = my;
+    shown.x = hand.x;
+    shown.y = hand.y;
     show_mark(shown, t, win);
     show_tags(shown, members, t.word == W_NONE ? 0 : all ? bits_of(members) : nearest >= 0 ? 1u << nearest : 0);
 }
 
 // The menu of a thing is open
-void menu_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have, int mx, int my, const Window& win) {
+void menu_step(Shown& shown, u32 me, const Hand& hand, const Window& win) {
     const Target& t = s_menu_target;
     const bool there = !t.about_thing || pointer_orders::thing_at(t.kind, shots::vector_at(t.thing + thing::POSITION)) == t.thing;
-    int hot = -1;
-    for (int i = 0; have && i < (int)s_menu.chips.size(); i++)
-        if (s_menu.chips[i].has(mx - s_menu_x, my - s_menu_y)) hot = i;
-    const bool on_menu = have && Box{s_menu_x, s_menu_y, s_menu.w, s_menu.h}.has(mx, my);
-    s_away = on_menu ? 0 : s_away + 1;
+    // the tick turned: who can be told this is not the same
+    if (hand.requeued && there && !members_for(me, t).empty()) open_menu(me, t, hand, win);
     const int members = (int)s_menu_members.size();
-    if (click && hot >= 0 && there) {
+    int hot = -1;
+    if (s_by_pad) hot = s_pick = (s_pick + hand.step_x + hand.step_y + members + 1) % (members + 1);
+    for (int i = 0; !s_by_pad && hand.have && i < (int)s_menu.chips.size(); i++)
+        if (s_menu.chips[i].has(hand.x - s_menu_x, hand.y - s_menu_y)) hot = i;
+    const bool on_menu = s_by_pad || (hand.have && Box{s_menu_x, s_menu_y, s_menu.w, s_menu.h}.has(hand.x, hand.y));
+    s_away = on_menu ? 0 : s_away + 1;
+    const bool answered = s_by_pad ? hand.let_go : hand.click;
+    if (answered && hot >= 0 && there) {
         if (hot == members) give_all(me, t);
         else give(s_menu_members[hot], t);
     }
-    // what it was about is gone, someone of the team came or went, a click anywhere, or nobody looks at it any more
-    if (!there || !(members_for(me, t) == s_menu_members) || click || back || s_away >= MENU_FRAMES) {
-        s_phase = key ? OVER : IDLE;
+    // what it was about is gone, someone of the team came or went, it is answered, or nobody looks at it any more
+    if (!there || !(members_for(me, t) == s_menu_members) || answered || hand.back || s_away >= MENU_FRAMES) {
+        s_phase = after_menu(hand);
         return;
     }
     shown.menu = true;
@@ -472,18 +522,26 @@ void tell_mate(const Member& mate, MateRow row, u32 base) {
 }
 
 // The menu of a teammate is open
-void mate_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have, int mx, int my, const Window& win) {
+void mate_step(Shown& shown, u32 me, const Hand& hand, const Window& win) {
     const bool there = place_of_member(members_to_send(me), s_mate.unit) == s_mate.place;
     const u32 base = base_of(me);
+    const auto can_be = [&](int row) { return row != ROW_DEFEND || base; };
     int hot = -1;
-    for (int i = 0; have && i < MATE_ROWS; i++)
-        if (s_mate_menu.rows[i].has(mx - s_menu_x, my - s_menu_y) && (i != ROW_DEFEND || base)) hot = i;
-    const bool on_menu = have && Box{s_menu_x, s_menu_y, s_mate_menu.w, s_mate_menu.h}.has(mx, my);
+    if (s_by_pad) {
+        const int step = hand.step_y + hand.step_x;
+        do s_pick = (s_pick + step + MATE_ROWS) % MATE_ROWS;
+        while (step && !can_be(s_pick));
+        hot = can_be(s_pick) ? s_pick : -1;
+    }
+    for (int i = 0; !s_by_pad && hand.have && i < MATE_ROWS; i++)
+        if (s_mate_menu.rows[i].has(hand.x - s_menu_x, hand.y - s_menu_y) && can_be(i)) hot = i;
+    const bool on_menu = s_by_pad || (hand.have && Box{s_menu_x, s_menu_y, s_mate_menu.w, s_mate_menu.h}.has(hand.x, hand.y));
     s_away = on_menu ? 0 : s_away + 1;
-    if (click && hot >= 0 && there) tell_mate(s_mate, (MateRow)hot, base);
-    // he is gone or the player steers him now, a click anywhere, or nobody looks at it any more
-    if (!there || click || back || s_away >= MENU_FRAMES) {
-        s_phase = key ? OVER : IDLE;
+    const bool answered = s_by_pad ? hand.let_go : hand.click;
+    if (answered && hot >= 0 && there) tell_mate(s_mate, (MateRow)hot, base);
+    // he is gone or the player steers him now, it is answered, or nobody looks at it any more
+    if (!there || answered || hand.back || s_away >= MENU_FRAMES) {
+        s_phase = after_menu(hand);
         return;
     }
     shown.mate = true;
@@ -497,36 +555,69 @@ void mate_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
     show_tags(shown, {s_mate}, 1u << s_mate.place);
 }
 
+// A number of a row opens that Buddy's menu: not the one that counts the others, nor the one of the Buddy the player steers
+bool opens_menu(const PanelRow& row, int chip) { return !row.paused && !((int)row.places.size() > MOST_CHIPS && chip == MOST_CHIPS - 1); }
+
+// What the pad can be on, line under line: the tick, a row's numbers and its cross, the signs of what its Buddy does after, the
+// button that calls everyone
+std::vector<std::vector<PanelHot>> lines_of(const std::vector<PanelRow>& rows, const PanelLayout& m) {
+    std::vector<std::vector<PanelHot>> lines{{{PanelHot::QUEUE, -1, -1}}};
+    for (int i = 0; i < (int)m.rows.size(); i++) {
+        std::vector<PanelHot> numbers, then;
+        for (int c = 0; c < (int)m.rows[i].chips.size(); c++)
+            if (opens_menu(rows[i], c)) numbers.push_back({PanelHot::CHIP, i, c});
+        numbers.push_back({PanelHot::BACK, i, -1});
+        lines.push_back(numbers);
+        for (int c = 0; c < (int)m.rows[i].then.size(); c++) then.push_back({PanelHot::THEN, i, c});
+        if (!then.empty()) lines.push_back(then);
+    }
+    if (m.all.w > 0) lines.push_back({{PanelHot::ALL, -1, -1}});
+    return lines;
+}
+
+// What the pad did for the panel in a frame: a direction just pressed, the button that does what a click would
+struct OnPanel { int step_x = 0, step_y = 0; bool press = false; };
+
 // The panel under the pods: the tick, and who is at what. Returns where it is; `click`: one that it may take, and then it is no
 // one else's
-Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, const Window& win) {
+Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, const OnPanel& pad, const Window& win) {
     int right = 0, top = 0;
     if (!hud_view_orders_place(right, top)) return {};
+    const bool by_pad = s_phase == PANEL;
+    if (by_pad) s_panel_open = true;
     const std::vector<Member> members = members_to_send(me);
     const std::vector<PanelRow> rows = rows_of(me, members);
-    const PanelLayout m = panel_layout(win.u, rows, s_panel_open);
+    const PanelLayout m = panel_layout(win.u, rows, s_panel_open, by_pad);
     const Box box{right - m.w, top, m.w, m.h};
     const int x = mx - box.x, y = my - box.y;
     PanelHot hot;
-    if (have && box.has(mx, my) && s_phase != MENU && s_phase != MATE) {
+    if (by_pad) { // where it was, or as near as there still is something
+        const std::vector<std::vector<PanelHot>> lines = lines_of(rows, m);
+        const int count = (int)lines.size();
+        s_line = (std::min(s_line, count - 1) + pad.step_y + count) % count;
+        const int in_line = (int)lines[s_line].size();
+        s_along = (std::min(s_along, in_line - 1) + pad.step_x + in_line) % in_line;
+        hot = lines[s_line][s_along];
+    } else if (have && box.has(mx, my) && s_phase != MENU && s_phase != MATE) {
         if (m.head.has(x, y)) hot.part = PanelHot::HEAD;
         if (m.queue.has(x, y)) hot.part = PanelHot::QUEUE;
         if (m.all.has(x, y)) hot.part = PanelHot::ALL;
         for (int i = 0; i < (int)m.rows.size(); i++) {
             if (!m.rows[i].row.has(x, y)) continue;
             hot = {m.rows[i].back.has(x, y) ? PanelHot::BACK : PanelHot::ROW, i, -1};
-            const bool counts_others = (int)rows[i].places.size() > MOST_CHIPS;
             for (int c = 0; c < (int)m.rows[i].chips.size(); c++)
-                if (m.rows[i].chips[c].has(x, y) && !(counts_others && c == MOST_CHIPS - 1) && !rows[i].paused) hot = {PanelHot::CHIP, i, c};
+                if (m.rows[i].chips[c].has(x, y) && opens_menu(rows[i], c)) hot = {PanelHot::CHIP, i, c};
             for (int c = 0; c < (int)m.rows[i].then.size(); c++)
                 if (m.rows[i].then[c].has(x, y)) hot = {PanelHot::THEN, i, c};
         }
     }
     // the Buddy of a row that is one's own
     const auto one_of = [&](const PanelRow& row) { return row.paused ? me : member_at(members, row.places[0]).unit; };
-    if (click && hot.part != PanelHot::NOTHING) {
-        click = false;
-        s_click_taken = true;
+    if ((by_pad ? pad.press : click) && hot.part != PanelHot::NOTHING) {
+        if (!by_pad) {
+            click = false;
+            s_click_taken = true;
+        }
         switch (hot.part) {
         case PanelHot::HEAD: s_panel_open = !s_panel_open; break;
         case PanelHot::QUEUE: s_queued = !s_queued; break;
@@ -536,9 +627,12 @@ Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, con
             else if (rows[hot.row].everyone) call_everyone(me);
             else for (int place : rows[hot.row].places) call_back(member_at(members, place));
             break;
-        case PanelHot::CHIP: { // his menu, beside the panel
-            const MateLayout its = mate_layout(win.u);
-            open_mate(member_at(members, rows[hot.row].places[hot.chip]), box.x - its.w - (int)(10 * win.u), my - (int)(40 * win.u), win);
+        case PanelHot::CHIP: { // his menu, beside the panel: the pad's with the row a tap on him gives chosen
+            s_by_pad = s_from_panel = by_pad;
+            s_pick = ROW_FOLLOW;
+            const MateLayout its = mate_layout(win.u, by_pad);
+            const int beside = by_pad ? box.y + m.rows[hot.row].row.y : my - (int)(40 * win.u);
+            open_mate(member_at(members, rows[hot.row].places[hot.chip]), box.x - its.w - (int)(10 * win.u), beside, win);
             break;
         }
         case PanelHot::THEN: order_queue::drop(one_of(rows[hot.row]), hot.chip); break;
@@ -551,7 +645,8 @@ Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, con
     shown.panel_open = s_panel_open;
     shown.panel_rows = rows;
     shown.panel_hot = hot;
-    if (hot.row < 0 || s_phase != IDLE) return box;
+    shown.panel_by_pad = by_pad;
+    if (hot.row < 0 || (s_phase != IDLE && s_phase != PANEL)) return box;
     // the pointer on a row: who they are, in the battle and among the pods; on a sign of what comes after: what that is about
     std::vector<Member> theirs;
     for (int place : rows[hot.row].places)
@@ -567,6 +662,8 @@ Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, con
 } // namespace
 
 void order_pointer_input() {
+    const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT;
+    const u8 STICK_LOW = 0x40, STICK_HIGH = 0xC0; // a stick this far from its middle is a direction held
     PadState& pad = g_pads[0];
     const u32 me = unit_of_player(0);
     int mx = -1, my = -1, ww = 0, wh = 0;
@@ -574,13 +671,26 @@ void order_pointer_input() {
     const bool have = hud_mouse(mx, my, left);
     const int right_button = key_by_mouse(3);
     const bool key = (pad.buttons & PAD_L1) != 0, start = (pad.buttons & PAD_START) != 0, right = right_button >= 0 && plat_key(right_button);
+    const bool binoculars = (pad.buttons & PAD_R2) != 0, circle = (pad.buttons & PAD_CIRCLE) != 0, square = (pad.buttons & PAD_SQUARE) != 0;
+    const bool cross = (pad.buttons & PAD_CROSS) != 0, r3 = (pad.buttons & PAD_R3) != 0;
+    const int way_x = (pad.buttons & PAD_RIGHT || pad.lx > STICK_HIGH) - (pad.buttons & PAD_LEFT || pad.lx < STICK_LOW);
+    const int way_y = (pad.buttons & PAD_DOWN || pad.ly > STICK_HIGH) - (pad.buttons & PAD_UP || pad.ly < STICK_LOW);
     const bool key_down = key && !s_key_before;
+    const bool circle_down = circle && !s_circle_before, square_down = square && !s_square_before;
+    const bool cross_down = cross && !s_cross_before, r3_down = r3 && !s_r3_before;
+    const int step_x = way_x != s_way_x ? way_x : 0, step_y = way_y != s_way_y ? way_y : 0;
     const bool back = (right && !s_right_before) || (start && !s_start_before);
     bool click = have && left && !s_left_before;
     s_key_before = key;
     s_left_before = have && left;
     s_right_before = right;
     s_start_before = start;
+    s_circle_before = circle;
+    s_square_before = square;
+    s_cross_before = cross;
+    s_r3_before = r3;
+    s_way_x = way_x;
+    s_way_y = way_y;
     s_click_taken = false;
     const bool battle = g_settings.mouse_orders && !netplay_active() && mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() && !battle_over() &&
                         !online_pause_open() && !loading_screen_is_on() && me && hud_window(ww, wh);
@@ -589,44 +699,94 @@ void order_pointer_input() {
         s_rest = REST_FRAMES;
         s_sent_frames = 0;
         s_start_taken = false;
+        s_buttons_taken = 0;
         order_queue::forget();
         publish({}, {}, {});
         return;
     }
     const Window win = window_of(ww, wh);
     // is the pointer what the player looks at?
-    if (have && (mx != s_last_x || my != s_last_y || left)) s_rest = 0;
+    const bool pointer_used = have && (mx != s_last_x || my != s_last_y || left);
+    if (pointer_used) s_rest = 0;
     else if (s_rest < REST_FRAMES) s_rest++;
     s_last_x = mx;
     s_last_y = my;
-    const bool pointing = have && s_rest < REST_FRAMES && !platform_pad_used() && !(pad.buttons & PAD_R2) && mouse_in_view(mx, my);
-    if (me != s_me && s_phase != IDLE) s_phase = OVER; // the player went on to another Buddy: the order was the other's to give
+    const bool by_mouse = have && s_rest < REST_FRAMES && !platform_pad_used() && mouse_in_view(mx, my);
+    // the player went on to another Buddy: the order was the other's to give, and the pad is the new one's to steer
+    if (me != s_me && s_phase != IDLE) s_phase = s_phase == PANEL ? IDLE : OVER;
     s_me = me;
+    // the pad goes on the panel, at the first of those who are at something; it leaves by the same button, by the one that takes
+    // an order back, when the pause opens or the mouse is used
+    const bool on_panel = s_phase == PANEL; // as the frame begins: the press that leaves it is still the panel's
+    if (on_panel && (r3_down || circle_down || start || pointer_used)) s_phase = IDLE;
+    else if (s_phase == IDLE && r3_down) {
+        s_phase = PANEL;
+        s_line = 1;
+        s_along = 0;
+    }
     order_queue::step(me, members_to_send(me));
 
     Shown shown;
     shown.pods.numbered = true;
-    shown.queued = s_queued;
-    if (key_down && pointing && s_phase != HELD && s_phase != OVER) {
+    if (key_down && (binoculars || by_mouse) && s_phase != HELD && s_phase != OVER) {
         s_phase = HELD;
         s_held = 0;
+        s_by_pad = binoculars; // through them the picture's middle is what is pointed at, whatever the mouse is on
+        s_from_panel = false;
     }
     const Phase phase = s_phase;
-    if (phase != IDLE && click) s_click_taken = true; // while an order is given every click is its own
-    const Box panel = panel_step(shown, me, click, have, mx, my, win);
+    const bool pad_gives = s_by_pad && (phase == HELD || phase == MENU || phase == MATE);
+    const bool answers_by_press = pad_gives && s_from_panel;
+    if (phase != IDLE && phase != PANEL && click) s_click_taken = true; // while an order is given every click is its own
+    const Box panel = panel_step(shown, me, click, have, mx, my, {step_x, step_y, cross_down}, win);
+    Hand hand;
+    hand.key = key;
+    hand.let_go = answers_by_press ? cross_down : !key || (pad_gives && phase == HELD && !binoculars);
+    hand.click = click && !pad_gives;
+    hand.back = back || (pad_gives && circle_down);
+    hand.have = have;
+    hand.x = mx;
+    hand.y = my;
+    if (pad_gives) { // the picture's middle points, and takes in what the game's binoculars do: 96 dots of its picture
+        const double DOTS_IN_THE_MIDDLE = 96;
+        double dot_wide = 0;
+        hand.have = mouse_view_middle(hand.x, hand.y, dot_wide);
+        hand.binoculars = DOTS_IN_THE_MIDDLE * dot_wide;
+    }
+    if (pad_gives && phase != HELD) {
+        hand.step_x = step_x;
+        hand.step_y = step_y;
+    }
+    if (pad_gives && square_down) {
+        s_queued = !s_queued;
+        hand.requeued = true;
+    }
+    shown.queued = s_queued;
+    shown.by_pad = s_by_pad;
+    shown.by_press = s_from_panel;
     if (s_phase == phase) // or else the panel has just opened a teammate's menu, which begins with the next frame
         switch (phase) {
-        case HELD: held_step(shown, me, key, click, back, have, mx, my, win); break;
-        case MENU: menu_step(shown, me, key, click, back, have, mx, my, win); break;
-        case MATE: mate_step(shown, me, key, click, back, have, mx, my, win); break;
+        case HELD: held_step(shown, me, hand, win); break;
+        case MENU: menu_step(shown, me, hand, win); break;
+        case MATE: mate_step(shown, me, hand, win); break;
         case OVER: if (!key) s_phase = IDLE; break;
-        case IDLE: break;
+        case IDLE: case PANEL: break;
         }
     // the game's own orders do not hear the button meanwhile, nor does the pause open for the press that took an order back
-    if (phase != IDLE) pad.buttons &= (u16)~PAD_L1;
-    if (phase != IDLE && phase != OVER && back && start) s_start_taken = true;
+    const bool giving = phase == HELD || phase == MENU || phase == MATE;
+    if (giving || phase == OVER) pad.buttons &= (u16)~PAD_L1;
+    if (giving && back && start) s_start_taken = true;
     if (!start) s_start_taken = false;
     if (s_start_taken) pad.buttons &= (u16)~PAD_START;
+    // the pad's buttons that an order or the panel answers to are theirs until they are let go, so that the one that takes an
+    // order back does not break a crate as well; in the pad's menus and on the panel the directions too: the Buddy stays
+    const u16 theirs = (pad_gives ? PAD_CIRCLE | PAD_SQUARE : 0) | (on_panel ? PAD_CROSS | PAD_CIRCLE : 0) | (answers_by_press ? PAD_CROSS : 0);
+    s_buttons_taken = (u16)((s_buttons_taken | theirs) & pad.buttons);
+    pad.buttons &= (u16)~s_buttons_taken;
+    if ((pad_gives && phase != HELD) || on_panel) {
+        pad.buttons &= (u16)~DPAD;
+        pad.lx = pad.ly = 0x80;
+    }
     if (s_sent_frames > 0 && s_phase == IDLE && !shown.pods.gold) {
         s_sent_frames--;
         shown.pods.gold = s_sent;

@@ -104,6 +104,8 @@ bool platform_pad_used();                                        // a controller
 bool mouse_in_view(int mx, int my);                              // window pixel mx, my is on that view's picture
 bool mouse_ground_at(int mx, int my, maths::Vector& place);      // the place of the ground under it
 bool mouse_window_at(const maths::Vector& place, int& wx, int& wy); // the window pixel that shows a place of the world
+bool mouse_view_middle(int& wx, int& wy, double& dot_wide);      // the window pixel in the picture's middle, where binoculars look, and
+                                                                 // how many window pixels a dot of the battle's picture is wide
 bool hud_window(int& w, int& h);                                 // the window's size at the last draw
 
 // --- buddy_pick.cpp: a click on a buddy's pod, at the top right of the battle's HUD, steers him ---

@@ -23,12 +23,12 @@ struct Box {
 
 // The menu of a thing: the order's word and what it asks over rows of numbers, six in a row, and ALL after the last number
 struct MenuLayout { int w = 0, h = 0; std::vector<Box> chips; };   // from its top left corner; the last chip is ALL
-MenuLayout menu_layout(float u, int members);
+MenuLayout menu_layout(float u, int members, bool by_pad);       // by_pad: with a line under them that says the pad's buttons
 
 // The menu of a teammate: his number and what he is at, then a row for each thing he can be told, which a click gives at once
 enum MateRow { ROW_FOLLOW, ROW_DEFEND, ROW_STAY, ROW_SWITCH, MATE_ROWS };
 struct MateLayout { int w = 0, h = 0; Box rows[MATE_ROWS]; };
-MateLayout mate_layout(float u);
+MateLayout mate_layout(float u, bool by_pad);
 
 // The panel under the pods: the tick that has new orders wait for their turn, then a row for each order that someone of the team
 // is at, with their numbers. A Buddy that has more to do after it has a row of his own, with the signs of that under the word
@@ -42,7 +42,7 @@ struct PanelRow {
 const int MOST_CHIPS = 5;                  // numbers in a row; of more than that the last says how many others
 struct PanelRowLayout { Box row, back; std::vector<Box> chips, then; };   // back: the cross that calls them back
 struct PanelLayout { int w = 0, h = 0; Box head, queue; std::vector<PanelRowLayout> rows; Box all; };   // all: the button that calls everyone
-PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open);
+PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open, bool by_pad);   // by_pad: the pad is on it, with that line
 
 // What the pointer is on, of the panel
 struct PanelHot {
@@ -60,6 +60,8 @@ struct Shown {
     bool unarmed = false;                  // there is someone to send, but this order takes a weapon and no one has one
     bool full = false;                     // or they all have as many jobs as a Buddy keeps
     bool queued = false;                   // the panel's tick is on: a new order waits for its turn
+    bool by_pad = false;                   // it is given with the binoculars up: the menus are the pad's, and say its buttons
+    bool by_press = false;                 // a menu of the pad's that it opened from the panel: a button answers it, not letting one go
     bool to_mate = false;                  // it is about a teammate: a click opens his menu
     int filled = 0;                        // of FILLED: how much of the half second has gone by
     int x = 0, y = 0;                      // the pointer
@@ -77,6 +79,7 @@ struct Shown {
     bool panel_open = true;
     std::vector<PanelRow> panel_rows;
     PanelHot panel_hot;
+    bool panel_by_pad = false;             // the pad is on the panel: panel_hot is where, and a line under it says the pad's buttons
     OrderPods pods;
 };
 Shown shown_now();                         // order_pointer.cpp: as it last was

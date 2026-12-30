@@ -751,7 +751,7 @@ void poll_input() {
         static const struct { const char* n; u16 b; } bn[] = {
             {"up", PAD_UP}, {"down", PAD_DOWN}, {"left", PAD_LEFT}, {"right", PAD_RIGHT}, {"cross", PAD_CROSS},
             {"circle", PAD_CIRCLE}, {"square", PAD_SQUARE}, {"triangle", PAD_TRIANGLE}, {"start", PAD_START},
-            {"select", PAD_SELECT}, {"l1", PAD_L1}, {"r1", PAD_R1}, {"l2", PAD_L2}, {"r2", PAD_R2}};
+            {"select", PAD_SELECT}, {"l1", PAD_L1}, {"r1", PAD_R1}, {"l2", PAD_L2}, {"r2", PAD_R2}, {"l3", PAD_L3}, {"r3", PAD_R3}};
         const char* vars[4] = {"TB_INPUT", "TB_INPUT2", "TB_INPUT3", "TB_INPUT4"};
         for (int pad = 0; pad < 4; pad++) {
             const char* s = getenv(vars[pad]);
