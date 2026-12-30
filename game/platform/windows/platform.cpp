@@ -58,6 +58,7 @@ void plat_error_box(const char* s) { MessageBoxA(nullptr, s, "Team Buddies", MB_
 static void graphics_work();
 static void graphics_forget();
 void plat_exit(int code) {
+    session_watch_end(code);
     if (code == EXIT_NO_GRAPHICS) graphics_forget();
     else if (code != EXIT_GRAPHICS_LOST) graphics_work(); // an end before TRIAL_FRAMES that the graphics are not to blame for
     ExitProcess(code);
@@ -126,10 +127,14 @@ void platform_get_window_size(int& w, int& h) {
     h = r.bottom - r.top;
 }
 
+static std::atomic<bool> s_moved_by_hand{false}; // the window is being dragged: the pictures wait, and that is no hang
+
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CLOSE: platform_request_quit(); return 0;
     case WM_SIZE: return 0; // SDL sees it too, before this
+    case WM_ENTERSIZEMOVE: s_moved_by_hand = true; break; // Windows keeps the thread until the window is let go
+    case WM_EXITSIZEMOVE: s_moved_by_hand = false; break;
     case WM_DPICHANGED: // moved to a screen with other scaling (game.manifest: per monitor): the size Windows gives
         if (!s_fullscreen) {
             const RECT* r = (const RECT*)l;
@@ -167,6 +172,10 @@ const char* present_backend() { return sdl_backend(); }
 
 // video memory this process holds on the adapter the game draws with (dedicated memory); -1: DXGI cannot say
 static IDXGIAdapter3* s_adapter3;
+int graphics_memory_mb() {
+    DXGI_ADAPTER_DESC card;
+    return s_adapter3 && SUCCEEDED(s_adapter3->GetDesc(&card)) ? (int)(card.DedicatedVideoMemory >> 20) : 0;
+}
 int present_vram_mb() {
     DXGI_QUERY_VIDEO_MEMORY_INFO info;
     if (!s_adapter3 || FAILED(s_adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) return -1;
@@ -467,8 +476,14 @@ static void log_stack(HANDLE thread, CONTEXT ctx) {
         si->SizeOfStruct = sizeof(SYMBOL_INFO);
         si->MaxNameLen = 255;
         DWORD64 disp = 0;
-        if (SymFromAddr(proc, sf.AddrPC.Offset, &disp, si)) plog("  %s+0x%llX\n", si->Name, disp);
-        else plog("  %016llX\n", sf.AddrPC.Offset);
+        // the program is loaded elsewhere at each start: a place in its file can still be looked up later, with the release's symbols
+        const DWORD64 module = SymGetModuleBase64(proc, sf.AddrPC.Offset);
+        char path[MAX_PATH] = "";
+        if (module) GetModuleFileNameA((HMODULE)module, path, sizeof path);
+        const char* const slash = strrchr(path, '\\');
+        plog("  %s+0x%llX", module ? (slash ? slash + 1 : path) : "?", sf.AddrPC.Offset - module);
+        if (SymFromAddr(proc, sf.AddrPC.Offset, &disp, si)) plog(" %s+0x%llX", si->Name, disp);
+        plog("\n");
     }
     plog("  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
          g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], g_dbg_frames);
@@ -501,11 +516,17 @@ static DWORD WINAPI watchdog(void*) {
         // for a player logs that itself; a wait that hangs stops going round, and then this still fires)
         static u64 last_frames;
         const u32 alive = s_alive.load(std::memory_order_relaxed);
-        bool moving = g_dbg_frames != last_frames || alive != last_alive;
+        bool moving = g_dbg_frames != last_frames || alive != last_alive || s_moved_by_hand;
         last_frames = g_dbg_frames;
         last_alive = alive;
-        if (moving) { stuck = 0; dumped = false; continue; }
-        if (++stuck < 3 || dumped) continue;
+        if (moving) {
+            if (dumped) plog("watchdog: frames again after %d s\n", stuck);
+            stuck = 0;
+            dumped = false;
+            continue;
+        }
+        stuck++;
+        if (stuck < 3 || dumped) continue;
         dumped = true;
         SuspendThread(s_main_thread);
         CONTEXT ctx = {};

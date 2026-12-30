@@ -5,6 +5,10 @@
 ### Added
 - **The host can kick a player out of the room**: in the waiting room of the launcher, the X beside each player, which asks before it
   does. Whoever is kicked is told so and can't come back to that room, and neither can anyone on the same internet connection.
+- **Problem reports, if you want them**: the first time, the launcher asks whether it may send us a report when the game closes by
+  itself, stops, runs slowly or loses an online match. A report says what went wrong, the framerate, the ping and what the PC is made of
+  (processor, memory, graphics card), never who you are, your files or your chat. Nothing is sent unless you say yes. *Settings* has
+  the switch, and shows you the last report as it was sent.
 
 ### Changed
 - **Online, everyone in a room needs exactly the same version**, betas too: 0.20.0-beta3 plays with 0.20.0-beta3 only. A room you can't join
