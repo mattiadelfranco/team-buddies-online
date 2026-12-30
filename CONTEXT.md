@@ -28,7 +28,8 @@ How the build works: `docs/BUILDING.md`.
     Of the disc there are only the voices (`disc_voices.h`), which may not be there: no rule may ask for them, nor for anything else of the disc.
     How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), and what the models and pictures measure in
     `models/*.txt` (`model_texts.h`, `shared/measures.h`), under the same rule.
-  - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
+  - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher, and
+    `session_watch.cpp`: how the session goes (framerate, ping, the PC), left in `session.txt` for the launcher's reports.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — what is left of the PlayStation: its memory and a few chips. `game/recompiled/` — `rec.h` (memory, and the registers through which
     some routines still take their arguments) and `ra()`. `game/tests/` — each routine of a battle against what an earlier game did.
@@ -41,6 +42,10 @@ How the build works: `docs/BUILDING.md`.
   (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases, with the folder they install in (`install.h`) and how versions compare (`version.h`).
 - `server/` — `tbmatch`, matchmaking and relay for online play; `tbmatch_proto.h` is its protocol.
 - `tools/` — scripts: checks, shaders, packaging and signing releases, disc tools.
+
+- **Problem reports**: only the launcher makes and sends them, and only for who said yes (`launcher/services/problem_reports.h`), from
+  `session.txt` (`shared/session_facts.h`) and the log. `problem_text.cpp` lets through only the lines of the log it knows: a new kind of
+  line worth having goes in its list, never with a name, a path, an address or a room's code. The server refuses fields it doesn't know.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the game and the launcher share only `server/tbmatch_proto.h` with it.

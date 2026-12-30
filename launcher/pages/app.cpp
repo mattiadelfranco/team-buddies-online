@@ -6,6 +6,7 @@
 #include "launcher/ui/words.h"
 #include "launcher/ui/look.h"
 #include "launcher/ui/ui.h"
+#include "shared/chat_text.h"
 #include "shared/settings.h"
 #include "shared/files.h"
 #include "launcher/services/buddy_voices.h"
@@ -13,11 +14,13 @@
 #include "launcher/services/earlier_install.h"
 #include "launcher/services/update_impl.h" // release_notes: the snapshots give it a release's text
 #include "launcher/services/online.h"
+#include "launcher/services/problem_reports.h"
 #include "launcher/services/community.h"
 #include "community_page.h"
 #include "account_page.h"
 #include "disc_question.h"
 #include "graphics_notice.h"
+#include "problem_question.h"
 #include "launcher/services/graphics_check.h"
 #include "launcher/services/story_game.h"
 #include "launcher/ui/music.h"
@@ -565,6 +568,7 @@ static std::string s_ed_weapon;   // the weapon the workshop opens on
 static std::string s_solo_want; // a custom level the solo room opens with (the Maps page's Play), by id
 static void game_exited(int code) {
     s_game = false;
+    const bool stopped = s_stopped;
     if (s_stopped) { s_stopped = false; code = 0; }
     std::string bye; // an online session from here: why it ended, as the game said
     if (s_room) { room_link_poll(s_rv); bye = room_bye(); }
@@ -573,17 +577,19 @@ static void game_exited(int code) {
     const int story_renderer = g_settings.story_renderer;
     const bool music = g_settings.launcher_music;
     const int music_volume = g_settings.launcher_music_volume;
-    const int language = g_settings.language;
+    const int language = g_settings.language, problem_reports = g_settings.problem_reports;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
     if (g_settings.launcher_music != music || g_settings.launcher_music_volume != music_volume || g_settings.language != language ||
-        g_settings.story_hd != story_hd || g_settings.story_renderer != story_renderer) { // switched while the game was open: it wrote them as they were
+        g_settings.story_hd != story_hd || g_settings.story_renderer != story_renderer || g_settings.problem_reports != problem_reports) { // switched while the game was open: it wrote them as they were
         g_settings.launcher_music = music;
         g_settings.launcher_music_volume = music_volume;
         g_settings.language = language;
         g_settings.story_hd = story_hd;
         g_settings.story_renderer = story_renderer;
+        g_settings.problem_reports = problem_reports;
         save();
     }
+    problem_reports::game_ended(s_story_runs, code, stopped);
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     refresh_all();
     plat::game_ended();
@@ -770,7 +776,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
+    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -794,7 +800,8 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5: 72 of them
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
-    // 920 to 923: graphics_notice.cpp; 930 and 931: disc_question.cpp
+    // 920 to 923: graphics_notice.cpp; 930 and 931: disc_question.cpp; 932 to 937: problem_question.cpp
+    ID_REPORTS = 938, ID_REPORTS_READ,
     ID_BACK_ASK = 924, // + 1 and 2, its answers: the pop-up that asks whether to go back to the match
     ID_KICK_ASK = 927, // + 1 and 2: the one that asks whether to put a player out of the room
     ID_KICK = 1300,    // + seat
@@ -1407,9 +1414,9 @@ static void reset_tab() {
     switch (s_tab) {
     case 0: s.scale = d.scale; s.anti_aliasing = recommended_aa(); s.frame_rate = d.frame_rate; break;
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
-    case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; and the language is the player's, not a setting gone wrong
+    case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; the language and the reports are the player's answers, not settings gone wrong
         s.volume = d.volume;
-        s.check_updates = d.check_updates; s.discord = d.discord; break;
+        s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
     case 4: s.bind = d.bind; break;
@@ -1553,6 +1560,7 @@ static void ps_mark(int a, float x, float y) {
     case BA_START: line(x - 5, y - 6, x + 6, y, grey, 2); line(x + 6, y, x - 5, y + 6, grey, 2); line(x - 5, y + 6, x - 5, y - 6, grey, 2); break;
     case BA_SELECT: stroke({x - 8, y - 3, 16, 6}, grey, 3, 2); break;
     case BA_FAST: for (float d : {-6.0f, 1.0f}) { line(x + d, y - 6, x + d + 6, y, grey, 2); line(x + d + 6, y, x + d, y + 6, grey, 2); } break;
+    case BA_CHAT: icon(ic::chat, {x - 10, y - 10, 20, 20}, grey); break;
     default: {
         static const wchar_t* sh[] = {L"L1", L"R1", L"L2", L"R2"};
         static const wchar_t* st[] = {L"L3", L"R3"};
@@ -1629,11 +1637,12 @@ static void tab_buttons() {
     // two columns: the d-pad, the face buttons and Start; Select, the shoulders and the sticks (fast-forward: ini only)
     const float y0 = 244, pitch = std::min(40.0f, std::floor((H - kFooterH - 26 - y0) / 9)), colw = (cw - 32) / 2;
     static const int order[2][9] = {{BA_UP, BA_DOWN, BA_LEFT, BA_RIGHT, BA_CROSS, BA_CIRCLE, BA_SQUARE, BA_TRIANGLE, BA_START},
-                                    {BA_SELECT, BA_L1, BA_R1, BA_L2, BA_R2, BA_L3, BA_R3, -1, -1}};
+                                    {BA_SELECT, BA_L1, BA_R1, BA_L2, BA_R2, BA_L3, BA_R3, BA_CHAT, -1}};
     bool hit = false;
     for (int c = 0; c < 2; c++)
     for (int n = 0; n < 9 && order[c][n] >= 0; n++) {
         const int a = order[c][n];
+        if (a == BA_CHAT && s_bind_dev == 1) continue; // a controller opens it from the online menu
         const float x = cx + c * (colw + 32), y = y0 + n * pitch;
         if (n > 0) line(x, y + 0.5f, x + colw, y + 0.5f, col::outline_variant);
         ps_mark(a, x + 14, y + pitch / 2);
@@ -1732,7 +1741,7 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 5 : 6; // Display has 8 rows, Game 5
+    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 7 : 6; // Display has 8 rows, Game 7
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1896,6 +1905,21 @@ static void page_settings() {
                        T(L"Shows your Discord friends what you're playing, from when the launcher opens"), 52),
                    s.discord))
             save();
+        if (toggle(ID_ONLINE_CHAT,
+                   row(5, T(L"Chat in battle"),
+                       T(L"Online: read what the others write, and answer without leaving the battle"), 52),
+                   s.online_chat))
+            save();
+        const std::wstring read = T(L"Read the last one");
+        const float read_width = text_width(read, F_LABEL) + 32;
+        const Rc rr = row(6, T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
+        if (button_text(ID_REPORTS_READ, {rr.x, rr.y + 4, read_width, 40}, read)) last_report_open(problem_reports::last(), problem_reports::last_is_sent());
+        bool reports = s.problem_reports == REPORTS_YES;
+        if (toggle(ID_REPORTS, {rr.r() - 52, rr.y, 52, rr.h}, reports)) {
+            s.problem_reports = reports ? REPORTS_YES : REPORTS_NO;
+            save();
+            problem_reports::answered();
+        }
         break;
     }
     case 3: {
@@ -2098,7 +2122,7 @@ static int s_room_tab; // the host's board: 0 the battle, 1 the match's rules
 static std::string s_rules_sent; // the "rules ..." line the game has, as s_pick_sent
 static unsigned long long s_rules_at;
 
-static std::string s_chat;       // the room's chat line being typed (printable ASCII; room_chat_box)
+static std::string s_chat;       // the room's chat line being typed (shared/chat_text.h; chat_section)
 static bool s_chat_on = true;    // keys go to it
 static void battles_known();
 static void room_ended() {
@@ -3177,7 +3201,6 @@ static void rules_send(bool now = false) {
     }
 }
 
-static const size_t kChatMost = 80;
 // the game passes chat on from the waiting room (its stages 3, 4 and 8) and between battles
 static bool chat_live(const RoomView& v) { return !v.solo && (v.stage == 4 || v.stage == 8 || v.between); }
 static void chat_send() {
@@ -3721,9 +3744,10 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const Rc b = {x, r.y, w, r.h};
         x += w + gap;
         seat_card(b, k, s);
-        look::buddy(taken(s) ? k : -1, {b.x, r.y - 62, b.w, 52}, shadow);
+        const float aside = s.kick && w < 96 ? 10.0f : 0.0f;   // on a narrow seat the buddy makes room for the host's button
+        look::buddy(taken(s) ? k : -1, {b.x - aside, r.y - 62, b.w, 52}, shadow);
         bool kicks = false;
-        if (s.kick && kick_button(k, {b.r() - 30, r.y - 44, 28, 28}, kicks)) s_kick_ask = s.kick;
+        if (s.kick && kick_button(k, {b.r() - (aside ? 26 : 30), r.y - 44, 28, 28}, kicks)) s_kick_ask = s.kick;
         if (crowded && !has_player(s)) { small_seat(b, k, s); continue; }
         const Font f = text_width(s.name, F_LABEL) <= w - 20 ? F_LABEL : F_LABEL_SMALL;
         if (!taken(s)) { text(s.name, {b.x + 6, b.y, w - 12, b.h}, f, col::on_surface_variant, A_CENTER); continue; }
@@ -3750,6 +3774,7 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const float sw = w - 38 - (s.stars ? 44 : 0);
         std::wstring state = s.state;
         if (state.size() > 3 && state.compare(state.size() - 3, 3, L" ms") == 0 && text_width(state, F_BODY_SMALL) > sw) state.resize(state.size() - 3);
+        if (text_width(state, F_BODY_SMALL) > sw) state = state.substr(0, state.find(L','));   // "You, host": the star says the rest
         text(state, {b.x + 35, low, sw, 20}, s.of == SEAT_NO_BASE ? F_LABEL_SMALL : F_BODY_SMALL, quiet);
         if (s.stars) { // its strength stars
             stars_row(b.r() - 40, low + 2, 16, 1, 1);
@@ -3947,6 +3972,20 @@ static void disc_question_ask() {
     if (g_settings.disc_asked) return;
     disc_question_open(s_disc.state == 1, s_disc.state == 0 ? L"" : s_disc.title + L": " + s_disc.detail);
 }
+// May what goes wrong be reported? After the question of the CD, and only once
+static void problem_question_ask() {
+    if (g_settings.problem_reports == REPORTS_ASK && !disc_question_is_open()) problem_question_open();
+}
+static bool problem_question_shows() { return problem_question_is_open() && !s_dlg && !s_game && !s_room; }
+static void problem_question() {
+    const ProblemAnswer answer = problem_question_draw();
+    if (answer == PROBLEM_NONE) return;
+    problem_question_close();
+    g_settings.problem_reports = answer == PROBLEM_YES ? REPORTS_YES : REPORTS_NO;
+    save();
+}
+static bool question_shows() { return disc_question_shows() || problem_question_shows(); }
+
 static void disc_question() {
     const DiscQuestionWay way = disc_question_draw();
     if (way == DISC_WAY_NONE) return;
@@ -3954,6 +3993,7 @@ static void disc_question() {
     disc_question_close();
     g_settings.disc_asked = true;
     save();
+    problem_question_ask();
 }
 
 // Leave and, for who picks the battle, the way on; they end at right. y: the way on's top, 48 high
@@ -4061,12 +4101,12 @@ static void page_room() {
 }
 
 void app_char(wchar_t c) {
-    if (s_dlg || disc_question_shows() || s_kick_ask || kicked_shows()) return; // a pop-up is over the page
+    if (s_dlg || question_shows() || s_kick_ask || kicked_shows()) return; // a pop-up is over the page
     if (s_set_open) { set_char(c); return; }
     if (s_page == 3 && s_room && !s_rv.solo) { // the room's chat (the game runs in the background meanwhile)
         if (!s_chat_on) return;
-        if (c == L'\b') { if (!s_chat.empty()) s_chat.pop_back(); }
-        else if (c >= L' ' && c <= L'~' && s_chat.size() < kChatMost && !(c == L' ' && s_chat.empty())) s_chat += (char)c;
+        if (c == L'\b') chat_text::drop_last(s_chat);
+        else chat_text::add(s_chat, (char32_t)c);
         plat::redraw();
         return;
     }
@@ -4074,7 +4114,7 @@ void app_char(wchar_t c) {
     if (s_page == 7 || (s_page == 3 && account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER)) { account_char(c); return; }
     if (s_page != 3 || s_game) return;
     if (c == L'\b') { if (!s_code.empty()) s_code.pop_back(); }
-    else {
+    else if (c < 128) {
         const char u = (char)towupper(c);
         static const char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // tbm::CODE_ALPHABET
         if (u && strchr(kAlphabet, u) && s_code.size() < 5) s_code += u;
@@ -5494,6 +5534,7 @@ static void dlg_test() {
 
 bool app_key_nav(int key) {
     if (disc_question_shows()) { disc_question_key(key); return true; }
+    if (problem_question_shows()) { problem_question_key(key); return true; }
     if (!s_dlg) return false;
     s_dlg_keys = true;
     if (key == NK_NEXT) s_dlg_focus = (s_dlg_focus + 1) % 3; // the focus stays in the pop-up
@@ -5634,8 +5675,8 @@ static void draw() {
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
     if (!s_room) s_rv = solo_here() ? solo_view() : RoomView();
-    if ((s_page == 3 || s_page == 5) && !s_game && !s_dlg && !disc_question_shows()) graphics_notice_battles();
-    ui::set_modal(s_dlg || disc_question_shows() || graphics_notice_shows() || back_ask_shows() || kick_ask_seat() >= 0 || kicked_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
+    if ((s_page == 3 || s_page == 5) && !s_game && !s_dlg && !question_shows()) graphics_notice_battles();
+    ui::set_modal(s_dlg || question_shows() || last_report_is_open() || graphics_notice_shows() || back_ask_shows() || kick_ask_seat() >= 0 || kicked_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -5666,7 +5707,9 @@ static void draw() {
     if (!graphics_notice_shows()) back_ask_draw();
     kick_ask_draw();
     kicked_draw();
+    last_report_draw();
     if (disc_question_shows()) disc_question();
+    else if (problem_question_shows()) problem_question();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
     title_bar();
@@ -6340,6 +6383,20 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         disc_question_close();
         s_disc = disc;
     }
+    { // the problem reports: the question, the last report, none yet
+        problem_question_open();
+        ui::snapshot(dir + L"launcher_reports_ask.png", draw, 2);
+        problem_question_key(NK_NEXT);
+        ui::snapshot(dir + L"launcher_reports_ask_keys.png", draw, 2);
+        problem_question_close();
+        last_report_open(R"json({"format": 1, "kind": "slow", "where": "Example Graphics 600", "version": "0.20.0", "game": "battles", "system": "Windows 11 (26100)",
+            "cpu": "Example Processor 5", "threads": 12, "ram_mb": 16087, "gpu": "Example Graphics 600", "gpu_driver": "32.0.15", "gpu_api": "DX12", "vram_mb": 4096,
+            "window": "1920x1080", "map": "8", "fps": 31.5, "fps_wanted": 60, "low_seconds": 48, "log": "starting game\npace: 49.7520 Hz (the game's own rate)\nquit\n"})json", true);
+        ui::snapshot(dir + L"launcher_reports_last.png", draw, 2);
+        last_report_open("", true);
+        ui::snapshot(dir + L"launcher_reports_none.png", draw, 2);
+        last_report_close();
+    }
     { // the Story Mode page's other faces: no disc, another game, the game running, a controller
         const DiscInfo disc = s_disc;
         const std::vector<std::wstring> pads = s_pads;
@@ -6553,11 +6610,14 @@ void app_init(const AppStart& st) {
     graphics_check_init(online_changed);
     use_language();
     community::init(community_files(), [] { plat::post(MSG_ONLINE, 0); });
+    problem_reports::init(s_dir, plat::to_utf8(s_version), [] { plat::post(MSG_ONLINE, 0); });
 }
 
 void app_start() {
     back_ask_look();
     disc_question_ask();
+    problem_question_ask();
+    problem_reports::look_back(); // before another game writes over what this one left
     if (s_taken_over == EARLIER_COPIED) snack(T(L"Your saves, maps and settings are here too. The version you had stays as it was."));
     if (s_taken_over == EARLIER_FAILED) snack(T(L"Some saves or maps couldn't be copied from the version you had. Free disk space, then open this again."));
     if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
@@ -6633,7 +6693,7 @@ void app_activated() {
 
 void app_key_enter() {
     if (s_set_open || s_kick_ask || kicked_shows()) return;
-    if (s_dlg || disc_question_shows()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
+    if (s_dlg || question_shows()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
     if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
         if (s_chat_on) chat_send();
         plat::redraw();

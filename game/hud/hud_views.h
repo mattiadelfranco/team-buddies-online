@@ -30,5 +30,9 @@ struct ListPlace {
     bool centred = false;                             // x is its middle, else its right edge
     bool with_points = false;                         // no room for the scores beside it: they are a column of the list
 };
+// Where the online chat goes, with its one view: between the radar and the MENU button, beside the signs of Domination's zones. In
+// units of the drawings, from the picture's left edge and from its top and bottom
+struct ChatPlace { float left, top, bottom; };
+ChatPlace hud_view_chat_place();
 ListPlace hud_view_list_place(int px0, int py0, double vw, double vh, int rows);
 void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, bool scores_in_list, const FpsOverlay** out);

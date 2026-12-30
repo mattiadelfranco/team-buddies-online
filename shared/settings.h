@@ -22,6 +22,9 @@ inline bool aa_per_sample(int m) { return m == AA_SSAA2 || m == AA_SSAA4; }
 enum TexFilter { TEX_NEAREST = 0, TEX_BILINEAR, TEX_XBR, TEX_AI, TEX_COUNT };
 extern const char* const k_tex_filter_names[TEX_COUNT]; // ini values
 
+// problem_reports: reports of crashes and slow battles go to the project's server only once the player has said yes
+enum ReportsChoice { REPORTS_ASK = 0, REPORTS_YES, REPORTS_NO };
+
 // the keys and the controller button of each PlayStation button and fast-forward (key_* / pad_* in the ini)
 struct Bindings {
     int key[BA_COUNT][BIND_KEYS]; // key_info() index, -1 = none
@@ -32,9 +35,8 @@ struct Bindings {
 // How battles are played, as the battle's menu sets it. Online the host's are everybody's, and go to them as they are here:
 // bytes alone, the same in every build
 struct BattleOptions {
-    static constexpr int PLAYERS = 6, CONTROL_TYPES = 3;
+    static constexpr int PLAYERS = 6;
     struct Player {
-        uint8_t controls = 0;       // CONTROLS: 0 type A, 1 B, 2 C
         uint8_t vibration = 1;      // the pads shake; with Settings::vibration, which is this PC's
         uint8_t autoswitch = 1;     // in a vehicle the camera follows from behind
     } player[PLAYERS];
@@ -58,6 +60,7 @@ struct Settings {
     bool vsync = true;
     bool show_fps = false;     // FPS counter in the window's top-left corner (Shift+F10)
     bool timing_log = false;   // a line a second in timing.txt: where the time goes (timing_log.cpp)
+    bool online_chat = true;   // online: what the players write shows in a battle too, and can be written there (chat_box.cpp)
     bool show_ping = true;     // online: the other players' ping in the window's top-right corner
     int frame_rate = 0;        // 0 = the game's own (30 in gameplay); 60..500 = in-between frames drawn up to that rate;
                                // FRAME_RATE_MONITOR = the monitor's refresh rate (hardware renderer)
@@ -101,6 +104,7 @@ struct Settings {
     int launcher_music_volume = 50; // percent, 0-100: how loud, whatever the game's volume (its title bar's slider)
     std::string weapon_set;    // the weapon sets that are on (.tbweapons files, separated by ;: weapon_set.h); empty: the game's own
     std::string buddy_pack;    // a Buddy pack's file (.tbbuddy, buddy_pack.h): animations for the HD look; empty: the port's own Buddies
+    int problem_reports = REPORTS_ASK; // whether the launcher sends what went wrong in the game (ReportsChoice)
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
     int log_level = 1;

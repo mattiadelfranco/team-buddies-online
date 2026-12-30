@@ -26,6 +26,7 @@ static void closesocket(SOCKET s) { close(s); }
 #include "launcher/ui/words.h"
 #include "map_needs.h"
 #include "recipe.h"
+#include "server_address.h"
 #include "shared/settings.h"
 #include <algorithm>
 #include <cctype>
@@ -47,7 +48,6 @@ typedef tbmap::u8 u8;
 typedef std::vector<u8> Bytes;
 typedef tbmap::Json Json;
 
-const char* const kServer = "https://maps.tbonline.it";
 const size_t kAnswer = 4u << 20;              // a JSON answer, at most
 const int kSignInSeconds = 300;               // how long the browser may take
 const wchar_t* const kNoAnswer = N_(L"The maps server isn't answering. Try again in a while.");
@@ -76,15 +76,7 @@ std::atomic<int> s_sign_run{0};               // a cancelled sign-in's thread en
 
 typedef std::lock_guard<std::mutex> Lock;
 
-// test harness: TB_MAPS_SERVER=http://127.0.0.1:<port> answers in the server's place (this machine only)
-std::string server() {
-    const char* s = getenv("TB_MAPS_SERVER");
-    const std::string pre = "http://127.0.0.1:";
-    if (!s || std::string(s).rfind(pre, 0) != 0) return kServer;
-    const int port = atoi(s + pre.size());
-    return port > 0 && port <= 65535 ? pre + std::to_string(port) : kServer;
-}
-std::string api(const std::string& path) { return server() + "/api/v1/" + path; }
+std::string api(const std::string& path) { return server_address() + "/api/v1/" + path; }
 // what the server has to know to choose for this launcher: the newest recipes it reads, and its version. It gives older maps without
 std::string reads() {
     const std::string recipes = "recipe=" + std::to_string(recipe::VERSION);
@@ -547,7 +539,7 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
     for (int i = 0; i < 32; i += 4) { const unsigned v = rd(); memcpy(secret + i, &v, 4); }
     const std::string verifier = base64url(secret, 32);
     const recipe::Sha h = recipe::sha256((const u8*)verifier.data(), verifier.size());
-    const std::string url = server() + "/api/auth/discord?port=" + std::to_string(in.port) + "&challenge=" + base64url(h.data(), 32);
+    const std::string url = server_address() + "/api/auth/discord?port=" + std::to_string(in.port) + "&challenge=" + base64url(h.data(), 32);
     if (const char* f = getenv("TB_MAPS_SIGN_IN")) { // test harness: the address to a file, no browser
         if (FILE* o = fopen(f, "w")) { fputs(url.c_str(), o); fclose(o); }
     } else plat::open_url(plat::from_utf8(url));

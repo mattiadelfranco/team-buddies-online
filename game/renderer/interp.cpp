@@ -467,6 +467,12 @@ bool draw_at(double frac) {
 }
 } // namespace
 
+double pictures_wanted() {
+    const int fps = g_interp_on ? target_fps() : 0, screen = platform_refresh_hz();
+    const double wanted = fps > 0 ? fps : platform_vblank_hz();
+    return screen > 0 ? std::min(wanted, (double)screen) : wanted;
+}
+
 bool interp_present(const DisplayInfo& d) {
     const int fps = target_fps();
     const bool want = fps > 0 && g_renderer && g_renderer->interp_supported();

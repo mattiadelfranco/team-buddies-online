@@ -45,6 +45,13 @@ struct TimingScope { // from here to the end of the block
     ~TimingScope();
 };
 
+// session_watch.cpp: what is kept written for the problem reports (shared/session_facts.h). Only when the player lets them be sent
+void session_fact(const char* name, const std::string& value);
+void session_watch_start(int argc, char** argv);    // once the graphics have started
+void session_watch_picture();                       // a picture has been shown
+void session_watch_apart();                         // the players' games no longer have the same state
+void session_watch_end(int code);                   // the game ends by itself, from any thread
+
 // ------------------------------------------------------------------ settings (teambuddies.ini)
 #include "shared/settings.h"
 #include "shared/tbmap.h"
@@ -214,6 +221,7 @@ int platform_refresh_hz();            // the monitor the window is on
 double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen
 double platform_pace_ratio();       // this much faster than the game's own rate: following the screen, or online
 double platform_vblank_hz();        // the vblanks a second the game is run at now (pace_hz)
+double pictures_wanted();           // the pictures a second that the settings and the screen ask for (interp.cpp)
 bool platform_follows_screen();     // offline with vsync: the game runs at the screen's rate (pace_hz)
 void platform_present_unlocked(int fps, bool (*draw)(double frac)); // frames between vblanks, then pacing (interp.cpp)
 void platform_frame_pace();
@@ -384,10 +392,9 @@ LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
 void netplay_kick(u32 id);     // the host: that player (LobbyInfo.id) out of the waiting room, for good
 bool netplay_emote(int what);  // quick chat 1..4 (GG, WAIT, GO, THANKS); false: not in a room or a session
-bool netplay_chat(const char* text); // typed chat (printable ASCII, up to 80); false: not in a room or a session
-// what was said in the room or the session (typed and quick chat, this machine's too), oldest first, for the launcher:
-// "PLAYER KIND HEX" (player 0..5, kind 0 typed / 1 quick, the text in hex); false: nothing new
-bool netplay_chat_take(std::string& line);
+// typed chat (UTF-8, the letters of shared/chat_text.h); false: not in a room or a session, or too many lines wait already. What
+// was said: game/online/chat.h
+bool netplay_chat(const char* text);
 void netplay_lobby_leave();    // BACK: leave the waiting room (or dismiss its error)
 bool netplay_leave();          // leave the session: the game restarts offline; false: nothing to leave
 bool netplay_needs_leave();    // a session (or what it left: its settings, the host's cards) is on

@@ -2157,7 +2157,7 @@ inline constexpr Field<s16> pitch{2};             // how fast its sample is play
 inline constexpr u32 USUAL_PITCH = 4096, HIGHEST_PITCH = 0x3FFF;   // the console went no higher
 inline constexpr s16 OVER = -1;                   // in `pitch`: nothing is played there any more, the place is free
 inline constexpr u32 POSITION = 4;                // where it is heard from, x, y and z
-inline constexpr Field<s16> loudness{10};
+inline constexpr Field<s16> loudness{10};          // of 4096, before the player's setting (sounds::volume_of)
 inline constexpr Field<s16> to_start{12};         // the number of the sound that the next step starts, or:
 inline constexpr s16 NOTHING = -1;                // it was started already;
 inline constexpr s16 TO_STOP = -2;                // the next step makes the voice silent
@@ -2309,7 +2309,6 @@ inline constexpr u8 NO_PAD = 40;
 // What the players chose in the game's options
 namespace options {
 inline constexpr Field<u16> language{0};
-inline constexpr Fields<u32> buttons{12, 4};       // for each player, which layout of the pad: view::buttons
 inline constexpr Fields<u32> vibration{28, 4};     // for each player, 1: his pad shakes
 inline constexpr Field<u16> music{92}, effects{94}, speech{96};   // how loud, 2048 at most
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them

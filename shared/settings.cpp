@@ -79,7 +79,7 @@ static std::map<std::string, std::string> read_values(std::istream& in) {
 }
 
 // Settings no version uses any more: gone at the next save.
-static const char* const k_retired[] = {"fullscreen", "hud_style", "hud_asked", "hd_text", "font", "graphics_api"};
+static const char* const k_retired[] = {"fullscreen", "hud_style", "hud_asked", "hd_text", "font", "graphics_api", "battle_controls"};
 
 // Two versions of the port share one ini: the story's game (the 0.19 engine) and the battles' newer one with its launcher.
 // Each of them writes the whole file, so the settings only the other one knows are carried over as they are in it.
@@ -97,7 +97,6 @@ static std::string settings_of_others(const std::string& path, const std::string
 
 BattleOptions battle_options_kept(BattleOptions options) {
     for (BattleOptions::Player& player : options.player) {
-        if (player.controls >= BattleOptions::CONTROL_TYPES) player.controls = 0;
         player.vibration = player.vibration != 0;
         player.autoswitch = player.autoswitch != 0;
     }
@@ -106,7 +105,6 @@ BattleOptions battle_options_kept(BattleOptions options) {
 }
 
 // ---------------------------------------------------------------- the battles' options: a line for each, a value for each player
-static const char* const k_control_types[BattleOptions::CONTROL_TYPES] = {"a", "b", "c"};
 static const char* const k_off_on[2] = {"off", "on"};
 
 template <size_t COUNT>
@@ -129,7 +127,6 @@ static std::string players_line(const char* const (&names)[COUNT], const BattleO
 static void parse_battle_options(const std::map<std::string, std::string>& values, BattleOptions& options) {
     const auto line = [&](const char* name) { const auto its = values.find(name); return its == values.end() ? std::string() : its->second; };
     const auto level = [&](const char* name, uint8_t& to) { if (values.count(name)) to = (uint8_t)std::clamp(atoi(line(name).c_str()), 0, 100); };
-    parse_players(line("battle_controls"), k_control_types, options, &BattleOptions::Player::controls);
     parse_players(line("battle_vibration"), k_off_on, options, &BattleOptions::Player::vibration);
     parse_players(line("battle_autoswitch"), k_off_on, options, &BattleOptions::Player::autoswitch);
     level("battle_music", options.music);
@@ -139,9 +136,8 @@ static void parse_battle_options(const std::map<std::string, std::string>& value
 
 static std::string battle_options_lines(const BattleOptions& options) {
     std::ostringstream f;
-    f << "; battles, as their menu sets them. For players 1 to 6: the type of controls (a, b or c), vibration, and whether the\n";
+    f << "; battles, as their menu sets them. For players 1 to 6: vibration, and whether the\n";
     f << "; camera goes behind a vehicle by itself; then the sound levels in percent, 0-100. Online the host's count for everybody\n";
-    f << "battle_controls = " << players_line(k_control_types, options, &BattleOptions::Player::controls) << "\n";
     f << "battle_vibration = " << players_line(k_off_on, options, &BattleOptions::Player::vibration) << "\n";
     f << "battle_autoswitch = " << players_line(k_off_on, options, &BattleOptions::Player::autoswitch) << "\n";
     f << "battle_music = " << (int)options.music << "\n";
@@ -179,6 +175,7 @@ void settings_load(const std::string& path) {
     B("vsync", s.vsync);
     B("show_fps", s.show_fps);
     B("timing_log", s.timing_log);
+    B("online_chat", s.online_chat);
     B("show_ping", s.show_ping);
     if (kv.count("frame_rate")) {
         const std::string& v = kv["frame_rate"];
@@ -229,7 +226,7 @@ void settings_load(const std::string& path) {
     if (ini_version < 4 && s.story_cpi == 2.0) s.story_cpi = 1.0;
     B("multitap", s.multitap);
     B("vibration", s.vibration);
-    s.battle_chosen = kv.count("battle_controls") != 0;
+    s.battle_chosen = kv.count("battle_vibration") != 0;
     parse_battle_options(kv, s.battle);
     B("analog_stick", s.analog_stick);
     B("mouse_aim", s.mouse_aim);
@@ -253,6 +250,10 @@ void settings_load(const std::string& path) {
     // up to 0.19 the song followed the game's volume: who comes from there hears it as loud as before
     s.launcher_music_volume = Settings{}.launcher_music_volume * std::clamp(s.volume, 0, 100) / 100;
     I("launcher_music_volume", s.launcher_music_volume);
+    if (kv.count("problem_reports")) {
+        const std::string& v = kv["problem_reports"];
+        s.problem_reports = v == "yes" ? REPORTS_YES : v == "no" ? REPORTS_NO : REPORTS_ASK;
+    }
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
     if (kv.count("weapon_set")) s.weapon_set = kv["weapon_set"];
     if (kv.count("buddy_pack")) s.buddy_pack = kv["buddy_pack"];
@@ -289,6 +290,11 @@ void settings_load(const std::string& path) {
             for (int p = 0; p < PI_COUNT; p++) if (v == pad_info(p).ini) s.bind.pad[a] = p;
         }
     }
+    // from before the chat had a key: its own may already do something else, which stays
+    if (!kv.count("key_chat"))
+        for (int a = 0; a < BA_CHAT; a++)
+            for (int key : s.bind.key[a])
+                for (int& chat : s.bind.key[BA_CHAT]) if (chat == key) chat = -1;
     // 6: the Modern keys put breaking crates on Left Shift and the mouse's back button. Whoever has the old ones on all
     // the actions that changed gets the new ones once; with any of them changed by the player, all stay
     if (ini_version < 6) {
@@ -350,6 +356,8 @@ bool settings_save(const std::string& path) {
         f << "; timing_log: a line a second in timing.txt, beside this file: pictures shown, waits, what the graphics cost.\n";
         f << "; To send with a report of a slow game; nothing personal is in it\n";
         f << "timing_log = " << b(s.timing_log) << "\n";
+        f << "; online: what the players write shows in a battle too, and can be written there (key_chat)\n";
+        f << "online_chat = " << b(s.online_chat) << "\n";
         f << "; online: the other players' ping in the top-right corner\n";
         f << "show_ping = " << b(s.show_ping) << "\n";
         f << "; frame_rate: original (gameplay runs at 30), 60, 120, 144, 165, 240... or monitor: in-between frames are\n";
@@ -426,6 +434,7 @@ bool settings_save(const std::string& path) {
         f << "fast_loading = " << b(s.fast_loading) << "\n";
         f << "; the launcher looks for a newer release on GitHub when it opens\n";
         f << "check_updates = " << b(s.check_updates) << "\n";
+        f << "problem_reports = " << (s.problem_reports == REPORTS_YES ? "yes" : s.problem_reports == REPORTS_NO ? "no" : "ask") << "\n";
         f << "; the launcher's window as it was left (0: its own size)\n";
         f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
         f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";

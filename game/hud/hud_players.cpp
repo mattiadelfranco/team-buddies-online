@@ -15,6 +15,7 @@
 #include "game/battle/teams/teams.h"
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -107,4 +108,9 @@ std::vector<HdRow> players_of_battle() {
         rows.push_back(row);
     }
     return rows;
+}
+
+u32 colour_of_player(int player) {
+    if (!battle_is_loaded() || player < 0 || player >= (int)mem_read32(PLAYING_TEAMS)) return PLAIN;
+    return team_colours::of((int)team::colour(team_at((u32)player))).light;
 }

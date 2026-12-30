@@ -44,9 +44,13 @@ void step_of_armageddon(CPU* c, u32 the_weapon) {
     if (weapon::long_sound(the_weapon)) move_sound(the_weapon);
 }
 
-// Its long sound follows its owner, and fades once there is no ammunition or it has to wait
+// It could shoot now, and no one asks it to: who fired let go of it, got out, died or shoots with another. One that has hold of
+// a unit is at work without shots
+bool is_at_rest(u32 the_weapon) { return !weapon::waits(the_weapon) && !weapon::fires(the_weapon) && !weapon::held_unit(the_weapon); }
+
+// Its long sound follows its owner, and fades once there is no ammunition, it has to wait or it no longer shoots
 void step_of_sound(u32 the_weapon) {
-    constexpr s32 SOFTER_IN_A_STEP = 150;
+    constexpr s32 SOFTER_IN_A_STEP = 300;           // silent in 14 steps
     const u32 sound = weapon::long_sound(the_weapon), owner = weapon::owner(the_weapon);
     if (!sound) return;
     if (weapon::sound_ends(the_weapon)) {
@@ -56,12 +60,11 @@ void step_of_sound(u32 the_weapon) {
         } else {
             stop_sound(the_weapon);
             weapon::sound_ends.set(the_weapon, 0);
-            weapon::long_sound.set(the_weapon, 0);
             return;
         }
     }
     move_sound(the_weapon);
-    if (!owner || !unit::ammo(owner) || weapon::pause(the_weapon)) weapon::sound_ends.set(the_weapon, 1);
+    if (!owner || !unit::ammo(owner) || weapon::pause(the_weapon) || is_at_rest(the_weapon)) weapon::sound_ends.set(the_weapon, 1);
 }
 
 void step_of_waits(u32 the_weapon) {
