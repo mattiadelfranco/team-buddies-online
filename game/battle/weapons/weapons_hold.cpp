@@ -151,7 +151,9 @@ void take_hold(CPU* c, u32 the_weapon, u32 whom) {
     if (whom && whom != weapon::held_unit(the_weapon)) {
         lists::start_to_watch(the_weapon, whom);
         weapon::held_since.set(the_weapon, mem_read32(BATTLE_CLOCK));
+        stop_sound(the_weapon);
         weapon::long_sound.set(the_weapon, play_sound(sounds::SHOT, the_weapon));
+        weapon::sound_ends.set(the_weapon, 0);
     }
     weapon::held_unit.set(the_weapon, whom);
 }

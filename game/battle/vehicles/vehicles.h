@@ -42,7 +42,6 @@ template <class Do> void each(Do&& what) {
 }
 
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);        // in steps
-const u32 EFFECTS_VOLUME = ra(0x8004CF56u);      // s16, of 4096: how loud the settings want sounds
 
 
 u32 new_weapon(CPU* c, u32 the_vehicle, u32 number);     // one more in the battle, the vehicle's

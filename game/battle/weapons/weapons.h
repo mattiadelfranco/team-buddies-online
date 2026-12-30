@@ -48,9 +48,10 @@ inline u32 part_at(const Parts& parts, u32 number) { return parts.first + number
 inline u32 play_sound(u32 which, u32 the_weapon) {
     return sounds::play_of_weapon(which, weapon::owner(the_weapon) + unit::POSITION, number_of(the_weapon));
 }
-// The one that goes on is over. The weapon still names it: whoever asks for this says what comes in its place
+// The one that goes on is over, and the weapon forgets it: its place in the list is soon another sound's
 inline void stop_sound(u32 the_weapon) {
     if (const u32 sound = weapon::long_sound(the_weapon)) sounds::stop(sound);
+    weapon::long_sound.set(the_weapon, 0);
 }
 
 // ---- what its owner is

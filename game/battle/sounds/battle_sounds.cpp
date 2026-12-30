@@ -23,19 +23,12 @@ namespace {
 
 using shots::random_number;
 
-const u32 EFFECTS_VOLUME = ra(0x8004CF56u);          // s16, of 4096: how loud the player wants the sounds,
-const u32 VOICES_VOLUME = ra(0x8004CF58u);           // and what the units say
 const u32 BATTLE_END = ra(0x800C0468u);              // (battle_end)
 
 // Once the battle is decided nothing new is heard but the music of its end
 bool is_decided() { return battle_end::state(BATTLE_END) & battle_end::OVER; }
 
-s16 volume(u32 setting) { return (s16)mem_read16(setting); }
-
-s16 loudness_of_effect(s32 loudness) {
-    const s16 whole = volume(EFFECTS_VOLUME);
-    return loudness < sounds::LOUDEST ? (s16)(whole * loudness >> 12) : whole;
-}
+s16 at_most_the_loudest(s32 loudness) { return (s16)std::min(loudness, sounds::LOUDEST); }
 
 // ---------------------------------------------------------------- effects
 
@@ -60,6 +53,13 @@ u8 share_of_loudness(u32 group, u32 which) {
     for (const Quieter& its : QUIETER)
         if (its.group == group && its.sound == which) return its.share;
     return which == sounds::LOADING ? FULL_SHARE / 2 : FULL_SHARE;
+}
+
+// The sounds its group has, a bit each
+struct SoundsOfWeapon { u32 group, has; };
+SoundsOfWeapon sounds_of_weapon(u32 weapon_number) {
+    const u32 group = sound_numbers().group_of_weapon[weapon_set_sounds_of(weapon_number)];
+    return {group, sound_texts::sounds_of_group(group)};
 }
 
 u32 bits_below(u32 mask, u32 bit) {
@@ -139,12 +139,12 @@ void sounds::begin_battle() {
 
 u32 sounds::play(u32 which, u32 position, s32 loudness) {
     if (is_decided()) return 0;
-    if (which < FIRST_OF_MORE) return play_effect(OF_BATTLE, which, position, loudness_of_effect(loudness));
-    return play_effect(MORE_OF_BATTLE, which - FIRST_OF_MORE, position, loudness_of_effect(loudness));
+    if (which < FIRST_OF_MORE) return play_effect(OF_BATTLE, which, position, at_most_the_loudest(loudness));
+    return play_effect(MORE_OF_BATTLE, which - FIRST_OF_MORE, position, at_most_the_loudest(loudness));
 }
 
 u32 sounds::play_of_vehicle(u32 which, u32 position, s32 loudness) {
-    return is_decided() ? 0 : play_effect(OF_VEHICLES, which, position, loudness_of_effect(loudness));
+    return is_decided() ? 0 : play_effect(OF_VEHICLES, which, position, at_most_the_loudest(loudness));
 }
 
 // The third of the sounds a group has is a little higher or lower each time
@@ -152,11 +152,11 @@ u32 sounds::play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudn
     constexpr u32 THIRD = 2;
     constexpr s32 MOST_LOWER = 128;                  // and one less of the same higher, of 4096
     if (is_decided()) return 0;
-    const u32 group = sound_numbers().group_of_weapon[weapon_set_sounds_of(weapon_number)], has = sound_texts::sounds_of_group(group);
+    const auto [group, has] = sounds_of_weapon(weapon_number);
     if (!(has >> which & 1)) return 0;
 
     const u32 share = share_of_loudness(group, which);
-    s16 loud = loudness_of_effect(loudness);
+    s16 loud = at_most_the_loudest(loudness);
     if (share < FULL_SHARE) loud = (s16)((u16)loud * share / FULL_SHARE);
 
     const u32 place = bits_below(has, which);
@@ -164,6 +164,13 @@ u32 sounds::play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudn
     const u32 sound = play_effect(OF_WEAPONS + group, place, position, loud);
     if (sound && higher) played_sound::pitch.set(sound, (s16)(played_sound::pitch(sound) + higher));
     return sound;
+}
+
+bool sounds::goes_on(u32 which, u32 weapon_number) {
+    const auto [group, has] = sounds_of_weapon(weapon_number);
+    if (!(has >> which & 1)) return false;
+    const s32 number = own_sounds::effect_in_place_of(OF_WEAPONS + group, bits_below(has, which));
+    return number != own_sounds::NONE && own_sounds::effect((u32)number)->repeats();
 }
 
 // The pause begins even when no place is free for the sound
@@ -175,7 +182,7 @@ u32 sounds::play_voice(CPU* c, u32 which, u32 position, s32 loudness, u32 speake
     if (pause_of(which, speaker) >= passed) return 0;
 
     mem_write16(said_at(people, which), now);
-    const u32 sound = start(number_of_voice(people, which), position, (s16)(volume(VOICES_VOLUME) * loudness >> 12));
+    const u32 sound = start(number_of_voice(people, which), position, at_most_the_loudest(loudness));
     if (sound) show_sign(c, which, speaker);
     return sound;
 }
