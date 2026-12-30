@@ -82,7 +82,7 @@ nothing to install (`launcher/pages/app.cpp`, `ed_*`):
 It never changes the game's own maps: **From a game map** (the map picker, the
 game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the editor makes Death Match maps
 without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Create with AI** an
-empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
+empty one with the editor open on its Generate section, With AI (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
 
 1. The first time the editor's newest release for this launcher (from `kEditorMin` on) and this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
@@ -110,7 +110,7 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
    cookie and never in an address. The address the launcher opens has a key instead (`?key=`), good once: the
    launcher adds a new one to `leveleditor/keys.txt` (`TB_EDITOR_KEYS_FILE`) each time it opens the page and the
    server swaps it for the cookie, so the address in the browser's history opens nothing. The launcher runs editor
-   v0.5.0 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
+   v0.6.0 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
    and that its edit is its own folder inside the data folder; an older one is replaced before a map opens.
 
 No disc is needed. `TB_EDITOR_TEST=new:<map>|empty|random|ai|<file.tbmap>`

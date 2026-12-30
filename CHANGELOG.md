@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Random maps**: on the *Maps* page, *Random* has the level editor make a whole map from a seed, without AI and without a connection. A
+  slider goes from calm to crazy, and each map has a code: whoever types it gets the same map.
+
+### Changed
+- The *Maps* page shows in one block the ways to make a map by hand and, beside them, those that generate it: *Random* and *With AI*, each
+  saying what it takes. It asks for version 0.6.0 of the level editor, which the launcher downloads by itself.
+- Story settings: the texture filter that uses a neural network says that it runs on this PC and sends nothing.
+
 ## 0.20.0-beta1 - 2026-12-30
 
 ### Added
