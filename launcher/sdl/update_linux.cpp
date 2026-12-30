@@ -427,7 +427,7 @@ bool list_tree(const std::string& root, const std::string& rel, std::vector<std:
         else if (S_ISDIR(st.st_mode)) ok = rel.size() < 64 && list_tree(root, rel + n + "/", out);
         else if (S_ISREG(st.st_mode)) out.push_back(rel + n);
         else ok = false; // a link, a device, a pipe
-        if (out.size() > 256) ok = false;
+        if (out.size() > kPackageFiles) ok = false;
     }
     closedir(d);
     return ok;
