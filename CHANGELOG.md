@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- **Problem reports, if you want them**: the first time, the launcher asks whether it may send us a report when the game closes by
+  itself, stops, runs slowly or loses an online match. A report says what went wrong, the framerate, the ping and what the PC is made of
+  (processor, memory, graphics card), never who you are, your files or your chat. Nothing is sent unless you say yes. *Settings* has
+  the switch, and shows you the last report as it was sent.
+
 ### Changed
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
