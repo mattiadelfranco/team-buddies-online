@@ -399,7 +399,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //      are those in there, and each takes numbers by chance. What a player chose is that PC's alone, and is not sent
 // 178: the host says whether orders can be given with the pointer (Start.rules, MatchRules.orders): such an order is a frame of its
 //     player's pad that every machine takes off it, or drops; a driver goes to the crate it is told to fetch (values/minds.txt)
-const u16 PROTO = 178; // 4: the frames of a load take no input (netplay_sync);
+// 179: the Buddies that a set's crates give have their own life, speed and strength (battle_load.cpp): only those of the battle's own
+//     crates had them
+const u16 PROTO = 179; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

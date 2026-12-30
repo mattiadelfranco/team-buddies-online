@@ -1,7 +1,7 @@
 // hd_items.cpp - the port's own pictures of the toys (what the crates make: weapons,
-// buddies, vehicles, power-ups), in the build boxes and in the pods. A toy is known by the game's toy id, and by its
-// sprite where one id has another picture on some maps. Drawn in a square of 100 as SVG paths, in plain
-// colours inside black ink like the other icons (hud_hd.cpp); a mega version has the same picture in a white rim.
+// buddies, vehicles, power-ups), in the build boxes, in the pods and in the launcher's choice of toys. A toy is known by the
+// game's toy id. Drawn in a square of 100 as SVG paths, in plain
+// colours inside black ink like the other icons (hud_hd.cpp); an upgraded version has the same picture in a white rim.
 #include "hud_hd.h"
 #include "game/battle/items/powerup_set.h"
 #include "game/battle/weapons/weapon_set.h"
@@ -46,6 +46,7 @@ const Picture k_pics[] = {
     {"gun", {{INK, STEEL, "M4 34H22V50H4Z"}, {INK, STEEL, "M42 58H58V88H42Z"}, {INK, NAVY, "M20 24H82V60H20Z"}, {INK, STEEL, "M82 20H94V64H82Z"}, {FILL, WHITE, "M32 42L48 29V37H68V47H48V55Z"}}},
     {"gatling", {{INK, STEEL, "M4 26H50V38H4Z M4 42H50V54H4Z M4 58H50V70H4Z"}, {INK, BLUE, "M46 18H84V76H46Z"}, {INK, DARK, "M84 34H96V60H84Z"}, {INK, DARK, "M56 76H72V94H56Z"}, {INK, STEEL, "M20 22H30V74H20Z"}, {LINE, 0x8DBCF2, "M54 26H76"}}},
     {"shotgun", {{INK, STEEL, "M2 30H60V40H2Z M2 42H60V52H2Z"}, {INK, BLUE, "M52 26H76L98 44V68L80 58H52Z"}, {INK, DARK, "M56 58H70L74 78H60Z"}, {INK, BLUE, "M20 50H40V60H20Z"}}},
+    {"supershotgun", {{INK, STEEL, "M2 20H60V34H2Z M2 38H60V52H2Z"}, {INK, RED, "M52 24H76L98 44V68L80 60H52Z"}, {INK, DARK, "M56 60H70L74 80H60Z"}, {INK, GOLD, "M20 17H30V55H20Z"}}},
     {"uzi", {{INK, STEEL, "M4 32H24V44H4Z"}, {INK, DARK, "M34 52H48V94H34Z"}, {INK, BLUE, "M22 22H78V54H22Z"}, {INK, DARK, "M64 54H78V80H64Z"}, {INK, STEEL, "M78 30H96V40H78Z"}, {LINE, 0x8DBCF2, "M30 30H70"}}},
     {"flamegun", {{INK, ORANGE, "M34 44C22 30 14 42 2 30C6 46 -2 52 4 64C16 58 22 68 34 58Z"}, {FILL, YELLOW, "M32 46C24 42 18 48 12 44C14 50 12 54 12 56C20 54 26 60 32 56Z"}, {INK, STEEL, "M32 42H50V60H32Z"}, {INK, GREEN, "M48 32H94V66H48Z"}, {INK, RED, "M56 8H84V32H56Z"}, {INK, DARK, "M70 66H84V90H70Z"}}},
     {"bazooka", {{INK, RED, "M6 30H78V66H6Z"}, {INK, GOLD, "M76 28L94 18V78L76 68Z"}, {FILL, WHITE, "M16 48L34 34V43H58V53H34V62Z"}}},
@@ -64,23 +65,24 @@ const Picture k_pics[] = {
     {"blunderbuss", {{INK, STEEL, "M2 18L38 34V52L2 68Z"}, {INK, PURPLE, "M36 32H70L98 56L86 74L64 56H36Z"}, {INK, GOLD, "M50 22H62V34H50Z"}, {LINE, 0xD49AF0, "M42 40H66"}}},
     {"raygun", {{INK, 0xF07AF0, "M2 21L20 12V72L2 62Z"}, {INK, GOLD, "M20 12L40 33H52V49H40L20 72Z"}, {INK, 0xF07AF0, "M50 22L99 45V66H50Z"}, {INK, GOLD, "M65 66H99V88H65Z"}, {FILL, WHITE, "M58 50L68 41V46H81V54H68V59Z"}}},
     {"ankh", {{INK, BLUE, "M50 4C70 4 74 24 58 42H88V58H58V96H42V58H12V42H42C26 24 30 4 50 4Z M50 17C42 17 44 28 50 36C56 28 58 17 50 17Z"}}},
+    {"lasereyes", {{INK, 0xF07AA0, "M42 50H58L68 97H32Z"}, {INK, WHITE, "M4 40C24 8 76 8 96 40C76 72 24 72 4 40Z"}, {INK, RED, "M34 40A16 16 0 1 1 66 40A16 16 0 1 1 34 40Z"}, {FILL, BLACK, "M43 40A7 7 0 1 1 57 40A7 7 0 1 1 43 40Z"}}},
     // thrown
     {"mine", {{INK, GREEN, "M10 10L50 30L90 10L70 50L90 90L50 70L10 90L30 50Z"}, {FILL, YELLOW, "M14.5 14.5L36 25L25 36Z M85.5 14.5L75 36L64 25Z M85.5 85.5L64 75L75 64Z M14.5 85.5L25 64L36 75Z M41 50A9 9 0 1 1 59 50A9 9 0 1 1 41 50Z"}}},
     {"grenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, ORANGE, "M34 22H66L88 52L70 90H30L12 52Z"}, {INK, GREEN, "M12 54H88L70 90H30Z"}, {LINE, 0xFFD08A, "M36 31L25 46"}}},
+    {"firegrenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, RED, "M34 22H66L88 52L70 90H30L12 52Z"}, {INK, ORANGE, "M50 28C58 42 70 48 70 62C70 86 30 86 30 62C30 48 42 42 50 28Z"}, {FILL, YELLOW, "M50 48C56 57 61 61 61 67C61 78 39 78 39 67C39 61 44 57 50 48Z"}}},
+    {"boltgrenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, BLUE, "M34 22H66L88 52L70 90H30L12 52Z"}, {INK, YELLOW, "M58 28L30 60H46L40 84L70 50H54Z"}}},
+    {"icegrenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, SKY, "M34 22H66L88 52L70 90H30L12 52Z"}, {LINE, WHITE, "M50 34V80M30 45L70 69M70 45L30 69"}}},
+    {"clustergrenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, DARK, "M34 22H66L88 52L70 90H30L12 52Z"}, {INK, YELLOW, "M40 40A10 10 0 1 1 60 40A10 10 0 1 1 40 40Z M26 64A10 10 0 1 1 46 64A10 10 0 1 1 26 64Z M54 64A10 10 0 1 1 74 64A10 10 0 1 1 54 64Z"}}},
     {"clockbomb", {{INK, DARK, "M44 2H56V16H44Z"}, {INK, PURPLE, "M10 54A40 40 0 1 1 90 54A40 40 0 1 1 10 54Z"}, {INK, ORANGE, "M26 54A24 24 0 1 1 74 54A24 24 0 1 1 26 54Z"}, {LINE, BLACK, "M50 38V54L62 62"}}},
-    {"icestar", {{INK, SKY, "M10 10L50 30L90 10L70 50L90 90L50 70L10 90L30 50Z"}, {FILL, WHITE, "M14.5 14.5L36 25L25 36Z M85.5 14.5L75 36L64 25Z M85.5 85.5L64 75L75 64Z M14.5 85.5L25 64L36 75Z M41 50A9 9 0 1 1 59 50A9 9 0 1 1 41 50Z"}}},
     {"scatter", {{INK, GOLD, "M14 80H86V96H14Z"}, {INK, RED, "M24 14A26 9 0 0 1 76 14V82H24Z"}, {FILL, WHITE, "M50 22L70 44H58V72H42V44H30Z"}}},
     {"barrel", {{INK, GOLD, "M20 6H80C92 32 92 68 80 94H20C8 68 8 32 20 6Z"}, {FILL, ORANGE, "M36 8.5H50V91.5H36C30 66 30 34 36 8.5Z M64 8.5H79C89 34 89 66 79 91.5H64C70 66 70 34 64 8.5Z"}, {INK, YELLOW, "M14 18H86V28H14Z M14 72H86V82H14Z"}}},
-    {"diamond", {{INK, BLACK, "M50 4L96 50L50 96L4 50Z"}, {INK, YELLOW, "M50 28L72 50L50 72L28 50Z"}, {LINE, 0x7C808C, "M20 48L48 20"}}},
-    // buddies' helmets (the plain, black-white and gold ones: hd_icon's, below)
+    // buddies' helmets (those in the team's colour: hd_icon's, with what draw_buddy puts on them)
     {"robot", {{INK, STEEL, "M10 92V52A40 42 0 0 1 90 52V92Z"}, {FILL, BLACK, "M50 12.5A38 40 0 0 1 87.5 52V89.5H50Z"}, {INK, WHITE, "M20 48H46V72H20Z"}, {FILL, BLACK, "M28 52H37V69H28Z"}, {INK, RED, "M56 48H80V72H56Z"}, {FILL, YELLOW, "M63 55H73V65H63Z"}, {LINE, STEEL, "M50 10V0"}}},
     {"ninja", {{INK, 0x7C808C, "M10 92V52A40 42 0 0 1 90 52V92Z"}, {INK, BLACK, "M16 50H84V66H16Z"}, {FILL, WHITE, "M26 54L44 58V63H28Z M74 54L56 58V63H72Z"}, {LINE, 0xC4C6CC, "M22 42A28 26 0 0 1 42 20"}}},
     {"medic", {{INK, 0xF4F4F4, "M10 92V52A40 42 0 0 1 90 52V92Z"}, {INK, RED, "M44 13H56V22H65V33H56V42H44V33H35V22H44Z"}, {INK, WHITE, "M16 50H84V76H16Z"}, {FILL, BLACK, "M33 63A6 11 0 1 1 45 63A6 11 0 1 1 33 63Z M55 63A6 11 0 1 1 67 63A6 11 0 1 1 55 63Z"}}},
     // vehicles, their front to the left
     {"tank", {{INK, STEEL, "M2 26H46V38H2Z"}, {INK, 0x7FA03A, "M34 46V24L46 14H70L80 26V46Z"}, {INK, OLIVE, "M10 46H92L98 58H4Z"}, TRACK}},
     {"heavytank", {{INK, DARK, "M2 24H46V38H2Z"}, {INK, ORANGE, "M34 46V22L46 10H74L84 22V46Z"}, {INK, BLACK, "M8 46H94L100 58H2Z"}, TRACK}},
-    {"dishtank", {{INK, STEEL, "M12 6C6 26 22 44 44 40Z"}, {LINE, DARK, "M30 26L50 44"}, {INK, 0x7FA03A, "M40 46V32H80V46Z"}, {INK, OLIVE, "M10 46H92L98 58H4Z"}, TRACK}},
-    {"twintank", {{INK, STEEL, "M2 16H50V26H2Z M2 32H50V42H2Z"}, {INK, 0x7FA03A, "M42 46V12H82V46Z"}, {INK, OLIVE, "M10 46H92L98 58H4Z"}, TRACK}},
     {"boxtank", {{INK, PURPLE, "M26 6H84V40H26Z"}, {FILL, GOLD, "M36 8.5H46V37.5H36Z"}, {INK, OLIVE, "M10 42H92L98 58H4Z"}, TRACK}},
     {"skirttank", {{INK, STEEL, "M2 26H46V38H2Z"}, {INK, 0x7FA03A, "M34 46V24L46 14H70L80 26V46Z"}, {INK, OLIVE, "M10 46H92L96 60H4Z"}, {INK, GOLD, "M4 60H96C100 74 94 86 84 88H16C6 86 0 74 4 60Z"}, {LINE, 0xFFF09A, "M12 69H86"}}},
     {"stubtank", {{INK, STEEL, "M2 16H12V42H2Z"}, {INK, 0x7FA03A, "M11 16H42V42H11Z M42 10H50V46H42Z M50 46V22H78V46Z"}, {INK, OLIVE, "M10 46H92L98 58H4Z"}, TRACK}},
@@ -104,10 +106,14 @@ const Picture k_pics[] = {
     {"tyranttank", {{INK, STEEL, "M12 27H50V36H12Z"}, {INK, 0x7FA03A, "M8 20H16L22 26V37L16 43H8L2 37V26Z M42 46L50 26H80L88 46Z"}, {INK, OLIVE, "M10 46H92L98 58H4Z"}, TRACK}},
     {"killertank", {{INK, STEEL, "M72 26L68 4H77L82 26Z M84 26L89 4H98L94 26Z M18 27H46V37H18Z"}, {INK, 0x7FA03A, "M4 21H20V43H4Z M38 46V26L46 18H90V46Z"}, {INK, OLIVE, "M8 46H94L100 58H2Z"}, TRACK}},
     {"killerflame", {{INK, STEEL, "M72 26L68 4H77L82 26Z M84 26L89 4H98L94 26Z M26 27H46V37H26Z"}, {INK, 0x7FA03A, "M2 32A13 13 0 1 1 28 32A13 13 0 1 1 2 32Z M38 46V26L46 18H90V46Z"}, {INK, OLIVE, "M8 46H94L100 58H2Z"}, TRACK}},
+    {"killerrocket", {{INK, STEEL, "M72 26L68 4H77L82 26Z M84 26L89 4H98L94 26Z"}, {INK, 0x7FA03A, "M4 15H40V41H4Z M38 46V26L46 18H90V46Z"}, {FILL, BLACK, "M6.5 19H13V37H6.5Z"}, {INK, OLIVE, "M8 46H94L100 58H2Z"}, TRACK}},
     {"supertank", {{INK, 0x7FA03A, "M72 24V2H86V24Z"}, {INK, STEEL, "M18 25H46V37H18Z"}, {INK, 0x7FA03A, "M4 19H20V43H4Z M36 46V24L44 16H92V46Z"}, {INK, OLIVE, "M4 46H96L100 60H0Z"}, TRACK, {LINE, 0xC0E688, "M48 25H64"}}},
     {"superhover", {{INK, STEEL, "M18 27H48V37H18Z"}, {INK, 0x7FA03A, "M4 21H20V43H4Z M40 42V26L48 16H76L84 26V42Z"}, {INK, OLIVE, "M14 40H90L94 60H6Z"}, SKIRT}},
     {"hoverflame", {{INK, STEEL, "M26 25H48V35H26Z"}, {INK, 0x7FA03A, "M2 30A13 13 0 1 1 28 30A13 13 0 1 1 2 30Z M42 42V20H76V42Z"}, {INK, OLIVE, "M14 40H90L94 60H6Z"}, SKIRT}},
+    {"hoverrocket", {{INK, 0x7FA03A, "M4 13H44V37H4Z M42 42V20H76V42Z"}, {FILL, BLACK, "M6.5 17H13V33H6.5Z"}, {INK, OLIVE, "M14 40H90L94 60H6Z"}, SKIRT}},
     {"tandemtank", {{INK, STEEL, "M22 32H46V41H22Z"}, {INK, 0x7FA03A, "M10 27H24V46H10Z M40 48V28L46 22H64V48Z M66 48V34H84V48Z"}, {INK, OLIVE, "M14 48H88L94 58H8Z"}, TRACK}},
+    {"tandemrocket", {{INK, STEEL, "M26 29H46V41H26Z"}, {INK, 0x7FA03A, "M4 23H30V46H4Z M40 48V28L46 22H64V48Z M66 48V34H84V48Z"}, {FILL, BLACK, "M6.5 27H13V42H6.5Z"}, {INK, OLIVE, "M14 48H88L94 58H8Z"}, TRACK}},
+    {"tandemgatling", {{INK, STEEL, "M2 18H42V25H2Z M2 28H42V35H2Z M2 38H42V45H2Z M12 15H20V48H12Z"}, {INK, 0x7FA03A, "M40 48V28L46 22H64V48Z M66 48V34H84V48Z"}, {INK, OLIVE, "M14 48H88L94 58H8Z"}, TRACK}},
     {"gatlingtank", {{INK, STEEL, "M2 14H42V22H2Z M2 25H42V33H2Z M2 36H42V44H2Z M14 11H22V47H14Z"}, {INK, 0x7FA03A, "M38 46V16H78V46Z"}, {INK, OLIVE, "M14 46H88L94 58H8Z"}, TRACK}},
     {"icetank", {{INK, STEEL, "M18 24H48V33H18Z"}, {INK, 0x7FA03A, "M2 18H20V39H2Z M42 46V24L48 16H76L82 46Z"}, {INK, OLIVE, "M10 44H92L98 58H4Z"}, SKI, HALF_TRACK}},
     {"icerocket", {{INK, 0x7FA03A, "M4 12H44V38H4Z M44 46V20H78V46Z"}, {FILL, BLACK, "M6.5 16H13V34H6.5Z"}, {INK, OLIVE, "M10 44H92L98 58H4Z"}, SKI, HALF_TRACK}},
@@ -126,12 +132,17 @@ const Picture k_pics[] = {
     {"icesaucer", {{INK, SKY, "M26 48A24 26 0 0 1 74 48Z"}, {INK, 0x3A78CF, "M4 46H96A46 34 0 0 1 4 46Z"}, {LINE, WHITE, "M18 56H74M36 38A14 14 0 0 1 46 29"}, {FILL, WHITE, "M28 82L34 74L40 82L34 97Z M46 86L51 78L56 86L51 99Z M62 82L68 74L74 82L68 95Z"}}},
     {"moonbuggy", {{LINE, STEEL, "M76 40V10"}, {INK, RED, "M76 8L96 15L76 22Z"}, {INK, DARK, "M40 26H54V52H40Z"}, {INK, 0xE8EAEE, "M4 48H30L36 40H66L72 48H97V64H4Z"}, {INK, GOLD, "M10 74A14 14 0 1 1 38 74A14 14 0 1 1 10 74Z M62 74A14 14 0 1 1 90 74A14 14 0 1 1 62 74Z"}, {FILL, DARK, "M18 74A6 6 0 1 1 30 74A6 6 0 1 1 18 74Z M70 74A6 6 0 1 1 82 74A6 6 0 1 1 70 74Z"}}},
     {"golfcart", {{LINE, STEEL, "M24 22V52M80 22V52"}, {INK, WHITE, "M12 10H90V24H12Z"}, {INK, DARK, "M52 38H66V56H52Z"}, {INK, GREEN, "M4 70V54L14 46H34V56H94V70Z"}, {INK, DARK, "M10 76A12 12 0 1 1 34 76A12 12 0 1 1 10 76Z M66 76A12 12 0 1 1 90 76A12 12 0 1 1 66 76Z"}, {FILL, STEEL, "M17 76A5 5 0 1 1 27 76A5 5 0 1 1 17 76Z M73 76A5 5 0 1 1 83 76A5 5 0 1 1 73 76Z"}}},
+    {"bus", {{INK, RED, "M4 18H88L98 48V74H4Z"}, {INK, SKY, "M12 28H28V46H12Z M34 28H50V46H34Z M56 28H72V46H56Z M78 28H84L90 46H78Z"}, {INK, DARK, "M14 76A12 12 0 1 1 38 76A12 12 0 1 1 14 76Z M64 76A12 12 0 1 1 88 76A12 12 0 1 1 64 76Z"}, {FILL, STEEL, "M21 76A5 5 0 1 1 31 76A5 5 0 1 1 21 76Z M71 76A5 5 0 1 1 81 76A5 5 0 1 1 71 76Z"}}},
+    {"tractor", {{INK, STEEL, "M20 40V16H28V40Z"}, {INK, SKY, "M50 12H84V46H50Z"}, {INK, GREEN, "M6 38H52V44H88V66H6Z"}, {INK, DARK, "M46 68A24 24 0 1 1 94 68A24 24 0 1 1 46 68Z M6 78A14 14 0 1 1 34 78A14 14 0 1 1 6 78Z"}, {FILL, GOLD, "M60 68A10 10 0 1 1 80 68A10 10 0 1 1 60 68Z M14 78A6 6 0 1 1 26 78A6 6 0 1 1 14 78Z"}}},
     {"wing", {{INK, DARK, "M50 8L98 66L78 62L68 78L50 66L32 78L22 62L2 66Z"}, {FILL, ORANGE, "M50 38L74 60L68 70L50 58L32 70L26 60Z"}, {INK, SKY, "M50 20L58 36H42Z"}}},
     // turrets by what they fire; the plain one is that of a shell
     {"gatlingturret", {{INK, STEEL, "M2 24H40V32H2Z M2 36H40V44H2Z M2 48H40V56H2Z M12 21H20V59H12Z M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {LINE, 0xC0E688, "M50 21A24 24 0 0 1 70 25"}}},
     {"flameturret", {{INK, ORANGE, "M26 34C18 24 12 32 2 22C6 36 -2 42 4 54C12 48 18 56 26 48Z"}, {INK, STEEL, "M22 34H42V50H22Z M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {LINE, 0xC0E688, "M50 21A24 24 0 0 1 70 25"}}},
     {"rocketturret", {{INK, STEEL, "M40 66H68V92H40Z"}, {INK, PURPLE, "M2 26H60V56H2Z"}, {FILL, GOLD, "M10 28.5H18V53.5H10Z"}, {INK, OLIVE, "M34 42A25 27 0 1 1 84 42A25 27 0 1 1 34 42Z"}, {LINE, 0xC0E688, "M54 24A22 22 0 0 1 70 27"}}},
     {"rayturret", {{INK, 0xF07AF0, "M2 32L14 24V60L2 52Z"}, {INK, STEEL, "M14 36H42V48H14Z M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {INK, 0xF07AF0, "M46 42A9 9 0 1 1 64 42A9 9 0 1 1 46 42Z"}}},
+    {"iceturret", {{INK, WHITE, "M2 42L10 35V25L18 31L27 24V60L18 53L10 59V49Z"}, {INK, SKY, "M24 33H42V51H24Z"}, {INK, STEEL, "M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {LINE, 0xC0E688, "M50 21A24 24 0 0 1 70 25"}}},
+    {"laserturret", {{INK, 0xF07AA0, "M2 37H22V47H2Z M46 4H66V18H46Z"}, {INK, GOLD, "M18 31H42V53H18Z"}, {INK, STEEL, "M40 66H68V92H40Z"}, {INK, OLIVE, "M26 42A29 29 0 1 1 84 42A29 29 0 1 1 26 42Z"}, {LINE, 0xC0E688, "M50 21A24 24 0 0 1 70 25"}}},
+    {"fourpackturret", {{INK, STEEL, "M40 66H68V92H40Z"}, {INK, PURPLE, "M2 14H60V40H2Z M2 44H60V70H2Z"}, {FILL, GOLD, "M10 16.5H18V37.5H10Z M10 46.5H18V67.5H10Z"}, {INK, OLIVE, "M34 42A25 27 0 1 1 84 42A25 27 0 1 1 34 42Z"}, {LINE, 0xC0E688, "M54 24A22 22 0 0 1 70 27"}}},
     // weapons and buddies no crate gives by itself
     {"longbow", {{LINE, STEEL, "M58 8L58 92"}, {INK, WOOD, "M58 4C20 18 20 82 58 96L62 88C34 74 34 26 62 12Z"}, {INK, STEEL, "M2 50L18 40V46H90V54H18V60Z"}, {INK, RED, "M82 40H96L90 50L96 60H82L76 50Z"}}},
     {"paintgun", {{INK, 0x3A78CF, "M44 26A15 15 0 1 1 74 26V34H44Z"}, {INK, STEEL, "M2 40H40V52H2Z"}, {INK, YELLOW, "M34 34H94V60H34Z"}, {INK, DARK, "M70 60H86V88H70Z"}, {FILL, 0xE040B0, "M6 56A5 7 0 1 1 16 56A5 7 0 1 1 6 56Z"}, {FILL, GREEN, "M20 68A6 8 0 1 1 32 68A6 8 0 1 1 20 68Z"}}},
@@ -144,53 +155,55 @@ const Picture k_pics[] = {
 #undef DARK_SKI
 #undef HALF_TRACK
 
-// toy ids of each picture; mega: in the white rim. number: only when the toy's picture is this one (ToyPicture);
-// the line without it, after those, is the one for a map of the players' own
-struct Toy { s16 id; const char* pic; bool mega; u32 number; };
+// The picture of each toy, by its number (toys.txt says what each is); is_upgrade: in the white rim
+struct Toy { s16 id; const char* pic; bool is_upgrade; };
 const Toy k_toys[] = {
-    {62, "heart", false, 0}, {63, "shell", false, 0}, {64, "starball", false, 0}, {65, "arrows", false, 0}, {74, "arrows", false, 0},
-    {66, "balloon", false, 0}, {67, "shells", false, 0}, {68, "shield", false, 0}, {69, "jetpack", false, 0}, {70, "springs", false, 0},
-    {71, "eye", false, 0}, {72, "spanner", false, 0}, {73, "spool", false, 0}, {83, "question", false, 0}, {76, "question", false, 0},
-    {77, "question", false, 0}, {78, "question", false, 0}, {79, "question", false, 0}, {80, "question", false, 0}, {81, "question", false, 0},
-    {84, "bell", false, 0},
-    {112, "uzi", true, 0}, {114, "bazooka", true, 0}, {115, "shotgun", true, 0}, {119, "redrocket", true, 0}, {125, "diamond", true, 0}, {128, "icegun", true, 0},
-    {131, "orbgun", true, 0}, {141, "barrel", true, 0},
-    {122, "flamegun", true, 0xDA67E665}, {122, "flamegun", false, 0}, {123, "firering", true, 0x854E4EFC}, {123, "firering", false, 0},
-    {127, "redfourpack", true, 0x4CB56C2B}, {127, "redfourpack", false, 0}, {153, "tank", false, 0x1410EAB6}, {153, "heavytank", false, 0},
-    {28, "@buddy", false, 0}, {100, "@buddy", false, 0}, {104, "@buddy", false, 0}, {29, "@buddy", false, 0}, {98, "@buddy", false, 0},
-    {110, "@buddy", false, 0}, {30, "@super", false, 0}, {94, "@super", false, 0}, {106, "@super", false, 0},
-    {35, "@gold", false, 0}, {97, "@gold", false, 0}, {109, "@gold", false, 0},
-    {33, "robot", false, 0}, {44, "robot", false, 0}, {96, "robot", false, 0}, {108, "robot", false, 0},
-    {32, "ninja", false, 0}, {82, "ninja", false, 0}, {95, "ninja", false, 0}, {107, "ninja", false, 0},
-    {34, "medic", false, 0}, {99, "medic", false, 0}, {105, "medic", false, 0},
-    {43, "gatling", false, 0}, {117, "gatling", false, 0}, {37, "shotgun", false, 0}, {47, "flamegun", false, 0}, {38, "uzi", false, 0},
-    {40, "bazooka", false, 0}, {42, "rocket", false, 0}, {136, "rocket", false, 0}, {46, "firering", false, 0}, {56, "icegun", false, 0},
-    {57, "fourpack", false, 0}, {135, "fourpack", false, 0}, {58, "lightning", false, 0}, {132, "lightning", false, 0}, {60, "orbgun", false, 0},
-    {52, "laser", false, 0}, {142, "laser", false, 0}, {53, "pulse", false, 0}, {140, "pulse", false, 0}, {59, "battery", false, 0},
-    {139, "battery", false, 0}, {61, "bigbarrel", false, 0}, {41, "blunderbuss", false, 0}, {118, "redrocket", false, 0}, {126, "redfourpack", false, 0},
-    {120, "mine", false, 0}, {121, "mine", false, 0}, {137, "mine", false, 0}, {138, "mine", false, 0}, {39, "grenade", false, 0},
-    {113, "grenade", false, 0}, {48, "clockbomb", false, 0}, {116, "clockbomb", false, 0}, {129, "icestar", false, 0}, {130, "icestar", false, 0},
-    {133, "scatter", false, 0}, {134, "scatter", false, 0}, {54, "barrel", false, 0}, {124, "diamond", false, 0},
-    {2, "tank", false, 0}, {3, "tank", false, 0}, {4, "tank", false, 0}, {5, "tank", false, 0}, {86, "tank", false, 0}, {144, "tank", false, 0},
-    {171, "tank", false, 0}, {172, "tank", false, 0}, {159, "tank", false, 0}, {166, "tank", false, 0}, {14, "dishtank", false, 0},
-    {18, "skirttank", false, 0}, {26, "walker", false, 0}, {179, "walker", false, 0}, {162, "skirttank", false, 0}, {165, "tank", false, 0},
-    {160, "stubtank", false, 0}, {164, "stubtank", false, 0}, {163, "purpletank", false, 0}, {167, "balltank", false, 0}, {161, "hovertank", false, 0},
-    {151, "skirttank", false, 0}, {51, "raygun", false, 0}, {6, "stealthtank", false, 0}, {75, "eye", false, 0},
-    {168, "twintank", false, 0}, {170, "boxtank", false, 0}, {1, "motorbike", false, 0}, {0, "bicycle", false, 0}, {9, "jeep", false, 0},
-    {11, "delta", false, 0}, {8, "darkdelta", false, 0}, {16, "saucer", false, 0}, {15, "plane", false, 0}, {174, "helicopter", false, 0},
-    {175, "jet", false, 0}, {176, "darkjet", false, 0},
-    {12, "tyranttank", false, 0}, {7, "killertank", false, 0}, {10, "supertank", false, 0}, {169, "killerflame", false, 0},
-    {19, "superhover", false, 0}, {152, "hoverflame", false, 0}, {22, "tandemtank", false, 0}, {145, "gatlingtank", false, 0},
-    {156, "icetank", false, 0}, {149, "icerocket", false, 0}, {157, "icerocket", false, 0}, {158, "icerocket", false, 0},
-    {150, "iceflame", false, 0}, {146, "stealthiceflame", false, 0}, {154, "stealthice", false, 0}, {155, "stealthflame", false, 0},
-    {23, "stealthtank", false, 0}, {147, "stealthrocket", false, 0}, {148, "stealthgatling", false, 0}, {177, "heavytank", false, 0},
-    {20, "rocketlorry", false, 0}, {13, "snowmobile", false, 0}, {24, "snowbike", false, 0}, {17, "laserbike", false, 0},
-    {21, "spacerocket", false, 0}, {25, "icesaucer", false, 0}, {27, "moonbuggy", false, 0}, {85, "golfcart", false, 0},
-    {173, "wing", false, 0}, {87, "turret", false, 0}, {88, "turret", false, 0}, {89, "gatlingturret", false, 0},
-    {90, "gatlingturret", false, 0}, {92, "rocketturret", false, 0}, {103, "rocketturret", false, 0}, {93, "flameturret", false, 0},
-    {101, "rayturret", false, 0}, {102, "rayturret", false, 0}, {31, "ninja", false, 0}, {111, "ninja", false, 0}, {50, "mine", false, 0},
-    {178, "@buddy", false, 0}, {36, "gun", false, 0}, {45, "longbow", false, 0}, {49, "paintgun", false, 0}, {55, "snowball", false, 0},
-    {143, "icedbuddy", false, 0},
+    // vehicles
+    {0, "bicycle", false}, {1, "motorbike", false}, {2, "tank", false}, {3, "gatlingtank", false}, {4, "tandemtank", false},
+    {5, "tank", false}, {6, "stealthtank", false}, {7, "killertank", false}, {8, "darkdelta", false}, {9, "jeep", false},
+    {10, "supertank", false}, {11, "delta", false}, {12, "tyranttank", false}, {13, "snowmobile", false}, {14, "icetank", false},
+    {15, "plane", false}, {16, "saucer", false}, {17, "laserbike", false}, {18, "skirttank", false}, {19, "superhover", false},
+    {20, "rocketlorry", false}, {21, "spacerocket", false}, {22, "tandemtank", false}, {23, "stealthtank", false},
+    {24, "snowbike", false}, {25, "icesaucer", false}, {26, "walker", false}, {27, "moonbuggy", false}, {85, "golfcart", false},
+    {86, "tractor", false}, {144, "stubtank", false}, {145, "tandemgatling", false}, {146, "stealthiceflame", false},
+    {147, "stealthrocket", false}, {148, "stealthgatling", false}, {149, "icerocket", false}, {150, "iceflame", false},
+    {151, "hoverrocket", false}, {152, "hoverflame", false}, {153, "stealthrocket", false}, {154, "stealthice", false},
+    {155, "stealthflame", false}, {156, "icetank", false}, {157, "icerocket", false}, {158, "tandemrocket", false},
+    {159, "balltank", false}, {160, "stubtank", false}, {161, "hovertank", false}, {162, "hoverflame", false},
+    {163, "purpletank", false}, {164, "stubtank", false}, {165, "balltank", false}, {166, "stubtank", false},
+    {167, "balltank", false}, {168, "killerrocket", false}, {169, "killerflame", false}, {170, "boxtank", false},
+    {171, "bus", false}, {172, "plane", false}, {173, "wing", false}, {174, "helicopter", false}, {175, "jet", false},
+    {176, "darkjet", false}, {177, "heavytank", false}, {179, "walker", false},
+    // turrets, those that aim by themselves too
+    {87, "turret", false}, {88, "turret", false}, {89, "gatlingturret", false}, {90, "gatlingturret", false},
+    {92, "rocketturret", false}, {93, "flameturret", false}, {94, "flameturret", false}, {95, "iceturret", false},
+    {96, "iceturret", false}, {97, "laserturret", false}, {98, "laserturret", false}, {99, "fourpackturret", false},
+    {100, "fourpackturret", false}, {101, "rayturret", false}, {102, "rayturret", false}, {103, "rocketturret", false},
+    // weapons
+    {36, "gun", false}, {37, "shotgun", false}, {38, "uzi", false}, {39, "grenade", false}, {40, "bazooka", false},
+    {41, "blunderbuss", false}, {42, "rocket", false}, {43, "gatling", false}, {44, "supershotgun", false},
+    {45, "longbow", false}, {46, "firering", false}, {47, "flamegun", false}, {48, "clockbomb", false}, {49, "paintgun", false},
+    {50, "mine", false}, {51, "raygun", false}, {52, "laser", false}, {53, "pulse", false}, {54, "barrel", false},
+    {55, "snowball", false}, {56, "icegun", false}, {57, "fourpack", false}, {58, "lightning", false}, {59, "battery", false},
+    {60, "orbgun", false}, {61, "bigbarrel", false}, {82, "lasereyes", false}, {91, "ankh", false}, {112, "uzi", true},
+    {113, "grenade", true}, {114, "bazooka", true}, {115, "shotgun", true}, {116, "clockbomb", true}, {117, "gatling", true},
+    {118, "redrocket", false}, {119, "redrocket", true}, {120, "firegrenade", false}, {121, "firegrenade", true},
+    {122, "flamegun", true}, {123, "firering", true}, {124, "clustergrenade", false}, {125, "clustergrenade", true},
+    {126, "redfourpack", false}, {127, "redfourpack", true}, {128, "icegun", true}, {129, "icegrenade", false},
+    {130, "icegrenade", true}, {131, "orbgun", true}, {132, "lightning", true}, {133, "scatter", false}, {134, "scatter", true},
+    {135, "fourpack", true}, {136, "rocket", true}, {137, "boltgrenade", false}, {138, "boltgrenade", true},
+    {139, "battery", true}, {140, "pulse", true}, {141, "barrel", true}, {142, "laser", true},
+    // buddies
+    {28, "@infantry", false}, {29, "@stealthy", false}, {30, "@commando", false}, {31, "@kungfu", false}, {32, "ninja", false},
+    {33, "robot", false}, {34, "medic", false}, {35, "@super", false}, {104, "@infantry", true}, {105, "medic", true},
+    {106, "@commando", true}, {107, "ninja", true}, {108, "robot", true}, {109, "@super", true}, {110, "@stealthy", true},
+    {111, "@kungfu", true}, {143, "icedbuddy", false}, {178, "@infantry", false},
+    // power-ups
+    {62, "heart", false}, {63, "shell", false}, {64, "starball", false}, {65, "arrows", false}, {66, "balloon", false},
+    {67, "shells", false}, {68, "shield", false}, {69, "jetpack", false}, {70, "springs", false}, {71, "eye", false},
+    {72, "spanner", false}, {73, "spool", false}, {74, "arrows", false}, {75, "eye", false}, {76, "question", false},
+    {77, "question", false}, {78, "question", false}, {79, "question", false}, {80, "question", false}, {81, "question", false},
+    {83, "question", false}, {84, "bell", false},
 };
 
 const Picture* picture_of(const char* name) {
@@ -198,16 +211,41 @@ const Picture* picture_of(const char* name) {
     return nullptr;
 }
 
+const std::pair<u32, float> RIM[] = {{0x0D0D0E, 24}, {WHITE, 16}};   // round an upgraded toy, black outside
+constexpr float RIM_ROOM = 0.07f;                                    // of the picture's side, at each edge
+
+// A buddy in his team's colour, and what tells his kind
+void draw_buddy(VecPic& p, const char* kind, float x, float y, float size, bool is_upgrade, int team) {
+    const float room = is_upgrade ? RIM_ROOM * size : 0;
+    x += room, y += room, size -= 2 * room;
+    const VecAt at{x, y, size / 100};
+    if (is_upgrade)
+        for (const auto& [colour, wide] : RIM) vec_path(p, "M10 92V52A40 42 0 0 1 90 52V92Z", at, VEC_NONE, colour, wide);
+    const bool is_super = !strcmp(kind, "@super");
+    hd_icon(p, HD_BUDDY, x, y, size, is_super ? 7 : team);
+    if (is_super) vec_path(p, "M50 8L70 26L50 44L30 26Z M50 19L42 26L50 33L58 26Z", at, GOLD, 0x0D0D0E, 5);   // a gold ring
+    else if (!strcmp(kind, "@commando")) {                                                                    // a white diamond with a black heart
+        vec_path(p, "M50 8L70 26L50 44L30 26Z", at, WHITE, 0x0D0D0E, 5);
+        vec_path(p, "M50 19L58 26L50 33L42 26Z", at, BLACK);
+    } else if (!strcmp(kind, "@kungfu")) {                                                                    // black hair over a band with a stud
+        vec_path(p, "M13.9 34A40 42 0 0 1 86.1 34Z", at, BLACK, 0x0D0D0E, 5);
+        vec_path(p, "M45 41.5A5 5 0 1 1 55 41.5A5 5 0 1 1 45 41.5Z", at, GOLD);
+    } else if (!strcmp(kind, "@stealthy")) {                                                                  // stripes, and a slit to look through
+        vec_path(p, "M30 21L40 13L50 21L60 13L70 21M16 39L27 30L38 39L50 30L62 39L73 30L84 39", at, VEC_NONE, BLACK, 6);
+        vec_path(p, "M13 46H87V56H13Z M13 71H87V81H13Z", at, BLACK);
+    }
+}
+
 } // namespace
 
-bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega) {
+bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool is_upgrade) {
     const Picture* q = picture_of(name);
     if (!q) return false;
-    const float room = mega ? 0.07f : 0;
+    const float room = is_upgrade ? RIM_ROOM : 0;
     const VecAt at{x + room * size, y + room * size, size * (1 - 2 * room) / 100};
-    if (mega)
-        for (const auto& rim : {std::pair<u32, float>{0x0D0D0E, 24}, {WHITE, 16}})
-            for (const Layer& l : q->l) if (l.d && l.way != FILL) vec_path(p, l.d, at, VEC_NONE, rim.first, rim.second);
+    if (is_upgrade)
+        for (const auto& [colour, wide] : RIM)
+            for (const Layer& l : q->l) if (l.d && l.way != FILL) vec_path(p, l.d, at, VEC_NONE, colour, wide);
     for (const Layer& l : q->l) {
         if (!l.d) break;
         if (l.way == LINE) vec_path(p, l.d, at, VEC_NONE, l.colour, 6);
@@ -216,28 +254,17 @@ bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool 
     return true;
 }
 
-bool hd_item(VecPic& p, const ToyPicture& its, float x, float y, float size, int team) {
+bool hd_item(VecPic& p, int toy, float x, float y, float size, int team) {
     int side = 0;
-    if (const u32* own = weapon_set_toy_picture(its.toy, side)) {   // the picture a weapon set gives this toy
+    if (const u32* own = weapon_set_toy_picture(toy, side)) {   // the picture a weapon set gives this toy
         vec_image(p, own, side, side, x, y, size, size);
         return true;
     }
-    const int toy = powerup_look(its.toy);
-    if (toy == 91) { // two pictures, two names
-        if (its.name.rfind("ANKH", 0) == 0) return hd_picture(p, "ankh", x, y, size);
-        hd_icon(p, HD_BUDDY, x, y, size, team);
-        return true;
-    }
+    const int its_look = powerup_look(toy);
     for (const Toy& t : k_toys) {
-        if (t.id != toy || (t.number && t.number != its.number)) continue;
-        if (t.pic[0] != '@') return hd_picture(p, t.pic, x, y, size, t.mega);
-        hd_icon(p, HD_BUDDY, x, y, size, t.pic[1] == 'g' ? 7 : team);
-        const VecAt at{x, y, size / 100}; // the emblem on the helmet: a white diamond with a black heart, or a gold ring
-        if (t.pic[1] == 's') {
-            vec_path(p, "M50 8L70 26L50 44L30 26Z", at, WHITE, 0x0D0D0E, 5);
-            vec_path(p, "M50 19L58 26L50 33L42 26Z", at, BLACK);
-        } else if (t.pic[1] == 'g')
-            vec_path(p, "M50 8L70 26L50 44L30 26Z M50 19L42 26L50 33L58 26Z", at, GOLD, 0x0D0D0E, 5);
+        if (t.id != its_look) continue;
+        if (t.pic[0] != '@') return hd_picture(p, t.pic, x, y, size, t.is_upgrade);
+        draw_buddy(p, t.pic, x, y, size, t.is_upgrade, team);
         return true;
     }
     return false;

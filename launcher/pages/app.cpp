@@ -2,6 +2,7 @@
 // Windows and Linux; the window, files and processes come from the platform layer (plat.h).
 // The launcher only edits the ini (atomically, through shared/settings.cpp) and starts the game; it hides while
 // the game runs and comes back, re-reading the ini, when the game exits.
+#include "launcher/ui/find_words.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
 #include "launcher/ui/look.h"
@@ -799,7 +800,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_RANDOM, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
-    ID_WPN_OPEN = 940, ID_WPN_ADD, ID_WPN_FOLDER, ID_WPN_TAB, ID_SET_NEW, ID_SET_CLOSE, ID_SET_SAVE, ID_SET_NAME, ID_SET_TOY_CLOSE, ID_SET_AS_MAP, ID_SET_PADS,
+    ID_WPN_OPEN = 940, ID_WPN_ADD, ID_WPN_FOLDER, ID_WPN_TAB, ID_SET_NEW, ID_SET_CLOSE, ID_SET_SAVE, ID_SET_NAME, ID_SET_TOY_CLOSE, ID_SET_AS_MAP, ID_SET_PADS, ID_SET_FIND, ID_SET_FIND_CLEAR,
     ID_WPN_ROW = 40000, // + 4 * row: Edit, Remove, and Remove's two answers
     ID_SET_ROW = 50000, // + 4 * row: the same for the sets
     ID_SET_SLOT = 60000, // + slot: the set editor's twelve
@@ -2952,6 +2953,7 @@ static ToySet s_set_edit;
 static float s_toys_scroll;
 static int s_set_slot = -1;      // the pile whose toy is being chosen: 2 * the pile, + 1 with a mega crate
 static float s_set_scroll;
+static std::string s_set_find;    // what is looked for among the toys of the choice, UTF-8
 static int s_set_pads;            // the piles shown: 0 those of any pad, 1 those only a pad of 3 x 3 squares holds
 struct Pile { int wide, high, deep; const wchar_t* name; int only; };   // only: the kind of toy its red crates must build, 0 any
 static const Pile kPiles[12] = {
@@ -2998,6 +3000,27 @@ static void pile_draw(const Pile& p, Rc r) {   // its crates, the ones behind up
             }
 }
 
+// a toy's name beside its picture: whole, on as many lines as it takes, in the middle of r's height
+static void toy_name_draw(const std::wstring& name, Rc r, u32 colour) {
+    using namespace ui;
+    const float h = std::min(text_height(name, F_LABEL, r.w), r.h);
+    text_fit(name, {r.x, r.y + (r.h - h) / 2, r.w, h}, F_LABEL, colour);
+}
+// looks for a toy of the choice by its name: the keys go here
+static void set_find_draw(Rc r) {
+    using namespace ui;
+    Field find;
+    find.hint = T(L"Search by name");
+    find.latin = find.always = true;
+    find.left = 40;
+    find.right = s_set_find.empty() ? 8 : 44;
+    if (text_field(ID_SET_FIND, r, s_set_find, find) & TYPED) s_set_scroll = 0;
+    icon(ic::search, {r.x + 10, r.y, 24, r.h}, col::on_surface_variant);
+    if (s_set_find.empty() || !icon_button(ID_SET_FIND_CLEAR, {r.r() - 42, r.y, 40, r.h}, ic::close)) return;
+    s_set_find.clear();
+    s_set_scroll = 0;
+    request_frame();
+}
 // the toys a pile can build: the player's weapons first, then the game's, each once
 static void set_toy_draw(Rc p) {
     using namespace ui;
@@ -3008,9 +3031,12 @@ static void set_toy_draw(Rc p) {
     text(only == 2 ? T(L"Weapons only: the Buddies start the battle with this one.") : only == 3 ? T(L"Buddies only: teams start the battle with this one.") : T(L"Choose what this pile builds."),
          {p.x + 28, p.y + 48, p.w - 110, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (icon_button(ID_SET_TOY_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape) { s_set_slot = -1; in.escape = false; request_frame(); return; }
+    set_find_draw({p.x + 28, p.y + 76, p.w - 56, 40});
+    const std::wstring looked_for = plat::from_utf8(s_set_find);
+    const auto is_found = [&](int toy) { return find_words::all_in(looked_for, toy_name(toy)); };
     struct Group { const wchar_t* name; std::vector<int> toys; };
     std::vector<Group> groups = {{N_(L"Your weapons"), {}}, {N_(L"Weapons"), {}}, {N_(L"Vehicles"), {}}, {N_(L"Buddies"), {}}};
-    for (int i = 0; i < (int)s_own_toys.size(); i++) if (!only || toy_kind(kOwnToy + i) == only) groups[0].toys.push_back(kOwnToy + i);
+    for (int i = 0; i < (int)s_own_toys.size(); i++) if ((!only || toy_kind(kOwnToy + i) == only) && is_found(kOwnToy + i)) groups[0].toys.push_back(kOwnToy + i);
     const auto& names = room_battles().toy_names;
     std::vector<std::pair<int, std::string>> had;
     for (int t = 0; t < (int)names.size(); t++) {
@@ -3018,31 +3044,35 @@ static void set_toy_draw(Rc p) {
         const std::pair<int, std::string> is = {kind, names[(size_t)t].name};
         if (kind < 1 || kind > 3 || (only && kind != only) || !map_picture("toy_" + std::to_string(t)) || std::find(had.begin(), had.end(), is) != had.end()) continue;
         had.push_back(is);
-        groups[kind == 2 ? 1 : kind == 1 ? 2 : 3].toys.push_back(t);
+        if (is_found(t)) groups[kind == 2 ? 1 : kind == 1 ? 2 : 3].toys.push_back(t);
     }
-    const Rc view = {p.x + 20, p.y + 76, p.w - 40, p.h - 92};
-    const int across = std::max(3, (int)(view.w / 170));
-    const float gap = 8, tw = (view.w - (across - 1) * gap) / across, th = 50;
+    const Rc view = {p.x + 20, p.y + 126, p.w - 40, p.h - 142};
+    const int across = std::max(3, (int)(view.w / 210));
+    constexpr float gap = 8, icon_w = 38, beside = icon_w + 14, least = 50;      // beside: from a tile's left edge to its name
+    const float tw = (view.w - (across - 1) * gap) / across, name_w = tw - beside - 8;
+    float th = least;                // all the tiles as high as the longest name asks for
+    for (const Group& g : groups) for (const int toy : g.toys) th = std::max(th, text_height(toy_name(toy), F_LABEL, name_w) + 12);
     float total = 0;
     for (const Group& g : groups) if (!g.toys.empty()) total += 30 + (float)((g.toys.size() + across - 1) / across) * (th + gap) + 6;
-    if (s_set_slot >= (int)kSmallToys) total += th + 14;
+    const bool may_leave = s_set_slot >= (int)kSmallToys && s_set_find.empty();   // to the map, which has toys of its own for these piles
+    if (may_leave) total += least + 14;
     scroll_area(view, total, s_set_scroll);
     const int now = toy_of_ref(s_set_edit.toys[(size_t)s_set_slot]);
     float y = view.y - s_set_scroll;
     int chosen = -1;
-    const bool may_leave = s_set_slot >= (int)kSmallToys;   // to the map, which has toys of its own for these piles
     push_clip(view);
     if (may_leave) {
-        const Rc t = {view.x, y, view.w, th};
+        const Rc t = {view.x, y, view.w, least};
         const bool sel = s_set_edit.toys[(size_t)s_set_slot] == kAsTheMap;
         fill(t, sel ? col::on : col::surface_high, 12);
         state_layer(t, ID_SET_AS_MAP, col::on_surface, 12);
         text(T(L"As on the map"), {t.x + 14, t.y, 160, t.h}, F_LABEL, sel ? col::on_secondary_container : col::on_surface);
         text_fit(T(L"The pile builds what the map's author chose."), {t.x + 180, t.y + (th - 20) / 2, t.w - 194, 20}, F_BODY_SMALL, sel ? col::on_secondary_container : col::on_surface_variant);
         if (clicked(ID_SET_AS_MAP, t)) { s_set_edit.toys[(size_t)s_set_slot] = kAsTheMap; s_set_slot = -1; request_frame(); }
-        y += th + 14;
+        y += least + 14;
     }
     if (s_set_slot < 0) { pop_clip(); return; }
+    if (total == 0) text(T(L"Nothing has that name here."), {view.x + 4, y, view.w - 8, 24}, F_BODY, col::on_surface_variant);
     for (const Group& g : groups) {
         if (g.toys.empty()) continue;
         text(T(g.name), {view.x + 4, y, view.w, 24}, F_HEAD, col::on_surface);
@@ -3053,10 +3083,10 @@ static void set_toy_draw(Rc p) {
             const int toy = g.toys[i], id = ID_SET_TOY + toy;
             fill(t, toy == now ? col::on : col::surface_high, 12);
             state_layer(t, id, col::on_surface, 12);
-            const Rc pic = {t.x + 6, t.y + 6, th - 12, th - 12};
+            const Rc pic = {t.x + 6, t.y + (th - icon_w) / 2, icon_w, icon_w};
             fill(pic, mega ? 0xFFB9D6F5 : 0xFFF6CFC4, 8);
             toy_draw(toy, pic.inset(3, 3));
-            text_fit(toy_name(toy), {pic.r() + 8, t.y + (t.h - 22) / 2, t.r() - pic.r() - 14, 22}, F_LABEL, toy == now ? col::on_secondary_container : col::on_surface);
+            toy_name_draw(toy_name(toy), {t.x + beside, t.y, name_w, th}, toy == now ? col::on_secondary_container : col::on_surface);
             if (clicked(id, t)) chosen = toy;
         }
         y += (float)((g.toys.size() + across - 1) / across) * (th + gap) + 6;
@@ -3105,10 +3135,9 @@ static void set_draw() {
             fill(pic, mega ? 0xFFB9D6F5 : 0xFFF6CFC4, 8);
             if (toy >= 0) toy_draw(toy, pic.inset(3, 3));
             else icon(as_map ? ic::map : ic::warning, pic, as_map ? col::on_surface_variant : col::error);
-            const Rc words = {pic.r() + 8, b.y + (h - 22) / 2, b.r() - pic.r() - 34, 22};
-            text_fit(toy >= 0 ? toy_name(toy) : as_map ? T(L"As on the map") : T(L"Missing: choose another"), words, F_LABEL, toy >= 0 ? col::on_surface : as_map ? col::on_surface_variant : col::error);
+            toy_name_draw(toy >= 0 ? toy_name(toy) : as_map ? T(L"As on the map") : T(L"Missing: choose another"), {pic.r() + 8, b.y, b.r() - pic.r() - 34, h}, toy >= 0 ? col::on_surface : as_map ? col::on_surface_variant : col::error);
             icon(ic::chevron, {b.r() - 28, b.y, 20, h}, col::on_surface_variant);
-            if (clicked(ID_SET_SLOT + slot, b)) { s_set_slot = slot; s_set_scroll = 0; request_frame(); }
+            if (clicked(ID_SET_SLOT + slot, b)) { s_set_slot = slot; s_set_scroll = 0; s_set_find.clear(); request_frame(); }
         }
     }
     text(s_set_pads ? T(L"These piles are only on maps with 3 x 3 pads, which the level editor makes.")
@@ -6304,6 +6333,8 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             for (int t = 0; t < 180; t++) names += (t ? "|" : "") + std::string(t < 28 ? "1" : t < 36 || (t > 103 && t < 112) ? "3" : "2") + "TOY " + std::to_string(t);
             room_battles_feed(("TBTOYS 1 " + sets + "0:0;6:1;48:1;49:42,117,39,113,28,104,40,114,30,106,9,26").c_str());
             room_battles_feed(("TBNAMES 1 " + names).c_str());
+            if (const size_t at = s_battle_lines.find("TBNAMES 1 "); at != std::string::npos)   // the real names, if a game has made the pictures here
+                room_battles_feed(s_battle_lines.substr(at, s_battle_lines.find('\n', at) - at).c_str());
         }
         room_battles_feed("TBBUDDIES 1 49:5;");
         room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|50=Twelve_Forts/test.twelve-forts|");
@@ -6399,6 +6430,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_toys_set.png", draw, 2);
         s_set_slot = 2;
         ui::snapshot(dir + L"launcher_toys_set_choose.png", draw, 2);
+        s_set_scroll = 0;
+        s_set_find = "AUT";
+        ui::snapshot(dir + L"launcher_toys_set_find.png", draw, 2);
+        s_set_find.clear();
         s_set_slot = -1;
         s_set_pads = 1;
         ui::snapshot(dir + L"launcher_toys_set_big.png", draw, 2);

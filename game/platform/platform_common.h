@@ -4,7 +4,6 @@
 #pragma once
 #include "game/console/psx.h"
 #include "shared/game_exit.h"
-#include "game/hud/toy_picture.h"
 
 namespace maths { struct Vector; }
 
@@ -164,10 +163,9 @@ struct BuildBoxView {
 };
 const int BUILD_ROWS = 7;
 // the picture that the battle has for a toy
-ToyPicture build_hud_rising(int sprite, int x, int z, int& team); // of the item that goes up from the pad near (x, z), and its team
-ToyPicture build_hud_toy_picture(int toy);
-ToyPicture build_hud_item_picture(int item);                      // of the item a team builds (1 to 11)
-struct BuildIcons { ToyPicture row[BUILD_ROWS]; unsigned version = 0; }; // of the rows' items; the first has none
+int build_hud_rising(int sprite, int x, int z, int& team); // the toy of the item that goes up from the pad near (x, z), and its team
+int build_hud_item_toy(int item);                         // of the item a team builds (1 to 11); -1 none
+struct BuildIcons { int row[BUILD_ROWS] = {-1, -1, -1, -1, -1, -1, -1}; unsigned version = 0; }; // the toys of the rows' items, -1 none
 struct BuildBoxRects { int x[2 + BUILD_ROWS], y[2 + BUILD_ROWS], w[2 + BUILD_ROWS], h[2 + BUILD_ROWS]; int n = 0; }; // window pixels
 // hud_modern.cpp: the boxes ending at anchor[0] (x), centred on anchor[1]..anchor[2] (y), fractions of the picture
 const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, const BuildIcons& icons, const float anchor[3],
