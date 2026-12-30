@@ -1,4 +1,4 @@
-// order_pointer.cpp - orders with the mouse (the setting mouse_orders; an Offline Battle's first player): with the pointer on a
+// order_pointer.cpp - orders with the mouse (an Offline Battle's first player; there is no setting for them): with the pointer on a
 // thing of the battle, or on the ground, the orders button gives the game's own order about that.
 //
 // A tap sends the free Buddy nearest to it. Held for half a second and let go, it sends them all. Held with a click on the
@@ -35,7 +35,6 @@
 #include "game/menus/loading_screen.h"
 #include "game/recompiled/region.h"
 #include "shared/keys.h"
-#include "shared/settings.h"
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -694,7 +693,7 @@ void order_pointer_input() {
     s_way_x = way_x;
     s_way_y = way_y;
     s_click_taken = false;
-    const bool battle = g_settings.mouse_orders && !netplay_active() && mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() && !battle_over() &&
+    const bool battle = !netplay_active() && mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() && !battle_over() &&
                         !online_pause_open() && !loading_screen_is_on() && me && hud_window(ww, wh);
     if (!battle) {
         s_phase = IDLE;

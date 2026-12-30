@@ -120,7 +120,7 @@ bool buddy_pick_under(int x, int y);                             // a pod is und
 int buddy_pick_hot();                                            // the place of the one under the pointer, -1 none
 void buddy_pick_ask(int place);                                  // as a click on that one's pod (order_pointer.cpp)
 
-// --- order_pointer.cpp: orders with the mouse (mouse_orders): the orders button is about what the pointer is on ---
+// --- order_pointer.cpp: orders with the mouse: the orders button is about what the pointer is on ---
 void order_pointer_input();                                      // every frame, before the pause's: the local pad
 void order_pointer_send();                                       // after the picks: an order goes out as this machine's pad input
 bool order_pointer_takes_mouse();                                // an order is being given: the mouse's buttons are its own

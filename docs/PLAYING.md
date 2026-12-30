@@ -87,7 +87,6 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `mouse_aim` | `true`: in a battle your buddy looks where the mouse points, whatever way he walks; `false` (default): he looks where he walks |
 | `aim_assist` | `true` (default): he turns what he shoots to a target near where he looks, as the game does; `false`: he looks for none and fires straight ahead (the lock-on button still locks on) |
 | `move_to_aim` | `true`: with the mouse aiming, up walks to the pointer, down away from it, left and right are side steps; `false` (default): the directions are the screen's |
-| `mouse_orders` | `true`: in an Offline Battle the orders button is about what the mouse points at, or the binoculars, and a panel under the pods says who is at what (*Orders with the mouse*, below); `false` (default): the order is about what your buddy has ahead |
 | `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
 | `nickname` | the name the other online players see (up to 15 characters; empty = Player N); a registered player's comes from the account |
 | `guest` | 1: play online without an account, so the others see `[GUEST]` before the nickname |
@@ -151,11 +150,10 @@ Online, Shift+F1 to F4 are quick chat (below).
 
 ### Orders with the mouse
 
-With *Orders with the mouse* on (the launcher's Settings, Controls tab; off as it comes), in an Offline Battle player 1's
-orders button is about what the pointer is on, not about what his buddy has ahead. The order is the one that fits the
-thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended, a crate is fetched, an empty
-vehicle is got into, a tree or a bench is destroyed, the ground is a place to go to and stay at, and a teammate, or
-yourself, is followed. While the button is down the order's word is at the pointer, the thing has yellow corners and the
+In an Offline Battle player 1's orders button is about what the pointer is on, not about what his buddy has ahead. The
+order is the one that fits the thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended,
+a crate is fetched, an empty vehicle is got into, a tree or a bench is destroyed, the ground is a place to go to and stay
+at, and a teammate, or yourself, is followed. While the button is down the order's word is at the pointer, the thing has yellow corners and the
 buddies wear their numbers, the same as on their pods at the top. The one who would go has his number and his pod on
 gold and, with HD graphics, a gold line around him; so has the one an order has just gone to, for a moment, and those of
 a row of the panel when the pointer is on it.
