@@ -140,6 +140,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 37: with up to 5 or 6 buddies a team the computers go on building past the fourth (rec.h: team_known): other decisions
 // 38: only games of the same version play together: the version is in the fingerprint of the game that the server and the host compare,
 //     so that no release has to raise this number for it. Teams have no strength stars online either, so weapons do all their damage
+// 38: a sound that repeats ends when its weapon no longer shoots, and a sound's loudness is before the options' volume (long_sounds.cpp)
 const u16 PROTO = 38; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)

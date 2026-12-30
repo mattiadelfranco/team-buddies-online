@@ -357,6 +357,12 @@ REC_API u32 ai_walks(u32 unit, u32 count);
 REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
 // how to walk to a place that is only passed: as to any other, not until a weapon reaches it
 inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
+// the sounds that go on until they are stopped, and the options' volume (long_sounds.cpp)
+REC_API void sound_begins(u32 sound);                 // SYS 8003E2F8: a place of the list has another sound,
+REC_API void sound_says(u32 sound);                   // SYS 8003FEF4: which is something a unit says; 0: no place was free
+REC_API u32 sound_loudness(u32 sound, u32 own);       // SYS 8003DEC4: with the volume as it is now
+REC_API u32 weapon_sound_repeats(u32 number);         // GAME 80104C8C: 1 for a weapon whose sound the game does not know to repeat
+REC_API u32 weapon_at_rest(u32 weapon);               // GAME 80105518: 1 when its sound is to fade
 REC_API bool six_full();
 REC_API u32 six_groups(u32 n);
 REC_API bool six_dropped(u32 group);
