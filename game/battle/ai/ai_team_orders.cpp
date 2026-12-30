@@ -12,7 +12,6 @@
 #include "game/battle/input/input_routines.h"
 #include "game/battle/teams/teams.h"
 #include <iterator>
-#include <limits>
 
 namespace ai {
 namespace {
@@ -75,50 +74,25 @@ void say(const Job& job) {
 }
 
 // ------------------------------------------------------------------ to whom it goes with
-// Another member of the computer's that no one has given an attitude yet
-bool is_free(u32 member, u32 buddy) {
-    return member != buddy && unit::control(member) != unit::BY_PLAYER && !mind::attitude_given(member + unit::MIND);
-}
-
-// GAME 800D97D4: the first such member, 0 none
+// GAME 800D97D4: the first other member of the computer's that no one has given an attitude yet, 0 none
 u32 free_member(u32 buddy) {
     u32 found = 0;
     each_member(unit::team(buddy), [&](u32 member) {
-        if (is_free(member, buddy)) found = member;
-        return !found;
+        const bool is_free = member != buddy && unit::control(member) != unit::BY_PLAYER && !mind::attitude_given(member + unit::MIND);
+        if (is_free) found = member;
+        return !is_free;
     });
     return found;
 }
 
-// Ours, for an order given with the pointer: the nearest to a place of the other members that are alive and `would_go`, 0 none
-template <class WouldGo> u32 nearest_member(u32 buddy, const maths::Vector& place, WouldGo would_go) {
-    u32 found = 0;
-    s64 least = std::numeric_limits<s64>::max();
-    each_member(unit::team(buddy), [&](u32 member) {
-        if (member == buddy || unit::state_flags(member) & unit::GONE || !would_go(member)) return true;
-        const maths::Vector at = shots::vector_at(member + unit::POSITION);
-        const s64 x = at.x - place.x, z = at.z - place.z, distance = x * x + z * z;
-        if (distance < least) {
-            least = distance;
-            found = member;
-        }
-        return true;
-    });
-    return found;
-}
-
-// Where an order of the Buddy's is about: its enemy, or else the point it has in mind, or else where it stands
-maths::Vector place_of_order(const Job& job) {
-    if (job.enemy) return shots::vector_at(job.enemy + thing::POSITION);
-    return shots::vector_at(has_point(job.of_mind) ? job.of_mind + mind::POINT : job.buddy + unit::POSITION);
-}
-
-// The member that goes: by the pointer's order if the Buddy gives one, or else the game's own choice
+// The member that goes: the one its player chose with the pointer if the Buddy gives such an order (pointer_orders.cpp), 0 if
+// that one cannot go; or else the game's own choice
 u32 member_to_go_with(const Job& job) {
-    const auto pointed = pointer_orders::choose(job.buddy);
-    if (!pointed) return free_member(job.buddy);
-    const bool with_weapon = job.enemy && pointed->about && ai_order_takes_weapon(job.buddy, (ThingKind)(pointed->about - 1), job.enemy);
-    return ai_member_for_pointer(job.buddy, pointed->whom, pointed->member, job.enemy, place_of_order(job), with_weapon);
+    const auto place = pointer_orders::choose(job.buddy);
+    if (!place) return free_member(job.buddy);
+    const u32 chosen = *place < team::UNIT_PLACES ? team::units(unit::team(job.buddy), *place) : 0;
+    const bool can_go = chosen && chosen != job.buddy && !(unit::state_flags(chosen) & unit::GONE) && unit_hears_orders(chosen);
+    return can_go ? chosen : 0;
 }
 
 struct GoWithFreeMember final : Goal {
@@ -249,27 +223,6 @@ bool ai_order_takes_weapon(u32 buddy, ThingKind kind, u32 about) {
     case KIND_SCENERY: return !(scenery::flags(about) & scenery::BASE) || teams::base_is_enemy(its_team, about);
     default: return false;
     }
-}
-
-// Who goes when a Buddy's player gives an order with the pointer (pointer_orders.cpp): the member the player chose; or the member
-// the order is about, who is told himself; or the free member nearest to its place, and with none free the nearest that hears.
-// with_weapon: the nearest of those that can fire, as the others would not go
-u32 ai_member_for_pointer(u32 buddy, pointer_order::Whom whom, u32 member, u32 about, const maths::Vector& place, bool with_weapon) {
-    const u32 its_team = unit::team(buddy);
-    const auto can_go = [&](u32 one) { return one && one != buddy && !(unit::state_flags(one) & unit::GONE) && unit_hears_orders(one); };
-    const auto can_do = [&](u32 one) { return unit_hears_orders(one) && (!with_weapon || ai_unit_has_a_shot(one)); };
-    if (whom == pointer_order::MEMBER) {
-        const u32 chosen = member < team::UNIT_PLACES ? team::units(its_team, member) : 0;
-        return can_go(chosen) ? chosen : 0;
-    }
-    bool about_member = false;
-    ai::each_member(its_team, [&](u32 one) {
-        about_member = one == about;
-        return !about_member;
-    });
-    if (about_member && can_go(about)) return about;
-    const u32 free = ai::nearest_member(buddy, place, [&](u32 one) { return ai::is_free(one, buddy) && can_do(one); });
-    return free ? free : ai::nearest_member(buddy, place, can_do);
 }
 
 // ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)

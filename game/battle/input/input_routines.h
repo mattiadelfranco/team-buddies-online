@@ -35,14 +35,13 @@ void put_in_frame(PadState& pad, const Order& order);
 void apply(AllPads& pads, int frames, u32 (*unit_of_player)(int player));
 // A player's order still waits for that player's Buddy to give it on: another one would take its place
 bool is_waiting(u32 player);
-// Whether one waits for this Buddy to look at what it is about: NO_ONE, or NEAREST for one that goes to one member, or ALL
+// Whether one waits for this Buddy to look at what it is about: NO_ONE, or to whom it goes
 pointer_order::Whom waits_for(u32 buddy);
 // The Buddy looks: what its order is about. A thing that is no longer there is 0, and the order is about nothing then
 struct Pointed { bool at_thing; u32 thing; maths::Vector place; };
 std::optional<Pointed> look(u32 buddy);
-// Then the Buddy chooses who goes: whom the player said, NEAREST or MEMBER with its place. With this the order is over
-struct Chosen { pointer_order::Whom whom; u32 member; u32 about; };   // about: 0 the ground, or the thing's ThingKind + 1
-std::optional<Chosen> choose(u32 buddy);
+// Then the Buddy chooses who goes: the member the player said, by its place in the team's list. With this the order is over
+std::optional<u32> choose(u32 buddy);
 // The thing of a kind at a place, as an order names it: the nearest within a square of the ground, 0 none
 u32 thing_at(ThingKind kind, const maths::Vector& place);
 // Scenery that an order can be about: a base, or what can be broken

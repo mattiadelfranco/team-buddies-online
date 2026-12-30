@@ -108,6 +108,7 @@ void hd_prompt(VecPic& p, const HdButton& b, float x, float y, float h);     // 
 u32 hd_team_colour(int team); // hud_hd.cpp
 enum HdOrder { HD_ATTACK, HD_BUILD, HD_DEFEND };
 void hd_order(VecPic& p, HdOrder o, float x, float y, float h);              // the order given to a buddy, over its head
+void hd_order_sign(VecPic& p, HdOrder o, float x, float y, float h);         // its sign alone, h high round (x, y): a sword, a crate, a shield
 void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team); // the health of the one a medic or a mechanic is at
 void hd_number(VecPic& p, int number, float x, float y, float r, float u, bool chosen); // a Buddy's number on a disc round (x, y), pixels
 void hd_corners(VecPic& p, float x, float y, float w, float h, float u, u32 colour = 0x8CD4F6);     // the binoculars' frame, w x h round (x, y)

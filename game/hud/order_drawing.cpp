@@ -64,25 +64,31 @@ MateLayout mate_layout(float u) {
 }
 
 PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open) {
-    const float edge = 12 * u, wide = 400 * u, head = 50 * u, row = 52 * u, gap = 6 * u, disc = 38 * u, cross = 44 * u, button = 46 * u;
+    const float edge = 12 * u, wide = 400 * u, head = 50 * u, tick = 58 * u, row = 52 * u, gap = 6 * u, disc = 38 * u, cross = 44 * u, button = 46 * u;
+    const float then = 36 * u, then_left = 74 * u, sign = 34 * u; // what comes after: the line's height, the room of its word, a sign's
     PanelLayout m;
     m.w = (int)std::ceil(wide);
     m.head = box(0, 0, wide, head);
-    float y = head;
-    for (const PanelRow& r : open ? rows : std::vector<PanelRow>{}) {
+    m.h = (int)std::ceil(head);
+    if (!open) return m;
+    m.queue = box(edge, head, wide - 2 * edge, tick);
+    float y = head + tick + gap;
+    for (const PanelRow& r : rows) {
+        const float high = row + (r.then.empty() ? 0 : then);
         PanelRowLayout one;
-        one.row = box(edge, y, wide - 2 * edge, row);
+        one.row = box(edge, y, wide - 2 * edge, high);
         one.back = box(wide - edge - cross, y + (row - cross) / 2, cross, cross);
         const int chips = r.everyone ? 0 : std::min((int)r.places.size(), MOST_CHIPS);
         for (int i = 0; i < chips; i++) one.chips.push_back(box(edge + 8 * u + i * (disc + 4 * u), y + (row - disc) / 2, disc, disc));
+        for (int i = 0; i < (int)r.then.size(); i++) one.then.push_back(box(edge + then_left + i * sign, y + row - 6 * u, sign, then));
         m.rows.push_back(one);
-        y += row + gap;
+        y += high + gap;
     }
-    if (open && !rows.empty()) {
+    if (!rows.empty()) {
         m.all = box(edge, y + 2 * u, wide - 2 * edge, button);
         y += button + 2 * u + gap;
     }
-    m.h = (int)std::ceil(open ? y + edge - gap : head);
+    m.h = (int)std::ceil(y + edge - gap);
     return m;
 }
 
@@ -137,6 +143,36 @@ void caret(VecPic& p, float x, float y, float half, bool up, u32 colour) {
     vec_path(p, up ? "M-1 0.5L0 -0.6L1 0.5Z" : "M-1 -0.5L0 0.6L1 -0.5Z", {x, y, half}, colour);
 }
 
+// An order's sign, `high` high round (x, y): the game's own that float over a Buddy who was told (hd_mark.cpp), and for the
+// orders that have none there a flag on the place to keep and a wheel to get in at
+void sign(VecPic& p, int word, float x, float y, float high) {
+    const float k = high / 76;
+    const VecAt at{x - 31 * k, y - 40 * k, k};
+    switch (word) {
+    case W_ATTACK: case W_ATTACK_BASE: case W_DESTROY: hd_order_sign(p, HD_ATTACK, x, y, high); break;
+    case W_FETCH: hd_order_sign(p, HD_BUILD, x, y, high); break;
+    case W_DEFEND_BASE: hd_order_sign(p, HD_DEFEND, x, y, high); break;
+    case W_GO: case W_STAY:
+        vec_path(p, "M19 6L62 25L19 46Z", at, 0x3AA82C, INK, 6);
+        vec_path(p, "M7 4H21V76H7Z", at, 0xF4F4F4, INK, 6);
+        break;
+    case W_GET_IN:
+        vec_circle(p, x, y, 29 * k, VEC_NONE, INK, 16 * k);
+        vec_path(p, "M31 40V14M31 40L8 53M31 40L54 53", at, VEC_NONE, INK, 14);
+        vec_circle(p, x, y, 29 * k, VEC_NONE, 0xDCE1E6, 8 * k);
+        vec_path(p, "M31 40V14M31 40L8 53M31 40L54 53", at, VEC_NONE, 0xDCE1E6, 6);
+        vec_circle(p, x, y, 9 * k, 0xDCE1E6, INK, 4 * k);
+        break;
+    default: break;
+    }
+}
+
+// The sign of what waits: two bars
+void pause_sign(VecPic& p, float x, float y, float high) {
+    const float k = high / 76;
+    vec_path(p, "M12 14H26V66H12ZM36 14H50V66H36Z", {x - 31 * k, y - 40 * k, k}, GOLD, INK, 6);
+}
+
 const FpsOverlay* mark_piece(const Shown& s, float u) {
     if (!s.mark) return nullptr;
     if (s.mark_on_ground) { // over the place, its tip on it
@@ -169,8 +205,10 @@ const FpsOverlay* tag_piece(Piece& piece, const Tag& tag, float u) {
 const FpsOverlay* word_piece(const Shown& s, const Window& win) {
     if (!s.giving || s.word == W_NONE) return nullptr;
     const float u = win.u, edge = 16 * u, high = 26 * u, disc = 19 * u;
-    const std::string word = words(WORD[s.word]), all = words("ALL"), nobody = words(s.unarmed ? "NO ONE HAS A WEAPON" : "NO ONE TO SEND");
     const bool anyone = s.number > 0 || s.all;
+    // with the panel's tick on a plus comes first: this one is added to what he has to do
+    const std::string word = (s.queued && anyone ? "+ " : "") + words(WORD[s.word]), all = words("ALL");
+    const std::string nobody = words(s.unarmed ? "NO ONE HAS A WEAPON" : s.full ? "QUEUES FULL" : "NO ONE TO SEND");
     const std::string who = s.all ? all : anyone ? std::string() : nobody;
     const float word_w = vec_text_width(word, high / 0.71f), who_w = !who.empty() ? vec_text_width(who, high / 0.71f) : s.number > 0 ? 2 * disc : 0;
     // under them, small: what a click does, which nobody finds out alone
@@ -206,13 +244,14 @@ const FpsOverlay* menu_piece(const Shown& s, const Window& win) {
     const float u = win.u;
     const int members = (int)s.numbers.size();
     const MenuLayout m = menu_layout(u, members);
-    std::string key = number(s.menu_word) + "|" + number(s.hot) + "|" + number(s.nearest) + "|" + number(m.w) + "|" + number(g_settings.language);
+    std::string key = number(s.menu_word) + "|" + number(s.hot) + "|" + number(s.nearest) + "|" + number(m.w) + "|" + number(g_settings.language) + "|" +
+                      number(s.queued);
     for (int one : s.numbers) key += "," + number(one);
     if (s_menu_piece.begin(key, m.w, m.h)) {
         VecPic& p = s_menu_piece.p;
         hd_plate(p, 0, 0, (float)m.w, (float)m.h, 22 * u, u, PLATE_NIGHT, 0.93f);
         const float edge = 18 * u, room = m.w - 2 * edge;
-        hd_line(p, words(WORD[s.menu_word]), edge, 32 * u, 26 * u, room, -1, GOLD);
+        hd_line(p, (s.queued ? "+ " : "") + words(WORD[s.menu_word]), edge, 32 * u, 26 * u, room, -1, GOLD);
         hd_line(p, words("WHO GOES?"), edge, 64 * u, 16 * u, room, -1, WHITE);
         for (int i = 0; i <= members; i++) {
             const Box& c = m.chips[i];
@@ -249,7 +288,7 @@ const FpsOverlay* mate_piece(const Shown& s, const Window& win) {
         {"FOLLOW ME", "DROPS WHAT HE DOES AND COMES WITH YOU"},
         {"DEFEND THE BASE", "GOES TO THE BASE AND FIGHTS WHO ATTACKS IT"},
         {"STAY THERE", "HOLDS HIS PLACE AND FIGHTS WHO COMES NEAR"},
-        {"SWITCH TO HIM", "YOU STEER HIM: THE ORDER HE HAS ENDS"}};
+        {"SWITCH TO HIM", "YOU STEER HIM: HIS ORDERS WAIT FOR YOU"}};
     const float u = win.u;
     const MateLayout m = mate_layout(u);
     const std::string key = number(s.mate_number) + "|" + number(s.mate_job) + "|" + number(s.mate_hot) + "|" + number(s.mate_has_base) + "|" + number(m.w) +
@@ -276,16 +315,18 @@ const FpsOverlay* mate_piece(const Shown& s, const Window& win) {
     return s_mate_piece.at(s.mate_x, s.mate_y);
 }
 
-// The panel: its name, then who is at what, the cross that calls them back, and the button that calls everyone
+// The panel: its name, the tick that has new orders wait, then who is at what and what each does after it, the cross that calls
+// them back, and the button that calls everyone
 const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
     if (!s.panel) return nullptr;
     const float u = win.u;
     const PanelLayout m = panel_layout(u, s.panel_rows, s.panel_open);
     std::string key = number(s.panel_open) + "|" + number(s.panel_hot.part) + "|" + number(s.panel_hot.row) + "|" + number(s.panel_hot.chip) + "|" + number(m.w) +
-                      "|" + number(g_settings.language);
+                      "|" + number(g_settings.language) + "|" + number(s.queued);
     for (const PanelRow& r : s.panel_rows) {
-        key += ";" + number(r.word) + (r.everyone ? "*" : "");
+        key += ";" + number(r.word) + (r.everyone ? "*" : "") + (r.paused ? "p" : "");
         for (int place : r.places) key += "," + number(place);
+        for (int word : r.then) key += ">" + number(word);
     }
     if (s_panel_piece.begin(key, m.w, m.h)) {
         VecPic& p = s_panel_piece.p;
@@ -295,14 +336,25 @@ const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
         const float name_w = hd_line(p, words("ORDERS"), edge, head_y, 19 * u, m.w / 2.f, -1, hot.part == PanelHot::HEAD ? GOLD : WHITE);
         int busy = 0;
         for (const PanelRow& r : s.panel_rows) busy += (int)r.places.size();
-        if (!s.panel_open) hd_number(p, busy, edge + name_w + 28 * u, head_y, 15 * u, u, false);
+        if (!s.panel_open && busy) hd_number(p, busy, edge + name_w + 28 * u, head_y, 15 * u, u, false);
         caret(p, m.w - edge - 10 * u, head_y, 10 * u, s.panel_open, hot.part == PanelHot::HEAD ? GOLD : GREY);
+        if (m.queue.w > 0) { // the tick, its name and under it what it does as it is now
+            const Box& b = m.queue;
+            const bool on = hot.part == PanelHot::QUEUE;
+            row_plate(p, b, u, on);
+            const float side = 28 * u, x = b.x + 12 * u, y = b.y + (b.h - side) / 2, text = x + side + 12 * u, room = b.x + b.w - text - 10 * u;
+            vec_rect(p, x, y, side, side, 7 * u, s.queued ? 0x3AA82C : WHITE);
+            if (s.queued) vec_path(p, "M-0.55 0.02L-0.15 0.42L0.58 -0.4", {x + side / 2, y + side / 2, side / 2}, VEC_NONE, WHITE, 0.24f);
+            else vec_rect(p, x + 3 * u, y + 3 * u, side - 6 * u, side - 6 * u, 4.5f * u, INK);
+            hd_line(p, words("QUEUE"), text, b.y + 20 * u, 17 * u, room, -1, on || s.queued ? GOLD : WHITE);
+            hd_line(p, words(s.queued ? "A NEW ORDER WAITS FOR ITS TURN" : "A NEW ORDER REPLACES THE OLD ONES"), text, b.y + 42 * u, 12.5f * u, room, -1, GREY);
+        }
         for (int i = 0; i < (int)m.rows.size(); i++) {
             const PanelRowLayout& at = m.rows[i];
             const PanelRow& r = s.panel_rows[i];
-            const bool on_row = hot.row == i && hot.part != PanelHot::NOTHING && hot.part != PanelHot::HEAD && hot.part != PanelHot::ALL;
+            const bool on_row = hot.row == i;
             row_plate(p, at.row, u, on_row);
-            const float middle = at.row.y + at.row.h / 2.f;
+            const float middle = at.back.y + at.back.h / 2.f;
             float x = at.row.x + 10 * u;
             if (r.everyone) {
                 const std::string all = words("ALL");
@@ -319,12 +371,34 @@ const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
                     x = b.x + b.w + 10 * u;
                 }
             }
-            const float room = at.back.x - x - (never_ends(r.word) ? 44 * u : 8 * u), high = 16 * u;
-            const float wide = hd_line(p, words(WORD[r.word]), x, middle, high, room, -1, WHITE);
-            if (never_ends(r.word)) no_end(p, x + wide + 1.3f * high, middle, high, GOLD);
+            // the order's sign and its word, which gives way to the numbers when they leave it no room
+            const float sign_high = 30 * u, sign_wide = 30 * u, high = 16 * u, least_room = 70 * u;
+            if (r.paused) pause_sign(p, x + sign_wide / 2, middle, sign_high);
+            else sign(p, r.word, x + sign_wide / 2, middle, sign_high);
+            x += sign_wide + 8 * u;
+            const float room = at.back.x - x - (never_ends(r.word) ? 44 * u : 8 * u);
+            const float wide = room < least_room ? 0 : hd_line(p, words(r.paused ? "PAUSED" : WORD[r.word]), x, middle, high, room, -1, WHITE);
+            if (never_ends(r.word)) no_end(p, x + wide + (wide > 0 ? 1.3f : 0.9f) * high, middle, high, GOLD);
             const bool back = hot.part == PanelHot::BACK && hot.row == i;
             if (back) vec_circle(p, at.back.x + at.back.w / 2.f, middle, 17 * u, 0x5C1210);
             cross(p, at.back.x + at.back.w / 2.f, middle, 8 * u, 4 * u, back ? RED : GREY);
+            if (at.then.empty()) continue;
+            // under them what he does after it: a sign each, and the name of the one under the pointer, which a click takes out
+            const float then_y = at.then[0].y + at.then[0].h / 2.f, small = 12.5f * u;
+            hd_line(p, words("THEN"), at.row.x + 12 * u, then_y, small, at.then[0].x - at.row.x - 16 * u, -1, GREY);
+            float right = 0;
+            for (int c = 0; c < (int)at.then.size(); c++) {
+                const Box& b = at.then[c];
+                const bool out = hot.part == PanelHot::THEN && hot.row == i && hot.chip == c;
+                if (out) vec_circle(p, b.x + b.w / 2.f, then_y, 16 * u, 0x5C1210);
+                sign(p, r.then[c], b.x + b.w / 2.f, then_y, 26 * u);
+                right = (float)(b.x + b.w);
+                if (never_ends(r.then[c])) right += no_end(p, right + 9 * u, then_y, 13 * u, GOLD) + 4 * u;
+            }
+            if (hot.part == PanelHot::THEN && hot.row == i && hot.chip < (int)r.then.size()) {
+                cross(p, right + 12 * u, then_y, 5 * u, 3 * u, RED);
+                hd_line(p, words(WORD[r.then[hot.chip]]), right + 24 * u, then_y, small, at.row.x + at.row.w - right - 32 * u, -1, RED);
+            }
         }
         if (m.all.w > 0) {
             const bool on = hot.part == PanelHot::ALL;

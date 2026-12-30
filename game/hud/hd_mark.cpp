@@ -76,10 +76,9 @@ void hd_prompt(VecPic& p, const HdButton& b, float x, float y, float h) {
     hd_button(p, b, x, y - h * 0.21f, h * 0.56f);
 }
 
-void hd_order(VecPic& p, HdOrder o, float x, float y, float h) {
-    const VecAt at{x - h / 2, y - h / 2, h / 100};
+// An order's sign, in the top left of a square of 100
+static void order_sign(VecPic& p, HdOrder o, const VecAt& at) {
     auto ink = [&](const char* d, u32 c, float w = 6) { vec_path(p, d, at, c, INK, w); };
-    static const u32 k_arrow[3][2] = {{0xDC2A20, 0xFF9A76}, {0xF6C81C, 0xFFF3A8}, {0x3AA82C, 0xA5E67E}};
     if (o == HD_ATTACK) { // a sword, its point down
         ink("M23 26H39V62L31 76L23 62Z", 0xF6C81C);
         vec_path(p, "M31 30V64", at, VEC_NONE, 0xFFF3A8, 4);
@@ -92,6 +91,19 @@ void hd_order(VecPic& p, HdOrder o, float x, float y, float h) {
         ink("M31 4L57 12V36C57 52 44 62 31 67C18 62 5 52 5 36V12Z", 0xF4F4F4);
         ink("M26 17H36V29H48V39H36V52H26V39H14V29H26Z", 0x2F6CC4, 4);
     }
+}
+
+void hd_order_sign(VecPic& p, HdOrder o, float x, float y, float h) {
+    static const struct { float middle, high; } k_signs[3] = {{39.5f, 73}, {33, 50}, {35.5f, 63}}; // where each is in that square
+    const float k = h / k_signs[o].high;
+    order_sign(p, o, {x - 31 * k, y - k_signs[o].middle * k, k});
+}
+
+void hd_order(VecPic& p, HdOrder o, float x, float y, float h) {
+    const VecAt at{x - h / 2, y - h / 2, h / 100};
+    auto ink = [&](const char* d, u32 c, float w = 6) { vec_path(p, d, at, c, INK, w); };
+    static const u32 k_arrow[3][2] = {{0xDC2A20, 0xFF9A76}, {0xF6C81C, 0xFFF3A8}, {0x3AA82C, 0xA5E67E}};
+    order_sign(p, o, at);
     // down and to the right
     ink("M46 60L60 46L77 63L87 53V92H48L58 82Z", k_arrow[o][0], 7);
     vec_path(p, "M54 60L60 54L74 68", at, VEC_NONE, k_arrow[o][1], 4);

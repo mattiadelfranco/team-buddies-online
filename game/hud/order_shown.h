@@ -30,21 +30,24 @@ enum MateRow { ROW_FOLLOW, ROW_DEFEND, ROW_STAY, ROW_SWITCH, MATE_ROWS };
 struct MateLayout { int w = 0, h = 0; Box rows[MATE_ROWS]; };
 MateLayout mate_layout(float u);
 
-// The panel under the pods: a row for each order that someone of the team is at, with their numbers
+// The panel under the pods: the tick that has new orders wait for their turn, then a row for each order that someone of the team
+// is at, with their numbers. A Buddy that has more to do after it has a row of his own, with the signs of that under the word
 struct PanelRow {
     int word = W_NONE;
     std::vector<int> places;               // who, by their places in the team's list
     bool everyone = false;                 // all who can be sent: the row says ALL in the place of their numbers
+    bool paused = false;                   // the player steers him: what he has to do waits, and there is no word
+    std::vector<int> then;                 // the words of what he does after it, in its order
 };
 const int MOST_CHIPS = 5;                  // numbers in a row; of more than that the last says how many others
-struct PanelRowLayout { Box row, back; std::vector<Box> chips; };   // back: the cross that calls them back
-struct PanelLayout { int w = 0, h = 0; Box head; std::vector<PanelRowLayout> rows; Box all; };   // all: the button that calls everyone
+struct PanelRowLayout { Box row, back; std::vector<Box> chips, then; };   // back: the cross that calls them back
+struct PanelLayout { int w = 0, h = 0; Box head, queue; std::vector<PanelRowLayout> rows; Box all; };   // all: the button that calls everyone
 PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open);
 
 // What the pointer is on, of the panel
 struct PanelHot {
-    enum Part { NOTHING, HEAD, ROW, BACK, CHIP, ALL } part = NOTHING;
-    int row = -1, chip = -1;
+    enum Part { NOTHING, HEAD, QUEUE, ROW, BACK, CHIP, THEN, ALL } part = NOTHING;
+    int row = -1, chip = -1;               // chip: which of the row's numbers, or of what comes after
     bool operator==(const PanelHot& o) const { return part == o.part && row == o.row && chip == o.chip; }
 };
 
@@ -55,6 +58,8 @@ struct Shown {
     int word = W_NONE, number = 0;         // number: of who would go, 0 no one
     bool all = false;
     bool unarmed = false;                  // there is someone to send, but this order takes a weapon and no one has one
+    bool full = false;                     // or they all have as many jobs as a Buddy keeps
+    bool queued = false;                   // the panel's tick is on: a new order waits for its turn
     bool to_mate = false;                  // it is about a teammate: a click opens his menu
     int filled = 0;                        // of FILLED: how much of the half second has gone by
     int x = 0, y = 0;                      // the pointer

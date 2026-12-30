@@ -10,11 +10,13 @@
 // he can be told and a click on it tells him at once. Under the pods a panel says who is at what, as long as someone is: a
 // click on a number there opens that one's menu, the cross of a row calls back those of the row, and a button calls everyone.
 // A Buddy that is called drops what it was at: one with nothing to do goes with its player by itself, which is the game's.
+// With the panel's tick on, a new order waits for its turn after what the Buddy is at (order_queue.cpp), and the row of who
+// has more to do shows the signs of that: the pointer on one says what it is and marks what it is about, a click takes it out.
 //
 // All of this is this machine's own. The battle gets one frame of the pad (pointer_orders.cpp) and does the rest, on
 // every machine alike. With the pointer at rest for a while, with a controller in use or with the binoculars up the button
 // is the game's own, about what the Buddy has ahead, as it is without the setting.
-#include "order_shown.h"
+#include "order_queue.h"
 #include "game/battle/ai/ai_routines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/input/input_routines.h"
@@ -30,7 +32,6 @@
 #include "shared/settings.h"
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -39,7 +40,6 @@
 namespace {
 
 using namespace order_hud;
-using pointer_order::Whom;
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu); // 1: running
 const int HOLD_FRAMES = 28;  // the button held this long is for all: the game's own half second
@@ -50,16 +50,7 @@ const int HEAD = 400;        // world units from a Buddy's feet to just over its
 const int PLACES = team::UNIT_PLACES;
 
 // ---------------------------------------------------------------- what the pointer is on
-struct Target {
-    Word word = W_NONE;         // the order that can be given about it; W_NONE: there is nothing to give one about
-    bool about_thing = false;
-    ThingKind kind = KIND_UNIT;
-    u32 thing = 0;
-    maths::Vector place{};      // of the ground; a thing's own is read when the order goes
-};
-
 maths::Vector middle_of(u32 thing) { return shots::vector_at(thing + thing::BODY + body::POSITION); }
-maths::Vector place_of(const Target& t) { return t.about_thing ? shots::vector_at(t.thing + thing::POSITION) : t.place; }
 
 // The order the game's own menu of orders has for a thing (values/minds.txt, states 41 to 45): by whose it is
 Word word_for(u32 me, ThingKind kind, u32 thing) {
@@ -162,12 +153,6 @@ Target target_at(u32 me, int mx, int my, const Window& win) {
 }
 
 // ---------------------------------------------------------------- who can be sent
-struct Member {
-    u32 unit;
-    int place; // in the team's list: his number is one more
-    bool operator==(const Member& o) const { return unit == o.unit && place == o.place; }
-};
-
 std::vector<Member> members_to_send(u32 me) {
     std::vector<Member> found;
     const u32 its_team = unit::team(me);
@@ -184,44 +169,81 @@ int place_of_member(const std::vector<Member>& members, u32 unit) {
     return -1;
 }
 
+Member member_at(const std::vector<Member>& members, int place) {
+    for (const Member& m : members) if (m.place == place) return m;
+    return {0, -1};
+}
+
+// A Buddy's place in his team's list, -1 none
+int place_in_team(u32 one) {
+    for (int place = 0; place < PLACES; place++) if (team::units(unit::team(one), (u32)place) == one) return place;
+    return -1;
+}
+
+bool s_queued; // the panel's tick: a new order waits for its turn after what the Buddy is at
+
 // An order to attack what only a weapon hurts: who has none would not go (ai_team_orders.cpp)
 bool takes_weapon(u32 me, const Target& t) { return t.about_thing && ai_order_takes_weapon(me, t.kind, t.thing); }
 
-// Those of them that an order about that can be given to
-std::vector<Member> members_for(u32 me, const Target& t) {
+// Those of them that an order about that can be given to. why_not: with none of them, whether it is for the weapon or for the
+// jobs they already have
+enum WhyNot { NO_ONE_THERE, UNARMED, FULL };
+std::vector<Member> members_for(u32 me, const Target& t, WhyNot* why_not = nullptr) {
     std::vector<Member> found = members_to_send(me);
-    if (takes_weapon(me, t)) found.erase(std::remove_if(found.begin(), found.end(), [](const Member& m) { return !ai_unit_has_a_shot(m.unit); }), found.end());
+    const auto leave_out = [&](WhyNot why, auto cannot) {
+        const bool any = !found.empty();
+        found.erase(std::remove_if(found.begin(), found.end(), cannot), found.end());
+        if (why_not && any && found.empty()) *why_not = why;
+    };
+    if (why_not) *why_not = NO_ONE_THERE;
+    if (takes_weapon(me, t)) leave_out(UNARMED, [](const Member& m) { return !ai_unit_has_a_shot(m.unit); });
+    leave_out(FULL, [&](const Member& m) { return !order_queue::has_room(m, t, s_queued); });
     return found;
 }
 
-// The one the battle would send for a tap (ai_team_orders.cpp), 0 none
-u32 who_would_go(u32 me, const Target& t) {
-    return ai_member_for_pointer(me, pointer_order::NEAREST, 0, t.about_thing ? t.thing : 0, place_of(t), takes_weapon(me, t));
-}
-
-// What a Buddy is at, by the attitude it was given: the states that the orders of values/orders.txt put a mind in, and that
-// keep that attitude (values/minds.txt). It has them too when it took the job by itself. W_NONE: nothing that has a word here
-Word job_of(u32 member) {
-    switch (mind::attitude_given(member + unit::MIND)) {
-    case 8: case 17: case 18: return W_ATTACK;   // an enemy or what can be broken; with all the others; an animal
-    case 10: return W_ATTACK_BASE;
-    case 13: return W_DEFEND_BASE;
-    case 21: return W_FETCH;
-    case 157: return W_STAY;                     // it went to a place, and keeps it
-    default: return W_NONE;
+// The one of them a tap sends, by his place: the nearest to what the order is about of who has nothing to do, or with no one
+// free the nearest of all. -1 none
+int who_would_go(const std::vector<Member>& members, const Target& t) {
+    const maths::Vector place = place_of(t);
+    int found = -1;
+    bool found_free = false;
+    s64 least = 0;
+    for (const Member& m : members) {
+        const maths::Vector at = shots::vector_at(m.unit + unit::POSITION);
+        const s64 x = at.x - place.x, z = at.z - place.z, distance = x * x + z * z;
+        const bool is_free = order_queue::is_free(m);
+        if (found >= 0 && (found_free && !is_free)) continue;
+        if (found >= 0 && found_free == is_free && distance >= least) continue;
+        found = m.place;
+        found_free = is_free;
+        least = distance;
     }
+    return found;
 }
 
-// The panel's rows: an order's word and who is at it
-std::vector<PanelRow> rows_of(const std::vector<Member>& members) {
-    std::vector<PanelRow> rows;
+// The panel's rows: an order's word and who is at it. Who has more to do after it has a row of his own, and so has the Buddy
+// the player steers when what he had waits for him
+std::vector<PanelRow> rows_of(u32 me, const std::vector<Member>& members) {
+    const auto words_then = [](u32 unit) {
+        std::vector<int> words;
+        for (const Target& t : order_queue::then(unit)) words.push_back(t.word == W_GO ? W_STAY : t.word);
+        return words;
+    };
+    std::vector<PanelRow> rows, of_one;
     for (int word = W_NONE + 1; word < WORDS; word++) {
         PanelRow row;
         row.word = word;
-        for (const Member& m : members) if (job_of(m.unit) == word) row.places.push_back(m.place);
+        for (const Member& m : members) {
+            if (order_queue::at(m) != word) continue;
+            const std::vector<int> then = words_then(m.unit);
+            if (then.empty()) row.places.push_back(m.place);
+            else of_one.push_back({word, {m.place}, false, false, then});
+        }
         row.everyone = row.places.size() > 1 && row.places.size() == members.size();
         if (!row.places.empty()) rows.push_back(row);
     }
+    rows.insert(rows.end(), of_one.begin(), of_one.end());
+    if (order_queue::waits(me)) rows.push_back({W_NONE, {place_in_team(me)}, false, true, words_then(me)});
     return rows;
 }
 
@@ -261,7 +283,6 @@ int s_menu_x, s_menu_y, s_menu_nearest, s_away; // s_away: frames the pointer ha
 Member s_mate;                               // whose menu is open
 MateLayout s_mate_menu;
 bool s_panel_open = true;
-std::deque<pointer_orders::Order> s_out;     // to go with the next frames of the pad, one at a time
 u32 s_sent;                                  // whose pods are on gold after an order, a bit for each place
 int s_sent_frames;
 
@@ -271,24 +292,27 @@ u32 bits_of(const std::vector<Member>& members) {
     return bits;
 }
 
-void give(u32 me, const Target& t, Whom whom, int place) {
-    pointer_orders::Order order;
-    order.whom = whom;
-    order.member = (u32)std::max(place, 0);
-    order.about_thing = t.about_thing;
-    order.kind = t.kind;
-    order.place = place_of(t);
-    s_out.push_back(order);
-    const bool all = whom == pointer_order::ALL;
-    const int sent = whom == pointer_order::MEMBER ? place : all ? -1 : place_of_member(members_to_send(me), who_would_go(me, t));
-    s_sent = (s_sent_frames > 0 && s_out.size() > 1 ? s_sent : 0) | (all ? bits_of(members_to_send(me)) : sent >= 0 ? 1u << sent : 0);
+// Whose pods go on gold for a while: those an order has just gone to
+void show_sent(u32 bits) {
+    s_sent = bits;
     s_sent_frames = SENT_FRAMES;
-    plog("order with the mouse: %s, to %s\n", WORD[t.word], all ? "all" : ("buddy " + std::to_string(sent + 1)).c_str());
+}
+
+void give(const Member& m, const Target& t) {
+    order_queue::tell(m, t, s_queued);
+    show_sent(1u << m.place);
+}
+
+// To all of them that it can be given to
+void give_all(u32 me, const Target& t) {
+    const std::vector<Member> members = members_for(me, t);
+    order_queue::tell_all(members, members_to_send(me), t, s_queued);
+    show_sent(bits_of(members));
 }
 
 // A Buddy is called: about himself, as a tap on him is
-void call_back(u32 me, const Member& m) { give(me, {W_FOLLOW, true, KIND_UNIT, m.unit, {}}, pointer_order::MEMBER, m.place); }
-void call_everyone(u32 me) { give(me, {W_FOLLOW, true, KIND_UNIT, me, {}}, pointer_order::ALL, -1); }
+void call_back(const Member& m) { give(m, {W_FOLLOW, true, KIND_UNIT, m.unit, {}}); }
+void call_everyone(u32 me) { give_all(me, {W_FOLLOW, true, KIND_UNIT, me, {}}); }
 
 // The corners round a thing, or the arrow over a place of the ground
 void show_mark(Shown& shown, const Target& t, const Window& win) {
@@ -344,7 +368,7 @@ bool open_menu(u32 me, const Target& t, int mx, int my, const Window& win) {
     s_menu_target = t;
     s_menu = menu_layout(win.u, (int)s_menu_members.size());
     // the first choice is already under the pointer: the one a tap would have sent
-    const int nearest = place_of_member(s_menu_members, who_would_go(me, t));
+    const int nearest = who_would_go(s_menu_members, t);
     s_menu_nearest = 0;
     for (int i = 0; i < (int)s_menu_members.size(); i++) if (s_menu_members[i].place == nearest) s_menu_nearest = i;
     const Box& first = s_menu.chips[s_menu_nearest];
@@ -370,8 +394,10 @@ int mate_of(const std::vector<Member>& members, const Target& t) {
 void held_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have, int mx, int my, const Window& win) {
     s_held++;
     const Target t = have ? target_at(me, mx, my, win) : Target{};
-    const std::vector<Member> members = members_for(me, t);
+    WhyNot why_not = NO_ONE_THERE;
+    const std::vector<Member> members = members_for(me, t, &why_not);
     const int mate = mate_of(members, t);
+    const int nearest = t.word == W_NONE ? -1 : mate >= 0 ? mate : who_would_go(members, t);
     if (back) { s_phase = OVER; return; }
     if (click && mate >= 0) { // beside the pointer; from his pod, under the pods
         int right = 0, under_pods = 0;
@@ -382,16 +408,17 @@ void held_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
     if (click && t.word != W_NONE && open_menu(me, t, mx, my, win)) return;
     const bool all = s_held >= HOLD_FRAMES;
     if (!key) {
-        if (t.word != W_NONE && !members.empty()) give(me, t, all ? pointer_order::ALL : mate >= 0 ? pointer_order::MEMBER : pointer_order::NEAREST, mate);
+        if (all && nearest >= 0) give_all(me, t);
+        else if (nearest >= 0) give(member_at(members, nearest), t);
         s_phase = IDLE;
         return;
     }
-    const int nearest = t.word == W_NONE ? -1 : mate >= 0 ? mate : place_of_member(members, who_would_go(me, t));
     shown.giving = have;
     shown.word = t.word;
     shown.all = all && !members.empty();
     shown.number = members.empty() ? 0 : nearest + 1;
-    shown.unarmed = members.empty() && !members_to_send(me).empty();
+    shown.unarmed = why_not == UNARMED;
+    shown.full = why_not == FULL;
     shown.to_mate = mate >= 0;
     shown.filled = std::min(FILLED, s_held * FILLED / HOLD_FRAMES);
     shown.x = mx;
@@ -411,8 +438,8 @@ void menu_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
     s_away = on_menu ? 0 : s_away + 1;
     const int members = (int)s_menu_members.size();
     if (click && hot >= 0 && there) {
-        if (hot == members) give(me, t, pointer_order::ALL, -1);
-        else give(me, t, pointer_order::MEMBER, s_menu_members[hot].place);
+        if (hot == members) give_all(me, t);
+        else give(s_menu_members[hot], t);
     }
     // what it was about is gone, someone of the team came or went, a click anywhere, or nobody looks at it any more
     if (!there || !(members_for(me, t) == s_menu_members) || click || back || s_away >= MENU_FRAMES) {
@@ -431,11 +458,11 @@ void menu_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
 }
 
 // A row of a teammate's menu is clicked: he is told
-void tell_mate(u32 me, const Member& mate, MateRow row, u32 base) {
+void tell_mate(const Member& mate, MateRow row, u32 base) {
     switch (row) {
-    case ROW_FOLLOW: call_back(me, mate); break;
-    case ROW_DEFEND: give(me, {W_DEFEND_BASE, true, KIND_SCENERY, base, {}}, pointer_order::MEMBER, mate.place); break;
-    case ROW_STAY: give(me, {W_STAY, false, KIND_UNIT, 0, shots::vector_at(mate.unit + unit::POSITION)}, pointer_order::MEMBER, mate.place); break;
+    case ROW_FOLLOW: call_back(mate); break;
+    case ROW_DEFEND: give(mate, {W_DEFEND_BASE, true, KIND_SCENERY, base, {}}); break;
+    case ROW_STAY: give(mate, {W_STAY, false, KIND_UNIT, 0, shots::vector_at(mate.unit + unit::POSITION)}); break;
     case ROW_SWITCH:
         buddy_pick_ask(mate.place);
         plog("order with the mouse: the player goes on to buddy %d\n", mate.place + 1);
@@ -453,7 +480,7 @@ void mate_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
         if (s_mate_menu.rows[i].has(mx - s_menu_x, my - s_menu_y) && (i != ROW_DEFEND || base)) hot = i;
     const bool on_menu = have && Box{s_menu_x, s_menu_y, s_mate_menu.w, s_mate_menu.h}.has(mx, my);
     s_away = on_menu ? 0 : s_away + 1;
-    if (click && hot >= 0 && there) tell_mate(me, s_mate, (MateRow)hot, base);
+    if (click && hot >= 0 && there) tell_mate(s_mate, (MateRow)hot, base);
     // he is gone or the player steers him now, a click anywhere, or nobody looks at it any more
     if (!there || click || back || s_away >= MENU_FRAMES) {
         s_phase = key ? OVER : IDLE;
@@ -463,49 +490,59 @@ void mate_step(Shown& shown, u32 me, bool key, bool click, bool back, bool have,
     shown.mate_x = s_menu_x;
     shown.mate_y = s_menu_y;
     shown.mate_number = s_mate.place + 1;
-    shown.mate_job = job_of(s_mate.unit);
+    shown.mate_job = order_queue::at(s_mate);
     shown.mate_hot = hot;
     shown.mate_has_base = base != 0;
     show_mark(shown, {W_FOLLOW, true, KIND_UNIT, s_mate.unit, {}}, win);
     show_tags(shown, {s_mate}, 1u << s_mate.place);
 }
 
-// The panel of who is at what, under the pods while someone is at something. Returns where it is; `click`: one that it may
-// take, and then it is no one else's
+// The panel under the pods: the tick, and who is at what. Returns where it is; `click`: one that it may take, and then it is no
+// one else's
 Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, const Window& win) {
     int right = 0, top = 0;
+    if (!hud_view_orders_place(right, top)) return {};
     const std::vector<Member> members = members_to_send(me);
-    const std::vector<PanelRow> rows = rows_of(members);
-    if (rows.empty() || !hud_view_orders_place(right, top)) return {};
+    const std::vector<PanelRow> rows = rows_of(me, members);
     const PanelLayout m = panel_layout(win.u, rows, s_panel_open);
     const Box box{right - m.w, top, m.w, m.h};
     const int x = mx - box.x, y = my - box.y;
     PanelHot hot;
     if (have && box.has(mx, my) && s_phase != MENU && s_phase != MATE) {
         if (m.head.has(x, y)) hot.part = PanelHot::HEAD;
+        if (m.queue.has(x, y)) hot.part = PanelHot::QUEUE;
         if (m.all.has(x, y)) hot.part = PanelHot::ALL;
         for (int i = 0; i < (int)m.rows.size(); i++) {
             if (!m.rows[i].row.has(x, y)) continue;
             hot = {m.rows[i].back.has(x, y) ? PanelHot::BACK : PanelHot::ROW, i, -1};
             const bool counts_others = (int)rows[i].places.size() > MOST_CHIPS;
             for (int c = 0; c < (int)m.rows[i].chips.size(); c++)
-                if (m.rows[i].chips[c].has(x, y) && !(counts_others && c == MOST_CHIPS - 1)) hot = {PanelHot::CHIP, i, c};
+                if (m.rows[i].chips[c].has(x, y) && !(counts_others && c == MOST_CHIPS - 1) && !rows[i].paused) hot = {PanelHot::CHIP, i, c};
+            for (int c = 0; c < (int)m.rows[i].then.size(); c++)
+                if (m.rows[i].then[c].has(x, y)) hot = {PanelHot::THEN, i, c};
         }
     }
-    const auto member_in = [&](int place) {
-        for (const Member& one : members) if (one.place == place) return one;
-        return Member{0, -1};
-    };
+    // the Buddy of a row that is one's own
+    const auto one_of = [&](const PanelRow& row) { return row.paused ? me : member_at(members, row.places[0]).unit; };
     if (click && hot.part != PanelHot::NOTHING) {
         click = false;
         s_click_taken = true;
-        if (hot.part == PanelHot::HEAD) s_panel_open = !s_panel_open;
-        if (hot.part == PanelHot::ALL || (hot.part == PanelHot::BACK && rows[hot.row].everyone)) call_everyone(me);
-        else if (hot.part == PanelHot::BACK)
-            for (int place : rows[hot.row].places) call_back(me, member_in(place));
-        if (hot.part == PanelHot::CHIP) { // his menu, beside the panel
+        switch (hot.part) {
+        case PanelHot::HEAD: s_panel_open = !s_panel_open; break;
+        case PanelHot::QUEUE: s_queued = !s_queued; break;
+        case PanelHot::ALL: call_everyone(me); break;
+        case PanelHot::BACK:
+            if (rows[hot.row].paused) order_queue::drop_all(me);
+            else if (rows[hot.row].everyone) call_everyone(me);
+            else for (int place : rows[hot.row].places) call_back(member_at(members, place));
+            break;
+        case PanelHot::CHIP: { // his menu, beside the panel
             const MateLayout its = mate_layout(win.u);
-            open_mate(member_in(rows[hot.row].places[hot.chip]), box.x - its.w - (int)(10 * win.u), my - (int)(40 * win.u), win);
+            open_mate(member_at(members, rows[hot.row].places[hot.chip]), box.x - its.w - (int)(10 * win.u), my - (int)(40 * win.u), win);
+            break;
+        }
+        case PanelHot::THEN: order_queue::drop(one_of(rows[hot.row]), hot.chip); break;
+        default: break;
         }
     }
     shown.panel = true;
@@ -514,12 +551,15 @@ Box panel_step(Shown& shown, u32 me, bool& click, bool have, int mx, int my, con
     shown.panel_open = s_panel_open;
     shown.panel_rows = rows;
     shown.panel_hot = hot;
-    // the pointer on a row: who they are, in the battle and among the pods
-    if (hot.row >= 0 && s_phase == IDLE) {
-        std::vector<Member> theirs;
-        for (int place : rows[hot.row].places)
-            if (hot.part != PanelHot::CHIP || place == rows[hot.row].places[hot.chip]) theirs.push_back(member_in(place));
-        show_tags(shown, theirs, bits_of(theirs));
+    if (hot.row < 0 || s_phase != IDLE) return box;
+    // the pointer on a row: who they are, in the battle and among the pods; on a sign of what comes after: what that is about
+    std::vector<Member> theirs;
+    for (int place : rows[hot.row].places)
+        if (!rows[hot.row].paused && (hot.part != PanelHot::CHIP || place == rows[hot.row].places[hot.chip])) theirs.push_back(member_at(members, place));
+    show_tags(shown, theirs, bits_of(theirs));
+    if (hot.part == PanelHot::THEN) {
+        const std::vector<Target> then = order_queue::then(one_of(rows[hot.row]));
+        if (hot.chip < (int)then.size()) show_mark(shown, then[hot.chip], win);
     }
     return box;
 }
@@ -549,7 +589,7 @@ void order_pointer_input() {
         s_rest = REST_FRAMES;
         s_sent_frames = 0;
         s_start_taken = false;
-        s_out.clear();
+        order_queue::forget();
         publish({}, {}, {});
         return;
     }
@@ -560,14 +600,13 @@ void order_pointer_input() {
     s_last_x = mx;
     s_last_y = my;
     const bool pointing = have && s_rest < REST_FRAMES && !platform_pad_used() && !(pad.buttons & PAD_R2) && mouse_in_view(mx, my);
-    if (me != s_me) { // the player went on to another Buddy: the orders were the other's to give
-        if (s_phase != IDLE) s_phase = OVER;
-        s_out.clear();
-    }
+    if (me != s_me && s_phase != IDLE) s_phase = OVER; // the player went on to another Buddy: the order was the other's to give
     s_me = me;
+    order_queue::step(me, members_to_send(me));
 
     Shown shown;
     shown.pods.numbered = true;
+    shown.queued = s_queued;
     if (key_down && pointing && s_phase != HELD && s_phase != OVER) {
         s_phase = HELD;
         s_held = 0;
@@ -596,14 +635,7 @@ void order_pointer_input() {
     publish(shown, panel, menu);
 }
 
-void order_pointer_send() {
-    const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT;
-    PadState& pad = g_pads[0];
-    // a pick of a Buddy or of the build boxes goes first, and so does the order before it, until the Buddy has given it on
-    if (s_out.empty() || (pad.buttons & DPAD) == DPAD || pointer_orders::is_waiting(0)) return;
-    pointer_orders::put_in_frame(pad, s_out.front());
-    s_out.pop_front();
-}
+void order_pointer_send() { order_queue::send(g_pads[0]); }
 
 bool order_pointer_takes_mouse() { return s_phase == HELD || s_phase == MENU || s_phase == MATE; }
 

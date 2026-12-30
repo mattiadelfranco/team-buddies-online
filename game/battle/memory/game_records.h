@@ -2182,7 +2182,7 @@ inline constexpr Field<u16> song{4};              // which one (SONG)
 namespace pointer_order {
 inline constexpr u32 SIZE = 16;
 inline constexpr Field<u8> whom{0};               // to whom it goes (Whom), NO_ONE when there is none
-enum Whom : u32 { NO_ONE, NEAREST, ALL, MEMBER }; // NEAREST: the free member nearest to what it is about; MEMBER: the one in `member`
+enum Whom : u32 { NO_ONE, MEMBER, ALL };          // MEMBER: the one in `member`
 inline constexpr Field<u8> member{1};             // a place in the team's list
 inline constexpr Field<u8> about{2};              // what is at its place: 0 the ground itself, or the thing's kind (ThingKind) + 1
 inline constexpr Field<u8> seen{3};               // 1: the Buddy has looked at what it is about, and is to choose who goes

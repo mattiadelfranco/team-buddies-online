@@ -1,5 +1,5 @@
 // pointer_orders.cpp - an order that a player gives with the pointer: about the thing the pointer is on or about that place of the
-// ground, and to the free Buddy nearest to it, to the one the player chose, or to all.
+// ground, and to one Buddy of the team or to all.
 //
 // The orders themselves are the game's. A player's Buddy has a mind too: with the game's own button that mind looks at what is
 // before the Buddy, finds what can be asked about it and tells the others (values/minds.txt, states 5 and 38 to 50). With the
@@ -25,8 +25,8 @@ using pointer_order::Whom;
 const u32 BATTLE_STATE = ra(0x800BDF8Cu);            // 1: running
 constexpr u32 PLAYERS = 8;
 constexpr u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, MARK = DPAD | PAD_SELECT | PAD_L3;
-// In a frame with the mark: to whom, a place in the team's list or one of these two; then what is at the place
-constexpr u32 WHOM_SHIFT = 12, TO_NEAREST = 14, TO_ALL = 15;
+// In a frame with the mark: to whom, a place in the team's list or all; then what is at the place
+constexpr u32 WHOM_SHIFT = 12, TO_ALL = 15;
 constexpr u32 ABOUT_SHIFT = 8, ABOUT_BITS = 7;
 // The place: nine bits for each of its two numbers, the lowest sixteen of them in the left stick
 constexpr u32 PLACE_BITS = 9, PLACE_SHIFT = 16 - PLACE_BITS, HALF_A_STEP = 1u << (PLACE_SHIFT - 1), LOWEST_PLACE = 0x8000;
@@ -34,7 +34,7 @@ constexpr u16 PLACE_BIT_16 = PAD_R1, PLACE_BIT_17 = PAD_R3;
 // How long an order waits for the Buddy to look, and then for the choice of who goes: the game's orders take a few steps each
 constexpr u32 FRAMES_TO_LOOK = 90, FRAMES_TO_CHOOSE = 120;
 
-static_assert(team::UNIT_PLACES <= TO_NEAREST, "the four shape buttons hold no more places");
+static_assert(team::UNIT_PLACES <= TO_ALL, "the four shape buttons hold no more places");
 static_assert(KIND_SCENERY + 1 <= ABOUT_BITS, "three buttons hold no more kinds");
 
 u32 order_of_player(u32 player) { return POINTER_ORDERS + player * pointer_order::SIZE; }
@@ -65,7 +65,7 @@ s32 number_of_place(u32 part) { return (s32)(part << PLACE_SHIFT | HALF_A_STEP) 
 Order order_in(const PadState& pad) {
     Order order;
     const u32 whom = pad.buttons >> WHOM_SHIFT, about = pad.buttons >> ABOUT_SHIFT & ABOUT_BITS;
-    order.whom = whom == TO_ALL ? pointer_order::ALL : whom == TO_NEAREST ? pointer_order::NEAREST : pointer_order::MEMBER;
+    order.whom = whom == TO_ALL ? pointer_order::ALL : pointer_order::MEMBER;
     order.member = whom;
     order.about_thing = about != 0;
     order.kind = (ThingKind)(about ? about - 1 : 0);
@@ -88,7 +88,7 @@ void wait_for(u32 order, const Order& given, u32 giver) {
 }  // namespace
 
 void put_in_frame(PadState& pad, const Order& order) {
-    const u32 whom = order.whom == pointer_order::ALL ? TO_ALL : order.whom == pointer_order::NEAREST ? TO_NEAREST : order.member;
+    const u32 whom = order.whom == pointer_order::ALL ? TO_ALL : order.member;
     const u32 about = order.about_thing ? (u32)order.kind + 1 : 0;
     const u32 place = part_of_place(order.place.x) << PLACE_BITS | part_of_place(order.place.z);
     pad.buttons = (u16)(MARK | whom << WHOM_SHIFT | about << ABOUT_SHIFT | (place >> 16 & 1 ? PLACE_BIT_16 : 0) | (place >> 17 ? PLACE_BIT_17 : 0));
@@ -124,7 +124,7 @@ bool is_waiting(u32 player) { return pointer_order::whom(order_of_player(player)
 Whom waits_for(u32 buddy) {
     const u32 order = order_of(buddy);
     if (!order || pointer_order::seen(order)) return pointer_order::NO_ONE;
-    return pointer_order::whom(order) == pointer_order::ALL ? pointer_order::ALL : pointer_order::NEAREST;
+    return (Whom)pointer_order::whom(order);
 }
 
 bool scenery_takes_orders(u32 one) {
@@ -165,12 +165,12 @@ std::optional<Pointed> look(u32 buddy) {
     return Pointed{about != 0, about ? thing_at((ThingKind)(about - 1), place) : 0, place};
 }
 
-std::optional<Chosen> choose(u32 buddy) {
+std::optional<u32> choose(u32 buddy) {
     const u32 order = order_of(buddy);
     if (!order || !pointer_order::seen(order)) return std::nullopt;
-    const Chosen chosen = {(Whom)pointer_order::whom(order), pointer_order::member(order), pointer_order::about(order)};
+    const u32 member = pointer_order::member(order);
     give_up(order);
-    return chosen;
+    return member;
 }
 
 }  // namespace pointer_orders

@@ -150,8 +150,6 @@ u32 ai_state_act(CPU* c);
 u32 ai_say_act(CPU* c);
 u32 ai_goal_act_nothing(CPU* c);
 u32 ai_free_member_act(CPU* c);
-// who of a Buddy's team goes with an order given with the pointer (ai_team_orders.cpp), 0 no one. with_weapon: of those that can fire
-u32 ai_member_for_pointer(u32 buddy, pointer_order::Whom whom, u32 member, u32 about, const maths::Vector& place, bool with_weapon);
 // an order of that Buddy's about a thing is to attack what only a weapon hurts: scenery, or a base or a vehicle of its enemies
 bool ai_order_takes_weapon(u32 buddy, ThingKind kind, u32 about);
 // a unit has a weapon worth something at hand, and a shot in it (ai_questions.cpp)
