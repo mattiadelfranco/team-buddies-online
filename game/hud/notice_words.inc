@@ -92,6 +92,7 @@
 {"Open the Team Buddies launcher and choose Online or Offline Battle.", "Apri il launcher di Team Buddies e scegli Online o Battaglia offline.", "Abre el launcher de Team Buddies y elige En línea o Batalla offline."},
 {"Your story and its saves are there too, in Story Mode.", "Lì trovi anche la tua storia e i salvataggi, in Modalità storia.", "Allí están también tu historia y tus partidas guardadas, en Modo historia."},
 {"Close the game", "Chiudi il gioco", "Cerrar el juego"},
+{"That match was played with another version of the game: you can't go back to it.", "Quella partita era con un'altra versione del gioco: non puoi tornarci.", "Esa partida era con otra versión del juego: no puedes volver a ella."},
 {"There is no match to go back to.", "Non c'è una partita in cui tornare.", "No hay ninguna partida a la que volver."},
 {"The match is over, or your place in it is gone.", "La partita è finita, o il tuo posto non c'è più.", "La partida ha terminado o ya no tienes tu puesto."},
 {"the matchmaking server did not answer", "il server delle partite non ha risposto", "el servidor de partidas no respondió"},

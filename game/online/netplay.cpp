@@ -386,7 +386,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 172: at a battle's end a unit nobody sees, on its way through a tunnel, comes out of it before it goes on along its path: a game of before stayed there for ever when a pad was throwing a Superbuddy
 // 173: the computer's teams, and a player's team that builds by itself, choose what to build by how full the team is and how many of it are unarmed; a player's Buddy that is hit near its leader fights; Superbuddies leave weapons where they lie
 // 174: every battle has the larger limits; the battle's bytes lose the choice, and its lists lie elsewhere
-const u16 PROTO = 174; // 4: the frames of a load take no input (netplay_sync);
+// 175: only games of the same version play together, betas too: the version is in the fingerprint of the game that the server and the
+//      host compare, so that no release has to raise this number for it
+const u16 PROTO = 175; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -686,8 +688,10 @@ u64 fnv(const void* p, size_t n, u64 h = 1469598103934665603ull) {
     for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 1099511628211ull;
     return h;
 }
-// Two games play together when they have the same rules, and PROTO says which
-u64 build_id() { return fnv(&PROTO, sizeof PROTO); }
+std::string s_version; // --version: the launcher's, "0.20.0-beta3" ("" = started without it)
+// Two games play together when they are of the same version and have the same rules, which PROTO says: this number, which the server
+// and the host compare, is of both
+u64 build_id() { return fnv(s_version.data(), s_version.size(), fnv(&PROTO, sizeof PROTO)); }
 // a battle's setup as the packets have it
 BattleSetup battle_from(const BattleBytes& b) {
     BattleSetup battle{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], {}};
@@ -896,7 +900,7 @@ Match s_mm;
 std::mutex s_pass_mtx;
 u8 s_pass[tbm::PASS_BYTES];  // the registered player's, from the launcher (netplay_pass); all 0: a guest
 std::atomic<int> s_pass_n{1}; // changes with it
-std::string s_version; // --version: the launcher's ("" = started without it)
+static_assert(PROTO < 1 << tbm::PROTO_BITS, "the room's About has no more room for it");
 tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, the_disc::CODE); }
 std::string s_host_note; // --room without the server: why there is no code
 
@@ -2800,12 +2804,13 @@ const size_t SAVED_SESSION_MOST = 64u << 20;  // more than a weapon set and a Bu
 
 std::string saved_session_path() { return g_ini_path + ".match"; }
 
-void saved_session_snap(Snap& s) {
+// what it finds: false: the session is of another version of the game, or of other data, and the rest of it is not read
+bool saved_session_snap(Snap& s) {
     s.section("SESS");
     u64 build = build_id(), disc = s_disc;
     s.value(build);
     s.value(disc);
-    if (build != build_id() || disc != s_disc) s.ok = false; // another version of the game, or another disc
+    if (s.ok && (build != build_id() || disc != s_disc)) return false;
     s.section("ROOM");
     s.value(s_mm.server);
     s.value(s_mm.ticket);
@@ -2829,6 +2834,7 @@ void saved_session_snap(Snap& s) {
     s.value(s_ref_frame_us);
     s.list(s_session_wset);
     s.list(s_session_moves);
+    return true;
 }
 
 void save_session() {
@@ -2856,25 +2862,27 @@ void forget_saved_session() {
     if (file_exists(saved_session_path())) file_delete(saved_session_path());
 }
 
-bool load_session() {
+// nullptr: it is read; else why there is no going back to it
+const char* load_session() {
+    const char* const none = "There is no match to go back to.";
     FILE* f = fopen(saved_session_path().c_str(), "rb");
-    if (!f) return false;
+    if (!f) return none;
     std::vector<u8> packed, bytes;
     u8 part[4096];
     while (const size_t n = fread(part, 1, sizeof part, f)) packed.insert(packed.end(), part, part + n);
     fclose(f);
-    if (!unpack_bytes(packed, bytes, SAVED_SESSION_MOST)) return false;
+    if (!unpack_bytes(packed, bytes, SAVED_SESSION_MOST)) return none;
     Snap s(bytes, true);
-    saved_session_snap(s);
-    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players;
+    if (!saved_session_snap(s)) return "That match was played with another version of the game: you can't go back to it.";
+    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players ? nullptr : none;
 }
 
 // The lobby thread of --rejoin: the seat in the room, and with it all a session needs to begin.
 bool rejoin_session() {
     s_mm = {};
-    if (!load_session()) {
+    if (const char* why = load_session()) {
         forget_saved_session();
-        fail("There is no match to go back to.");
+        fail(why);
         return false;
     }
     if (!open_socket(0)) { fail("Cannot open a UDP socket."); return false; }
@@ -3873,7 +3881,6 @@ static Plan parse_args(int argc, char** argv) {
         else if (a == "--server" && i + 1 < argc) server = argv[++i];
         else if (a == "--delay" && i + 1 < argc) delay = std::max<int>(0, std::min<int>(atoi(argv[++i]), MAX_DELAY));
         else if (a == "--exit-after-session") s_exit_after = true;
-        else if (a == "--version" && i + 1 < argc) s_version = argv[++i];
     }
     if (port <= 0 || port > 65535) port = DEFAULT_PORT;
     return pl;
@@ -3921,6 +3928,8 @@ static u64 data_id() {
     const u64 of_maps = made_maps::hash(), of_files = disc_files_hash();
     return fnv(&of_files, sizeof of_files, fnv(&of_maps, sizeof of_maps));
 }
+
+void netplay_version(const std::string& version) { s_version = version; }
 
 void netplay_ids(u64& build, u64& data, int& proto) {
     proto = PROTO;

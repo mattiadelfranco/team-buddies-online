@@ -279,6 +279,7 @@ int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
+void netplay_version(const std::string& version); // this game's, from the launcher; before the two below, which compare it
 bool netplay_start(int argc, char** argv); // --host / --join ...: opens the waiting room (true)
 void netplay_ids(u64& build, u64& data, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
