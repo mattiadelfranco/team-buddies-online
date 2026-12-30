@@ -952,6 +952,7 @@ SAID(L"Print Screen", L"Stamp", L"Impr Pant")
 
 // from elsewhere
 SAID(L"There is no match to go back to.", L"Non c'è una partita in cui tornare.", L"No hay ninguna partida a la que volver.")
+SAID(L"That match was played with another version of the game: you can't go back to it.", L"Quella partita era con un'altra versione del gioco: non puoi tornarci.", L"Esa partida era con otra versión del juego: no puedes volver a ella.")
 SAID(L"The match is over, or your place in it is gone.", L"La partita è finita, o il tuo posto non c'è più.", L"La partida ha terminado o ya no tienes tu puesto.")
 SAID(L"the matchmaking server did not answer", L"il server delle partite non ha risposto", L"el servidor de partidas no respondió")
 SAID(L"The matchmaking server runs another version: update the game.", L"Il server delle partite ha un'altra versione: aggiorna il gioco.", L"El servidor de partidas tiene otra versión: actualiza el juego.")

@@ -7,13 +7,14 @@ CODE is the room's. The game has to be a build made with BOT=1 (BOT=1 ./build.sh
 you play: the launcher and the game of that same build are the simplest. The bot is that game once more, without a window or
 sound, with settings and saves of its own in a temporary folder that goes away with it. In the room it is called BOT. It stays
 for all the battles of the room and leaves with it, or with Ctrl+C.
+A room lets in only its own version, so the bot says the one the launcher does, CHANGELOG.md's newest; --version for another.
 How it plays: game/online/online_bot.cpp.
 
 Its packets go through the match server and not straight to your game, though both run on one machine. --lag sends each of
 them so many milliseconds later and --loss drops some, as a bad connection would; yours are left as they are.
 Ends with the game's own exit code, 1 when the room does not let it in (it says why), 2 when it cannot start.
 """
-import argparse, os, signal, socket, subprocess, sys, tempfile, time
+import argparse, os, re, signal, socket, subprocess, sys, tempfile, time
 
 SETTINGS = """disc = {disc}
 nickname = BOT
@@ -24,6 +25,13 @@ check_updates = false
 discord_presence = false
 log_level = 2
 """
+
+
+def newest_version():
+    """The version the launcher of these sources gives its game: the first one CHANGELOG.md names."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CHANGELOG.md")
+    with open(path, encoding="utf-8") as f:
+        return re.search(r"^## (\d\S*)", f.read(), re.M).group(1)
 
 
 def environment(folder, log, lag, loss):
@@ -72,6 +80,7 @@ def main():
     p.add_argument("--game", required=True, help="the game's program, of a build made with BOT=1")
     p.add_argument("--disc", required=True, help="the disc image")
     p.add_argument("--server", help="the match server, when it is not the usual one")
+    p.add_argument("--version", default=newest_version(), help="the version of the room (default: %(default)s)")
     p.add_argument("--lag", type=int, default=0, metavar="MS", help="what it sends leaves so much later")
     p.add_argument("--loss", type=int, default=0, metavar="PERCENT", help="how much of what it sends gets lost")
     p.add_argument("--log", metavar="FILE", help="keep the bot's log there")
@@ -92,7 +101,7 @@ def main():
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as news:
             news.bind(("127.0.0.1", 0))
             news.settimeout(0.5)
-            command = [game, disc, "--code", o.code.strip().upper(), "--background", "--exit-after-session",
+            command = [game, disc, "--code", o.code.strip().upper(), "--version", o.version, "--background", "--exit-after-session",
                        "--control", str(news.getsockname()[1])]
             if o.server:
                 command += ["--server", o.server]

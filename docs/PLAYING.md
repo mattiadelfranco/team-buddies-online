@@ -168,8 +168,9 @@ for the scores above it, the points are a column of the list.
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
-report it with every player's `teambuddies.log`. Everyone needs the same version of the game; an older version
-cannot join a newer one. Nobody needs the disc, and who has it plays with who has not.
+report it with every player's `teambuddies.log`. Everyone needs exactly the same version of the game, to the
+last number and the same beta: with another one you can't join, and the launcher says which version the host has.
+Nobody needs the disc, and who has it plays with who has not.
 
 ### Getting into a game
 
