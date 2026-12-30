@@ -10,6 +10,9 @@
   has 0.19 keeps the one before.
 
 ### Changed
+- The **weapon workshop has a page of its own**, apart from the level editor: *Weapons* opens it, and a map you have open stays open.
+  In the level editor, *Crates* still puts your weapons in the crates, and *Make a new weapon* opens the workshop beside the map.
+  The launcher gets level editor 0.6.0 by itself.
 - The *Maps* page shows in one block the ways to make a map by hand and, beside them, those that generate it: *Random* and *With AI*, each
   saying what it takes. It asks for version 0.6.0 of the level editor, which the launcher downloads by itself.
 - Story settings: the texture filter that uses a neural network says that it runs on this PC and sends nothing.
