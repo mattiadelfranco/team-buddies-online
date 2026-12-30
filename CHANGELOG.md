@@ -10,6 +10,9 @@
 ### Changed
 - A Community map shared from 0.19 can be downloaded with 0.20 only once its author has updated it, with the disc too. Until then it is in the list and says so.
 
+### Fixed
+- The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.
+
 ## 0.20.0-beta1 - 2026-12-30
 
 ### Added
