@@ -41,7 +41,11 @@ void set_timer(int id, int ms); // repeats: app_timer(id) until kill_timer
 void kill_timer(int id);
 void minimize();
 void maximize();                // or back to the size it had
-bool maximized();
+bool maximized();               // it fills its screen
+void size_changed();            // the launcher_size setting changed: the window and its zoom again (window_size.h)
+#ifndef _WIN32                  // the Windows launcher has no full screen yet
+void fullscreen(bool on);       // over the whole screen, or back to the window it was
+#endif
 void close();                   // asks: app_can_close() decides
 void post(int msg, int arg);    // from any thread: app_message(msg, arg) on the window's thread
 bool run_thread(void (*fn)());  // detached worker
@@ -87,6 +91,9 @@ void app_init(const AppStart& s);
 void app_start();          // the window is up: first update check, cleanup after an update
 void app_draw();
 void app_window_size(int w, int h, bool maximized); // the player changed it (DIPs; maximized: w and h are not looked at)
+#ifndef _WIN32
+void app_fullscreen(bool on); // F11, or the title bar's button out of it: the launcher over the whole screen, and kept (launcher_fullscreen)
+#endif
 void app_timer(int id);
 void app_message(int msg, int arg);
 void app_activated();      // the window came to the front

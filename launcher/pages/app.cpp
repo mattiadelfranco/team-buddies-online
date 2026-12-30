@@ -782,7 +782,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_DISC_ROW,
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
     ID_STORY_HD = 48, ID_AICLEAR,
-    ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
+    ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE, ID_LAUNCHER_SIZE, ID_LAUNCHER_FULL,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
@@ -1483,7 +1483,14 @@ static void reset_tab() {
     Settings& s = g_settings;
     switch (s_tab) {
     case 0: s.scale = d.scale; s.anti_aliasing = recommended_aa(); s.frame_rate = d.frame_rate; break;
-    case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
+    case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale;
+            s.launcher_size = d.launcher_size;
+            plat::size_changed();
+#ifndef _WIN32
+            s.launcher_fullscreen = d.launcher_fullscreen;
+            plat::fullscreen(s.launcher_fullscreen);
+#endif
+            break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; the language and the reports are the player's answers, not settings gone wrong
         s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
@@ -1812,7 +1819,11 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 || s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6; // Display and Controls have 8 rows, Game 7
+#ifdef _WIN32 // Display has the launcher's size after the game's 8 rows, and its full screen where it has one; Controls 8, Game 7
+    s_rows = s_tab == 1 ? 9 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+#else
+    s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6;
+#endif
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1942,6 +1953,29 @@ static void page_settings() {
                 save();
             }
         }
+        { // the launcher's own: one layout, drawn larger (window_size.h)
+            const std::vector<std::wstring> sizes = {T(L"Automatic"), T(L"Normal"), T(L"Large"), T(L"Larger")};
+            int v = std::clamp(s.launcher_size, 0, 3);
+            const wchar_t* const sub = v == LAUNCHER_SIZE_AUTO ? T(L"Bigger by itself when the launcher fills a large screen, as a TV")
+                                     : v == LAUNCHER_SIZE_NORMAL ? T(L"The launcher's own size, as it has always been")
+                                     : T(L"Bigger text and buttons, for a TV or a screen far away");
+            if (dropdown(ID_LAUNCHER_SIZE, row(8, T(L"Launcher size"), sub, 200), sizes, v)) {
+                s.launcher_size = v;
+                save();
+                plat::size_changed();
+            }
+        }
+#ifndef _WIN32
+        {
+#ifdef __APPLE__ // macOS keeps F11 for itself
+            const wchar_t* const sub = T(L"The launcher takes the whole screen");
+#else
+            const wchar_t* const sub = T(L"The launcher takes the whole screen (F11)");
+#endif
+            bool full = s.launcher_fullscreen;
+            if (toggle(ID_LAUNCHER_FULL, row(9, T(L"Launcher in full screen"), sub, 52), full)) app_fullscreen(full);
+        }
+#endif
         break;
     }
     case 2: {
@@ -5938,7 +5972,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     ui::W = kWinW;
     ui::H = kWinH;
     int w = 0, h = 0; // TB_LAUNCHER_SHOTS_SIZE=1600x1000: in a window of that size
-    if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) { ui::W = std::max(kWinW, (float)w); ui::H = std::max(kWinH, (float)h); }
+    if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) {
+        // as a window that fills a screen of that size: with the zoom of the launcher's size (launcher_size), so a 1920x1080
+        // TV's picture comes out as on the TV, 1280 x 720 DIPs drawn 1.5 times larger
+        float zoom = winsize::fit((float)w, (float)h, 0, 0, g_settings.launcher_size).zoom;
+        if (g_settings.launcher_size == LAUNCHER_SIZE_AUTO) zoom = winsize::filled_zoom((float)w, (float)h, zoom);
+        ui::W = std::max(kWinW, std::floor((float)w / zoom));
+        ui::H = std::max(kWinH, std::floor((float)h / zoom));
+    }
     struct S { int page, tab; const wchar_t* name; } list[] = {
         {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"}, {1, TAB_STORY, L"settings_story"},
         {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"vs_computer"}, {8, 0, L"weapons"}};
@@ -6580,7 +6621,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     // the menus open: press and release on the field, then draw the menu
     static int step, menu_id;
     struct M { int tab, id; const wchar_t* name; bool screen; } menus[] = {
-        {0, ID_SCALE, L"menu"}, {0, ID_AA, L"menu_aa"}, {0, ID_FRAMERATE, L"menu_framerate"}, {1, ID_FSRES, L"menu_screen_res"},
+        {0, ID_SCALE, L"menu"}, {0, ID_AA, L"menu_aa"}, {0, ID_FRAMERATE, L"menu_framerate"}, {1, ID_FSRES, L"menu_screen_res"}, {1, ID_LAUNCHER_SIZE, L"menu_launcher_size"},
         {0, ID_SCALE, L"menu_scale_screen", true}};
     for (auto& m : menus) {
         ui::close_popup();
@@ -6726,6 +6767,16 @@ void app_start() {
 }
 
 void app_draw() { draw(); }
+
+#ifndef _WIN32
+void app_fullscreen(bool on) {
+    if (g_settings.launcher_fullscreen != on) {
+        g_settings.launcher_fullscreen = on;
+        save();
+    }
+    plat::fullscreen(on);
+}
+#endif
 
 void app_window_size(int w, int h, bool maximized) {
     Settings& s = g_settings;
