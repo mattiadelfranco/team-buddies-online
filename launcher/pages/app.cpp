@@ -2639,6 +2639,7 @@ static std::vector<WeaponRow> s_weapon_rows;
 static float s_weapons_scroll;
 static int s_weapons_confirm = -1;   // the row whose Remove asks
 static int s_weapons_tab;            // 0 the weapons, 1 the sets
+const int kGameToys = 180;           // the new ones are numbered after them
 const int kNewWeapons = 4;           // a battle has room for this many new ones (shared/tbmap.h NEW_TOYS)
 const long long kSessionBytes = 1024 * 1024;   // game/battle/weapons/weapon_set.h WEAPON_SET_MAX_NUMBERS
 
@@ -2948,6 +2949,18 @@ static int set_new_weapons(const ToySet& set) {
         if (toy >= kOwnToy && s_own_toys[(size_t)(toy - kOwnToy)].fresh && std::find(fresh.begin(), fresh.end(), toy) == fresh.end()) fresh.push_back(toy);
     return (int)fresh.size();
 }
+// The new toys of the files a set names are kept at the places of four of the game's (toy_place): the game refuses a set with both
+static bool set_mixes(const ToySet& set) {
+    bool fresh = false, theirs = false;
+    for (const int toy : set_toys(set)) {
+        if (toy >= kOwnToy) {
+            const std::vector<OwnToy>& of_file = s_weapon_rows[(size_t)s_own_toys[(size_t)(toy - kOwnToy)].row].toys;
+            fresh |= std::any_of(of_file.begin(), of_file.end(), [](const OwnToy& o) { return o.fresh; });
+        }
+        for (int i = 0; i < tbmap::NEW_TOYS; i++) theirs |= toy == tbmap::toy_place(kGameToys + i);
+    }
+    return fresh && theirs;
+}
 static void pile_draw(const Pile& p, Rc r) {   // its crates, the ones behind up and to the right
     const float s = p.wide == 3 ? 12 : 15, back = p.wide == 3 ? 5 : 6;
     const float w = p.wide * s + (p.deep - 1) * back, h = p.high * s + (p.deep - 1) * back;
@@ -3057,6 +3070,7 @@ static void set_toy_draw(Rc p) {
     ToySet next = s_set_edit;
     next.toys[(size_t)s_set_slot] = chosen >= kOwnToy ? s_own_toys[(size_t)(chosen - kOwnToy)].ref : std::to_string(chosen);
     if (set_new_weapons(next) > kNewWeapons) snack(T(L"A battle has room for four new weapons. Take one out of another pile first."));
+    else if (set_mixes(next)) snack(T(L"The pistol, the longbow, the paint gun and the snowball can't be in a set with new weapons."));
     else { s_set_edit = next; s_set_slot = -1; }
     request_frame();
 }

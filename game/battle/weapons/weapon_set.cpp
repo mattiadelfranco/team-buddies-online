@@ -333,13 +333,17 @@ bool read_crates(const tbmap::Json* list, const Toys& toys, Crates& out, std::st
             const tbmap::Json& id = pair.arr[mega];
             ok = id.kind == tbmap::Json::NUM && id.num == (double)(int)id.num && id.num >= -1 && id.num < TOYS + NEW;
             if (!ok) break;
-            const int at = id.num < 0 ? -1 : place_of((int)id.num, TOYS, k_new_toys);
-            ok = id.num < 0 || (at >= 0 && (id.num < TOYS || toys.count(at)));
+            out.toys[pile][mega] = -1;
+            if (id.num < 0) continue;
+            // one of the game's whose place a new one has is not in this battle; without new ones they all are
+            const int number = (int)id.num, at = number < TOYS ? number : k_new_toys[number - TOYS];
+            const auto found = toys.find(at);
+            ok = (number >= TOYS) == (found != toys.end() && found->second.fresh);
             out.toys[pile][mega] = at;
         }
     }
     out.on = ok;
-    if (!ok) err = "\"crates\" must be 6 or 12 pairs of toys [red, mega]: the game's, 0 to 179, the set's new ones, or -1 for the map's";
+    if (!ok) err = "\"crates\" must be 6 or 12 pairs of toys [red, mega]: the game's, 0 to 179, the set's new ones, or -1 for the map's; not 36, 45, 49 or 55 beside new ones";
     return ok;
 }
 

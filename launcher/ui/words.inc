@@ -658,6 +658,7 @@ W(L"Choose what this pile builds.", L"Scegli cosa costruisce questa pila.", L"El
 W(L"Missing: choose another", L"Manca: scegline un'altra", L"Falta: elige otra")
 W(L"New weapons: {0} of 4", L"Armi nuove: {0} di 4", L"Armas nuevas: {0} de 4")
 W(L"A battle has room for four new weapons. Take one out of another pile first.", L"Una battaglia ha posto per quattro armi nuove. Prima togline una da un'altra pila.", L"Una batalla tiene sitio para cuatro armas nuevas. Quita antes una de otro montón.")
+W(L"The pistol, the longbow, the paint gun and the snowball can't be in a set with new weapons.", L"La pistola, l'arco, lo spruzzatore e la palla di neve non possono stare in un set con armi nuove.", L"La pistola, el arco largo, el cañón de pintura y la bola de nieve no pueden estar en un set con armas nuevas.")
 W(L"Save the set", L"Salva il set", L"Guardar el set")
 W(L"Saved {0}. It is with the toys of your battles.", L"{0} salvato. Lo trovi fra i giocattoli delle battaglie.", L"{0} guardado. Está con los juguetes de tus batallas.")
 W(L"The game's", L"Quelli del gioco", L"Los del juego")
