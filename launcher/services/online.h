@@ -56,6 +56,7 @@ struct RoomView {
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms
     std::string code, error;
     std::string name[6]; // nicknames ("" = none chosen)
+    uint32_t kick[6] = {}; // the players that this host can put out of the room: their ids for "kick ID", 0 the others
     bool reg[6] = {};    // the match server knows that player as registered; else a guest
 };
 // BATTLE SELECT's choices as the game sends them (TBMAPS, TBTEXT): each map's records (battle type as the records
@@ -88,7 +89,7 @@ void room_battles_feed(const char* line); // a line as the game sends them, from
 int room_link_open();                 // a local port for the game; 0: none
 std::vector<std::string> room_link_args(int port); // the game's command line for it: unseen, the port, whose child it is
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
-void room_link_send(const char* cmd); // "start", "leave", "emote N"
+void room_link_send(const char* cmd); // "start", "leave", "kick ID", "emote N"
 void room_link_close();
 std::string room_bye();               // why the game's session ended, as it said ("": it did not)
 // the room's chat as the game passes it on (TBCHAT): who (0..5), kind (0 typed, 1 quick chat), the text (ASCII)

@@ -369,9 +369,12 @@ struct LobbyInfo {
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
+    bool can_kick = false;              // the host may put players out of the room (netplay_kick): the match server can do it
+    u32 id[6] = {};                     // the host: its players' own ids, 0 none
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
+void netplay_kick(u32 id);     // the host: that player (LobbyInfo.id) out of the waiting room, for good
 bool netplay_emote(int what);  // quick chat 1..4 (GG, WAIT, GO, THANKS); false: not in a room or a session
 bool netplay_chat(const char* text); // typed chat (printable ASCII, up to 80); false: not in a room or a session
 // what was said in the room or the session (typed and quick chat, this machine's too), oldest first, for the launcher:

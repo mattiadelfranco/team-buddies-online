@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- **The host can kick a player out of the room**: in the waiting room of the launcher, the X beside each player, which asks before it
+  does. Whoever is kicked is told so and can't come back to that room, and neither can anyone on the same internet connection.
+
 ### Changed
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.

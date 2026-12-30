@@ -198,6 +198,9 @@ the battle. After the battle (and its results) the game window goes away and the
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
 it; *Leave* ends the session.
 
+Until the match starts the host can kick a player out with the X beside them. That player can't come back to the room by its code, the
+list or Quick Match, and neither can anyone on the same internet connection. A match server that is too old for this shows no X.
+
 ### Waiting room
 
 A room opened with F9 or the command line has its waiting room in the game's window. It shows the room

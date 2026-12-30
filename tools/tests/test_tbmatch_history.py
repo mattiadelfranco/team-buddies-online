@@ -58,8 +58,9 @@ def pass_for(account, name):
 
 
 class Udp:
-    def __init__(self, port):
+    def __init__(self, port, ip="127.0.0.1"):
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.s.bind((ip, 0))
         self.s.connect(("127.0.0.1", port))
         self.s.settimeout(1)
 
@@ -74,8 +75,8 @@ class Udp:
 
 
 class Game(Udp):
-    def __init__(self, port, mode, code=b"\0" * 5):
-        super().__init__(port)
+    def __init__(self, port, mode, code=b"\0" * 5, ip="127.0.0.1"):
+        super().__init__(port, ip)
         self.ticket, self.seq = os.urandom(8), 0
         cookie = bytes(8)
         for _ in range(2):

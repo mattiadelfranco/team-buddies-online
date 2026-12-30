@@ -54,6 +54,10 @@
 //                        the room of a match that sends the server nothing else.
 //   BATTLES    maps server->s 54   as HISTORY: the battles that changed since the last one it had.
 //   BATTLES_PAGE s->maps server    those battles: see "history" below.
+//   HOST_CAN   s->c 19   answers the host's ABOUT: what this server does for a room's host (HostCan).
+//   KICK       c->s 39   host only: puts the player with this id (IDENT) out of the room, which it can't enter again: neither
+//                        its address nor, if it is registered, its account. Sent again until KICKED.
+//   KICKED     s->c 22   that player is out. The player itself hears ERROR KICKED, at once and whenever it asks again.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
@@ -63,7 +67,8 @@
 //   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
 //   BATTLE, BATTLES and BATTLES_PAGE too: an older server drops them, and an older game's matches have no battles.
 //   REF_TIMED_INPUTS too: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
-//   REF_OWN_TICK came last: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
+//   REF_OWN_TICK came later: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
+//   HOST_CAN, KICK and KICKED came last: an older server never says HOST_CAN (don't offer it then), an older game drops it.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -152,6 +157,9 @@ enum Type : uint8_t {
     T_BATTLE,
     T_BATTLES,
     T_BATTLES_PAGE,
+    T_HOST_CAN,
+    T_KICK,
+    T_KICKED,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -175,6 +183,7 @@ enum ErrorCode : uint8_t {
     ERR_NOT_HOST,        // START from a non-host
     ERR_NEED_PLAYERS,    // START with fewer than 2 members
     ERR_LOBBY_EXPIRED,   // the lobby never started in time: sent just before ERR_ROOM_CLOSED (older games skip it)
+    ERR_KICKED,          // the host put you out of that room (KICK), for good
 };
 
 #pragma pack(push, 1)
@@ -319,6 +328,28 @@ struct AboutReq {      // ABOUT: a MemberReq that carries it
     uint8_t slot;
     About about;
     uint64_t mac;
+};
+enum HostCan : uint8_t { HOST_CAN_KICK = 1 };
+struct HostCanDo {     // HOST_CAN
+    Header h;
+    uint64_t ticket;
+    uint32_t room;
+    uint8_t what;      // HostCan
+};
+struct KickReq {       // KICK: a MemberReq that carries it
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    uint32_t id;       // the player's, as its IDENT said it: a seat may be another's by the time this comes
+    uint64_t mac;
+};
+struct Kicked {
+    Header h;
+    uint64_t ticket;
+    uint32_t room;
+    uint32_t id;
 };
 // The match's battle now, or its last one while the players are in the menus.
 const int LEVEL_ID = 64;                    // the most characters of a custom level's id
@@ -651,6 +682,7 @@ static_assert(sizeof(Others) == 17, "wire size");
 static_assert(sizeof(About) == 15, "wire size");
 static_assert(sizeof(AboutReq) == 50, "wire size");
 static_assert(sizeof(RoomAbout) == 30, "wire size");
+static_assert(sizeof(HostCanDo) == 19 && sizeof(KickReq) == 39 && sizeof(Kicked) == 22, "wire size");
 static_assert(sizeof(ListAll) == 110, "wire size");
 static_assert(sizeof(RoomsAll) == 291, "wire size");
 static_assert(sizeof(RoomsAll) <= 3 * sizeof(ListAll), "amplification");
@@ -771,6 +803,8 @@ inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" =
     const char* region = code.compare(0, 4, "SLUS") == 0 ? "USA " : code.compare(0, 4, "SCES") == 0 ? "European " : "";
     return region + ("disc (" + code + ")");
 }
+// what a player whom the host put out of its room is told (ERR_KICKED); the launcher knows it by these words
+inline const char* const KICKED_WORDS = "The host kicked you out of this room: you can't come back to it.";
 // Why `mine` can't join a room whose host runs `host`, and what to do about it; same: SameFlags
 inline std::string about_mismatch(const About& mine, const About& host, uint8_t same) {
     if (!host.proto) { // a game from before About: 0.15.0 or older

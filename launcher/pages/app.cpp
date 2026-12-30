@@ -794,7 +794,10 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
     // 920 to 923: graphics_notice.cpp; 930 and 931: disc_question.cpp
-    ID_BACK_ASK = 924, ID_BACK_ASK_YES, ID_BACK_ASK_NO, // the pop-up that asks whether to go back to the match
+    ID_BACK_ASK = 924, // + 1 and 2, its answers: the pop-up that asks whether to go back to the match
+    ID_KICK_ASK = 927, // + 1 and 2: the one that asks whether to put a player out of the room
+    ID_KICK = 1300,    // + seat
+    ID_KICKED = 1310,  // + 1: the one that tells a player that the host put them out
     ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC, ID_MUSIC_VOLUME,                                                          // the footer's HD switch, the story's
 };
 
@@ -3489,7 +3492,19 @@ static void solo_section(Rc r, const RoomView& v) {
 }
 
 // The seats side by side, their buddies on the board's edge: name, who they are, how they are doing
-struct Seat { bool in = false, good = false; std::wstring name, tag, state; u32 tag_ink = 0; wchar_t glyph = 0; int stars = 0; };
+struct Seat {
+    bool in = false, good = false;
+    std::wstring name, tag, state;
+    u32 tag_ink = 0;
+    wchar_t glyph = 0;
+    int stars = 0;
+    uint32_t kick = 0; // the player's id where this host can put them out
+};
+static uint32_t s_kick_ask; // the player the host is asked about (kick_ask_draw), 0: none
+static bool can_kick(const RoomView& v, int seat) { return v.host && v.stage == 4 && v.slot[seat] > 0 && v.kick[seat] != 0; }
+static std::wstring player_shown(const RoomView& v, int seat) {
+    return v.name[seat].empty() ? TF(L"Player {0}", {std::to_wstring(seat + 1)}) : plat::from_utf8(v.name[seat]);
+}
 static std::vector<Seat> room_seats(const RoomView& v) {
     std::vector<Seat> all;
     if (v.solo) {
@@ -3515,7 +3530,8 @@ static std::vector<Seat> room_seats(const RoomView& v) {
         s.in = st > 0;
         s.stars = stars_shown(v, k);
         const bool named = s.in && !v.name[k].empty();
-        s.name = named ? plat::from_utf8(v.name[k]) : s.in ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : T(L"Free seat");
+        s.name = s.in ? player_shown(v, k) : T(L"Free seat");
+        if (can_kick(v, k)) s.kick = v.kick[k];
         if (named) s.tag = v.reg[k] ? T(L"Registered") : L"[GUEST]";
         s.tag_ink = v.reg[k] ? col::success : col::on_surface_variant;
         s.good = k == 0 || st == 3;
@@ -3536,6 +3552,15 @@ static void small_seat(Rc b, int team, const Seat& s) {
     }
     else text(std::to_wstring(team + 1), {middle - 15, b.y + 36, 30, 20}, F_LABEL, s.in ? col::on_surface : col::on_surface_variant, A_CENTER);
 }
+// The host's button on a player's seat, beside their buddy; `over`: the mouse is on it, and the seat says what it does
+static bool kick_button(int seat, Rc r, bool& over) {
+    using namespace ui;
+    over = hovered(r);
+    circle(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, kInk);
+    circle(r.x + r.w / 2, r.y + r.h / 2, r.w / 2 - 2, over ? col::error : col::surface);
+    icon(ic::close, r, over ? 0xFFFFFFFF : col::error);
+    return clicked(ID_KICK + seat, r);
+}
 static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
     using namespace ui;
     const int n = (int)seats.size();
@@ -3545,6 +3570,8 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const Rc b = {r.x + k * (w + gap), r.y, w, r.h};
         look::seat(b, k, s.in);
         look::buddy(s.in ? k : -1, {b.x, r.y - 62, b.w, 52}, shadow);
+        bool kicks = false;
+        if (s.kick && kick_button(k, {b.r() - 30, r.y - 44, 28, 28}, kicks)) s_kick_ask = s.kick;
         if (w < 84) { small_seat(b, k, s); continue; }
         const Font f = text_width(s.name, F_LABEL) <= w - 20 ? F_LABEL : F_LABEL_SMALL;
         if (!s.in) { text(s.name, {b.x + 15, b.y, w - 19, b.h}, f, col::on_surface_variant); continue; }
@@ -3552,6 +3579,10 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         text(s.name, {b.x + 15, y, w - 18, 20}, f, col::on_surface);
         if (!s.tag.empty()) text(s.tag, {b.x + 15, y + 18, w - 18, 17}, F_LABEL_SMALL, s.tag_ink);
         const float low = y + (s.tag.empty() ? 21 : 37);
+        if (kicks) {
+            text(T(L"Kick out"), {b.x + 15, low, w - 18, 20}, F_LABEL_SMALL, col::error);
+            continue;
+        }
         icon(s.glyph, {b.x + 13, low + 1, 18, 18}, s.good ? col::success : col::on_surface_variant);
         const float sw = w - 38 - (s.stars ? 44 : 0);
         std::wstring state = s.state;
@@ -3639,13 +3670,14 @@ static void back_ask_look() {
     if (s_back_ask) ui::close_popup();
 }
 static bool back_ask_shows() { return s_back_ask && !s_dlg && !s_game && !s_room; }
-static void back_ask_draw() {
+// A question on a board over the page, with its two answers, or only one when `no` is empty. id: the board's, its answers' are the next two
+enum AskAnswer { ASK_WAITS, ASK_YES, ASK_NO, ASK_CLOSED }; // CLOSED: Escape
+struct AskWords { std::wstring title, body, yes, no; };
+static AskAnswer ask_draw(int id, bool shows, const AskWords& words) {
     using namespace ui;
-    const bool shows = back_ask_shows();
-    const float t = anim(ID_BACK_ASK, shows ? 1.0f : 0.0f, shows ? 14.0f : 1000.0f);
-    if (!shows) return;
-    const std::wstring title = T(L"Go back to the match?"), yes = T(L"Go back"), no = T(L"Leave the match");
-    const std::wstring body = T(L"The game closed in the middle of an online match. Your place is kept for a few minutes: the game takes you back, and you go on from where the others are now.");
+    const float t = anim(id, shows ? 1.0f : 0.0f, shows ? 14.0f : 1000.0f);
+    if (!shows) return ASK_WAITS;
+    const auto& [title, body, yes, no] = words;
     const float pad = 24, width = std::min(520.0f, W - 48), inner = width - 2 * pad, body_h = text_height(body, F_BODY, inner);
     const float height = pad + 24 + 16 + 30 + 12 + body_h + 24 + 40 + pad;
     const Rc board = {std::round((W - width) / 2), std::round((H - height) / 2 + (1 - t) * 24), width, height};
@@ -3661,17 +3693,49 @@ static void back_ask_draw() {
     y += body_h + 24;
     const float yes_w = text_width(yes, F_LABEL) + 48, no_w = text_width(no, F_LABEL) + 24;
     const Rc yes_at = {board.r() - pad - yes_w, y, yes_w, 40}, no_at = {yes_at.x - 8 - no_w, y, no_w, 40};
-    const bool said_no = button_text(ID_BACK_ASK_NO, no_at, no);
-    const bool said_yes = button_filled(ID_BACK_ASK_YES, yes_at, yes);
+    const bool said_no = !no.empty() && button_text(id + 2, no_at, no);
+    const bool said_yes = button_filled(id + 1, yes_at, yes);
     modal_drawing(false);
-    if (!said_yes && !said_no && !in.escape) return;
+    if (!said_yes && !said_no && !in.escape) return ASK_WAITS;
+    request_frame();
+    return said_yes ? ASK_YES : said_no ? ASK_NO : ASK_CLOSED;
+}
+static void back_ask_draw() {
+    const AskAnswer answer = ask_draw(ID_BACK_ASK, back_ask_shows(), {T(L"Go back to the match?"),
+        T(L"The game closed in the middle of an online match. Your place is kept for a few minutes: the game takes you back, and you go on from where the others are now."),
+        T(L"Go back"), T(L"Leave the match")});
+    if (answer == ASK_WAITS) return;
     s_back_ask = false;
-    if (said_no) file_delete(match_file()); // Escape leaves it: the launcher asks again when it is opened again
-    if (said_yes) {
+    if (answer == ASK_NO) file_delete(match_file()); // Escape leaves it: the launcher asks again when it is opened again
+    if (answer == ASK_YES) {
         s_page = 3; // the room's page says how it goes
         online_go({"--rejoin"});
     }
-    request_frame();
+}
+
+// The pop-up that asks the host whether to put a player out of the room. It goes by itself when that player leaves or the match starts
+static int kick_ask_seat() { // -1: nobody to ask about
+    if (!s_kick_ask || !s_room || s_page != 3 || s_dlg) return -1;
+    for (int k = 0; k < 6; k++)
+        if (can_kick(s_rv, k) && s_rv.kick[k] == s_kick_ask) return k;
+    return -1;
+}
+static void kick_ask_draw() {
+    const int seat = kick_ask_seat();
+    if (seat < 0 && !s_dlg) s_kick_ask = 0;
+    const AskAnswer answer = ask_draw(ID_KICK_ASK, seat >= 0, {TF(L"Kick {0} out of the room?", {seat < 0 ? L"" : player_shown(s_rv, seat)}),
+        T(L"They can't come back to this room, and neither can anyone on the same internet connection. In a new room everyone is welcome again."),
+        T(L"Kick out"), T(L"Cancel")});
+    if (answer == ASK_WAITS) return;
+    if (answer == ASK_YES) room_link_send(("kick " + std::to_string(s_kick_ask)).c_str());
+    s_kick_ask = 0;
+}
+// The pop-up of a player whom the host put out, or who tried to come back
+static bool kicked_shows() { return s_room && s_page == 3 && s_rv.stage == 7 && s_rv.error == tbm::KICKED_WORDS && !s_dlg; }
+static void kicked_draw() {
+    if (ask_draw(ID_KICKED, kicked_shows(), {T(L"The host kicked you out"),
+            T(L"You can't come back to this room. You can join another one, or create your own."), T(L"Back to Online"), L""}) != ASK_WAITS)
+        room_leave();
 }
 
 // With the CD or without: asked until it is answered. The CD of an earlier version that can't be found stays in the settings: its
@@ -3793,7 +3857,7 @@ static void page_room() {
 }
 
 void app_char(wchar_t c) {
-    if (s_dlg || disc_question_shows()) return; // a pop-up is over the page
+    if (s_dlg || disc_question_shows() || s_kick_ask || kicked_shows()) return; // a pop-up is over the page
     if (s_set_open) { set_char(c); return; }
     if (s_page == 3 && s_room && !s_rv.solo) { // the room's chat (the game runs in the background meanwhile)
         if (!s_chat_on) return;
@@ -5292,7 +5356,7 @@ static void draw() {
     const bool asks = s_page == 6 && community_modal();
     if (!s_room) s_rv = solo_here() ? solo_view() : RoomView();
     if ((s_page == 3 || s_page == 5) && !s_game && !s_dlg && !disc_question_shows()) graphics_notice_battles();
-    ui::set_modal(s_dlg || disc_question_shows() || graphics_notice_shows() || back_ask_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
+    ui::set_modal(s_dlg || disc_question_shows() || graphics_notice_shows() || back_ask_shows() || kick_ask_seat() >= 0 || kicked_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -5321,6 +5385,8 @@ static void draw() {
     ui::modal_drawing(false);
     if (!s_dlg) graphics_notice();
     if (!graphics_notice_shows()) back_ask_draw();
+    kick_ask_draw();
+    kicked_draw();
     if (disc_question_shows()) disc_question();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
@@ -5375,7 +5441,11 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     s_rv.can_start = false;
     s_pick.stars[1] = 2;
     s_pick.stars[4] = 5;
+    for (int k = 1; k < 6; k++) s_rv.kick[k] = k;
     ui::snapshot(dir + L"launcher_room_host_six" + tail, draw, 2);
+    s_kick_ask = 4;
+    ui::snapshot(dir + L"launcher_room_kick" + tail, draw, 20);
+    s_kick_ask = 0;
     s_stars_open = true;
     ui::snapshot(dir + L"launcher_room_stars_six" + tail, draw, 2);
     s_stars_open = false;
@@ -5392,6 +5462,11 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     s_stars_open = false;
     s_rv.pick[0] = 0;
     ui::snapshot(dir + L"launcher_room_guest_wait" + tail, draw, 2);
+    s_rv.stage = 7;
+    s_rv.error = tbm::KICKED_WORDS;
+    ui::snapshot(dir + L"launcher_room_kicked" + tail, draw, 20);
+    s_rv.stage = 4;
+    s_rv.error.clear();
     s_rv.me = 0;
     s_rv.host = s_rv.between = true;
     s_rv.stage = 0;
@@ -6193,7 +6268,7 @@ void app_activated() {
 }
 
 void app_key_enter() {
-    if (s_set_open) return;
+    if (s_set_open || s_kick_ask || kicked_shows()) return;
     if (s_dlg || disc_question_shows()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
     if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
         if (s_chat_on) chat_send();
