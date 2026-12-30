@@ -25,6 +25,8 @@
 ### Fixed
 - The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.
 - Battles with many Buddies, planes and explosions are smoother: shadows are simpler where the ground is level, and marks and effects outside the picture are no longer drawn.
+- A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
+  helps PCs without a graphics card of their own most, above all with MSAA.
 - **Buddies that have lost their base go on the attack**: a computer's team without its base used to stand about and wave. Now they all go for
   the nearest enemies and their bases. Whoever has no weapon takes one from the ground if there is one near, and fights with bare hands
   if not. Your own team does the same while it builds by itself (*AUTO*).

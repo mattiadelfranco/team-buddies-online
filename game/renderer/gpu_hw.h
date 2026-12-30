@@ -20,7 +20,8 @@
 #include <unordered_map>
 #include <vector>
 
-constexpr int TARGET_WIDE = 1024, TARGET_HIGH = 512;   // of what the renderer draws in, in the game's dots
+constexpr int TARGET_WIDE = 640, TARGET_HIGH = 512;    // of what the renderer draws in, in the game's dots: two pictures (screen.h)
+constexpr int SHADERS_WIDE = 1024, SHADERS_HIGH = 512; // of what the shaders place their dots in (gpu.hlsl): the target is its left part
 
 struct HwVertex {
     float x, y, w;           // w: how far it is; the vertex shader multiplies the position by it
