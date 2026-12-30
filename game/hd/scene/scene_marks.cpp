@@ -5,6 +5,8 @@
 #include "game/hd/effects/mark_drawings.h"
 #include "game/battle/effects/marks.h"
 #include "game/platform/platform_common.h"
+#include <algorithm>
+#include <cmath>
 
 namespace scene {
 namespace {
@@ -73,6 +75,9 @@ void add_strips(u32 effect, const Mark& mark, const Watcher& watcher, Drawing& d
     const V3 at = place + to_eye * nearer;
     const float scale = 1 - nearer, aside = seen_effect::drawn_aside(effect, 0);
     const float down = (float)seen_effect::drawn_aside(effect, 1) / 2 / mark_drawings::A_ROW;   // it counts half as many rows as dots
+    float widest = std::max(mark.middle, 2 - mark.middle);   // from its place to the farthest of its strips
+    for (const Strip& strip : *mark.strips) widest = std::max({widest, -strip.left, strip.right});
+    if (watcher.misses_for_long(at, (widest * mark.size + std::fabs(aside) + std::fabs(down)) * scale)) return;
     const Watcher::Card card = watcher.card_along_picture();
     const auto corner = [&](float across, float below, const Strip& strip) {
         const V3 there = at + card.right * ((across * mark.size + aside) * scale) - card.up * (((below - mark.middle) * mark.size + down) * scale);

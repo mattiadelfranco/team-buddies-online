@@ -53,7 +53,6 @@ struct Frame {
 };
 
 const size_t MOST_DRAWN = 8192;   // in a frame; what comes after them is not in the pictures in between
-const float MAX_MOVE = 64;       // of the game's dots in a frame of it; anything faster is a cut, not motion
 const float AHEAD_MOST = 4;      // frame_rate_low_latency: so many dots at most something may be drawn past its place in the game
 
 // recording, finished at the last flip, newest shown, the one before, and the one before that (pictures
@@ -92,7 +91,7 @@ HdSeen seen_in(const Frame& frame, const Drawn& view, const HdWorldPlace& place)
 }
 
 struct Motion { float dx, dy; };   // how far something came since the frame before
-bool is_cut(float dx, float dy) { return std::fabs(dx) > MAX_MOVE || std::fabs(dy) > MAX_MOVE; }
+bool is_cut(float dx, float dy) { return std::fabs(dx) > MOST_MOVED || std::fabs(dy) > MOST_MOVED; }
 
 bool is_on_screen(const Frame& frame, const HdSeen& seen) { return seen.w > 0 && seen.x >= 0 && seen.y >= 0 && seen.x < frame.dw && seen.y < frame.dh; }
 
@@ -187,12 +186,12 @@ float distance_of(const Drawn& a, const Drawn& b) {
     if (b.kind == SHAPE) {
         constexpr size_t STEP = 7;             // not every corner
         float most = 0;
-        for (size_t k = 0; k < b.v.size() && most < MAX_MOVE; k += STEP) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
+        for (size_t k = 0; k < b.v.size() && most < MOST_MOVED; k += STEP) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
         return most;
     }
     constexpr float NEAREST = 16;
     const HdBodySeen &then = a.shown.seen[0], &now = b.shown.seen[0];
-    if (then.m[2][3] < NEAREST || now.m[2][3] < NEAREST) return MAX_MOVE;
+    if (then.m[2][3] < NEAREST || now.m[2][3] < NEAREST) return MOST_MOVED;
     const auto middle = [](const HdBodySeen& seen, int r) { return seen.screen[r] + seen.m[r][3] * seen.screen[2] / seen.m[2][3] * (r ? 1 : seen.screen[3]); };
     return std::hypot(middle(then, 0) - middle(now, 0), middle(then, 1) - middle(now, 1));
 }
@@ -210,7 +209,7 @@ void match_things(const Frame& A, Frame& B) {
             const Drawn& a = A.drawn[i];
             if (!may_be_same(a, b)) continue;
             const float far = distance_of(a, b);
-            if (far < MAX_MOVE) pairs.push_back({far, i, j});
+            if (far < MOST_MOVED) pairs.push_back({far, i, j});
         }
     }
     std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& p, const Pair& q) { return p.far < q.far; });

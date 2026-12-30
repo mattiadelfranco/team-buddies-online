@@ -147,6 +147,7 @@ struct Renderer {
 };
 
 // ------------------------------------------------------------------ frame interpolation (interp.cpp)
+constexpr float MOST_MOVED = 64; // of the game's dots in a frame of it; anything faster is a cut, not motion
 extern bool g_interp_on;     // what a frame draws is noted (frame_rate above the game's own)
 void interp_rec_black(int x, int y, int w, int h);
 void interp_rec_dark(int x, int y, int w, int h, u8 by, const GpuDrawState& st);
