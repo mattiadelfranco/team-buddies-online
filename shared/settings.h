@@ -113,6 +113,7 @@ struct Settings {
     bool launcher_fullscreen = false;       // the launcher over the whole screen (F11)
     int maps_order = MAPS_BY_CREATION; // how the launcher lists the player's maps
     bool launcher_music = true; // the launcher plays its song (its title bar's button)
+    int launcher_sounds = 60;   // percent, 0-100: the sounds of moving through the launcher, 0 none (Settings > Game)
     int launcher_music_volume = 50; // percent, 0-100: how loud, whatever the game's volume (its title bar's slider)
     std::string weapon_set;    // the weapon sets that are on (.tbweapons files, separated by ;: weapon_set.h); empty: the game's own
     std::string buddy_pack;    // a Buddy pack's file (.tbbuddy, buddy_pack.h): animations for the HD look; empty: the port's own Buddies

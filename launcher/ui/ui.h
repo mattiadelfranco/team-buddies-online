@@ -97,6 +97,10 @@ enum Move { MV_LEFT, MV_RIGHT, MV_UP, MV_DOWN, MV_NEXT, MV_PREV, MV_PAGE_UP, MV_
             MV_ERASE, MV_SPACE };
 void move(Move m);            // a key or a controller's button went down; acted on in the next frame
 bool selection_shows();       // the keys or a controller were used last
+// what happened since it was last asked that is worth a sound, with any device: the selection moved, a thing was chosen
+// (a click too), or back was pressed. The strongest of them
+enum Heard { HEARD_NOTHING, HEARD_MOVE, HEARD_BACK, HEARD_CHOSEN };
+Heard heard();
 void mouse_in_use();          // as if the mouse had moved: the selection shows no more (the snapshots)
 bool selected(int id);        // and it shows
 void select(int id);          // from the next frame on
@@ -153,6 +157,7 @@ bool type_enter();            // Enter; false: no field takes it (the selection 
 void pad_in_use(bool on);     // a controller was used last, not the keyboard (the mouse says so by itself)
 Rc keyboard();                // call after the dialogs: draws the on-screen keyboard while it is open; its board, w 0 closed
 bool keyboard_open();
+bool keyboard_has(wchar_t c); // the field it is open for takes this character
 void popups();                // call last: draws the open dropdown menu and handles its clicks
 // a dialog is up (say so every frame, before drawing): no widget takes input but those drawn between
 // modal_drawing(true) and modal_drawing(false)

@@ -94,6 +94,7 @@ PY
 
 echo "=== the launcher's words, in every language"
 "$PYTHON" -B tools/check_words.py || fail "launcher/ui/words.inc"
+"$PYTHON" -B tools/check_font_chars.py || fail "a character the launcher's fonts lack"
 
 if [ "$MODE" = fast ]; then
     [ "$FAILED" = 0 ] && echo "=== fast: ok" || echo "=== fast: FAILED"

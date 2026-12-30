@@ -47,9 +47,12 @@ TB_INCBIN(tb_font_icons, TB_FONT_DIR "/MaterialSymbols.ttf")
 #include "launcher/ui/art_files.inc"
 #undef ART
 ART_FILE(song, "../hd/music-menu.mp3")
+ART_FILE(sound_move, "art/sound_move.wav")
+ART_FILE(sound_choose, "art/sound_choose.wav")
+ART_FILE(sound_back, "art/sound_back.wav")
 #define ART(name) extern "C" const unsigned char tb_art_##name[], tb_art_end_##name[];
 #include "launcher/ui/art_files.inc"
-ART(song)
+ART(song) ART(sound_move) ART(sound_choose) ART(sound_back)
 #undef ART
 
 namespace ui {
@@ -495,7 +498,7 @@ void shutdown() {
 const unsigned char* detail::art_file(const char* name, size_t& size) {
 #define ART(n) if (!strcmp(name, #n)) { size = (size_t)(tb_art_end_##n - tb_art_##n); return tb_art_##n; }
 #include "launcher/ui/art_files.inc"
-    ART(song)
+    ART(song) ART(sound_move) ART(sound_choose) ART(sound_back)
 #undef ART
     return nullptr;
 }

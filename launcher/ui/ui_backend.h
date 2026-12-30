@@ -14,7 +14,7 @@ void snapshot_drawn(const std::wstring& png);
 // the backend's part of push_clip() and pop_clip(), which ui.cpp keeps count of
 void clip_push(Rc r);
 void clip_pop();
-// a picture of launcher/art, its PNG as built in, or "song", the launcher's MP3 (music.h); nullptr if there is none of that name
+// a picture of launcher/art, its PNG as built in, or "song", the launcher's MP3 (music.h), or a sound of sounds.h; nullptr if there is none of that name
 const unsigned char* art_file(const char* name, size_t& size);
 // ui.h's icon c in Material Symbols, 0 if it is none, and how much larger than its font's size it is drawn
 unsigned icon_glyph(unsigned c);

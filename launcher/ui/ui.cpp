@@ -173,6 +173,8 @@ void detail::snapshot_drawn(const std::wstring& png) {
     fprintf(stderr, "\n");
 }
 
+static int s_heard;                    // what this frame did that is worth a sound (Heard), the strongest
+
 // One waiting move, by what the frame before drew
 static void take_move() {
     s_chosen = s_adjust = 0;
@@ -209,6 +211,7 @@ void move(Move m) {
     if (s_moves.size() < 8) s_moves.push_back(m);
 }
 bool selection_shows() { return s_keys; }
+Heard heard() { const int h = s_heard; s_heard = 0; return (Heard)h; }
 void mouse_in_use() { s_keys = s_pad = false; }
 bool selected(int id) { return s_keys && s_selected == id; }
 void select(int id) { s_selected = id; }
@@ -273,7 +276,10 @@ void detail::frame_start(double dt, bool snap) {
     if ((in.mx >= 0 && (in.mx != s_last_mx || in.my != s_last_my)) || in.pressed || in.wheel != 0) s_keys = s_pad = false;
     s_last_mx = in.mx;
     s_last_my = in.my;
+    const int was = s_selected, cursor_was = s_pop.cursor;
     take_move();
+    if (in.escape) s_heard = std::max(s_heard, (int)HEARD_BACK);
+    else if (s_selected != was || s_pop.cursor != cursor_was || s_adjust) s_heard = std::max(s_heard, (int)HEARD_MOVE);
     if (s_kb && in.escape) { keyboard_close(); in.escape = false; } // Esc closes the keyboard alone
     typing_frame(false);
     if (!snap && s_pop.open && in.escape) s_pop.open = in.escape = false; // the menu alone, not the dialog it is in
@@ -353,9 +359,11 @@ bool clicked(int id, Rc r) {
     if (blocked()) return false;
     const Rc seen = inside(r, clip_now()); // of a list that scrolls, the part in its view
     if (!s_off && !s_pop.drawing && seen.w >= std::min(r.w, 8.0f) && seen.h >= std::min(r.h, 8.0f)) s_offers.push_back({id, r, clip_now(), s_group});
-    if (s_chosen == id) { s_chosen = 0; request_frame(); return true; }
+    if (s_chosen == id) { s_chosen = 0; s_heard = HEARD_CHOSEN; request_frame(); return true; }
     if (in.pressed && seen.in(in.mx, in.my)) s_active = id;
-    return in.released && s_active == id && seen.in(in.mx, in.my);
+    const bool done = in.released && s_active == id && seen.in(in.mx, in.my);
+    if (done) s_heard = HEARD_CHOSEN;
+    return done;
 }
 
 bool held(int id) { return s_active == id && in.down; }
@@ -702,6 +710,7 @@ void type_char(wchar_t c) {
 }
 void pad_in_use(bool on) { s_pad = on; }
 bool keyboard_open() { return s_kb != 0; }
+bool keyboard_has(wchar_t c) { return s_kb && takes(s_kb_how, c); }
 static void keyboard_close() {
     s_kb = 0;
     s_kb_left = true;

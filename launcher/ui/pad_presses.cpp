@@ -4,7 +4,8 @@
 
 namespace {
 std::vector<SDL_Gamepad*> s_pads;
-int s_count = -1;            // how many controllers there were at the last look
+std::vector<SDL_JoystickID> s_ids; // the controllers there were at the last look
+bool s_looked;
 unsigned s_held = ~0u;       // PadPress bits held then
 Uint64 s_since[PAD_PRESSES]; // when each went down, or last repeated
 bool s_repeating[PAD_PRESSES];
@@ -18,7 +19,8 @@ bool repeats(int press) { return press <= PAD_DOWN || press == PAD_SCROLL_UP || 
 void forget() {
     for (SDL_Gamepad* g : s_pads) SDL_CloseGamepad(g);
     s_pads.clear();
-    s_count = -1;
+    s_ids.clear();
+    s_looked = false;
     s_held = ~0u;
 }
 
@@ -54,17 +56,32 @@ PadLook look_of(SDL_Gamepad* g) {
 }
 } // namespace
 
+bool pads_here() { return SDL_WasInit(SDL_INIT_GAMEPAD) != 0; }
+
+void pads_have(bool here) {
+    if (here == pads_here()) return;
+    if (here) {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    } else {
+        forget(); // before SDL closes them itself: what is kept here would be of no controller
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    }
+}
+
 void pad_presses(std::vector<PadPress>& out) {
-    if (!SDL_WasInit(SDL_INIT_GAMEPAD)) { forget(); return; } // the game has them
+    if (!pads_here()) return; // the game has them
     SDL_UpdateGamepads();
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     if (!ids) return;
-    if (count != s_count) { // the first look, or one came or went: open them (again)
+    const std::vector<SDL_JoystickID> now_ids(ids, ids + count);
+    if (!s_looked || now_ids != s_ids) { // the first look, or one came or went: open them (again)
         forget();
         for (int i = 0; i < count; i++)
             if (SDL_Gamepad* g = SDL_OpenGamepad(ids[i])) s_pads.push_back(g);
-        s_count = count;
+        s_ids = now_ids;
+        s_looked = true;
     }
     SDL_free(ids);
     unsigned held = 0;
