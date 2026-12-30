@@ -15,6 +15,10 @@
 - Story settings: the texture filter that uses a neural network says that it runs on this PC and sends nothing.
 - A Community map shared from 0.19 can be downloaded with 0.20 only once its author has updated it, with the disc too. Until then it is in the list and says so.
 
+### Fixed
+- The framerate no longer drops when many planes, tanks or Buddies that hide are in sight: they look the same and cost the graphics card much less.
+- Battles with many Buddies, planes and explosions are smoother: shadows are simpler where the ground is level, and marks and effects outside the picture are no longer drawn.
+
 ## 0.20.0-beta1 - 2026-12-30
 
 ### Added

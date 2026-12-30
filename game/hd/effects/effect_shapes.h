@@ -44,6 +44,7 @@ public:
     float across() const;                          // how many of the picture's dots across are as long as one of them down
     // Nothing of a square card at `at` that faces the watcher and reaches `reach` from its middle is in the picture
     bool misses(V3 at, float reach) const;
+    bool misses_for_long(V3 at, float reach) const { return misses(at, reach + lines(at, MOST_MOVED)); }   // and it cannot come into the picture in a frame, or have just left it
     // How a picture there lies: to its right and upwards as it is seen, turned by an angle the other way round from a clock
     struct Card { V3 right, up; };
     Card card_at(V3 at, float turned = 0) const;

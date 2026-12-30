@@ -29,7 +29,7 @@ struct HdCard {
         bool mixed; int mode; float over; // MODEL: as HwBatch's Run
         struct Moved { float x, y, unused[2]; } moved; // MODEL: gpu.hlsl's Model
         u32 pic, body;                   // BODY: hd_buddy_pic(), SOLID: HdSolid::id; and its place among bodies
-        HdDeep deep; int thing;          // GpuDrawState's
+        HdDeep deep; int thing, half;    // GpuDrawState's
         bool whole;                      // GROUND: its shapes cover all of the triangle
         bool fixed, picture;             // SOLID: its corners are the solid's own `order`, not among these here; it has the backdrop's picture
         enum Own : u8 { NOT_OWN, OWN_OUTLINE, OWN_FACES, OWN_NEAR_FACES, OWN_PAINT } own; // SOLID: of a solid with a picture of its own, which writes how far it is as it is drawn; NEAR: HdSolid::one_sided; PAINT: HdSolid::painted, which does not write it

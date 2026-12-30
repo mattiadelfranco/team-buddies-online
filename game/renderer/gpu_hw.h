@@ -79,11 +79,11 @@ struct HwRenderer : Renderer {
     float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model);
                                          // < 0: what is there times its colour, for an opacity of each corner's own (mode BLEND_TIMES)
     HdDeep batch_deep = DEEP_OFF;       // GpuDrawState's
-    int batch_thing = 0;
+    int batch_thing = 0, batch_half = 0;
     using Picture = std::shared_ptr<const HdPicture>;
     Picture batch_picture;              // of hd_pictured(); null: the batch has none of the HD look's
     int things = 0;                     // the last number given to a thing here (hd_as_one)
-    struct Run { size_t from; bool mixed; int mode; float over; HwRect scissor; HdDeep deep; int thing; Picture picture; }; // a renderer that draws several in one pass (joins()): the
+    struct Run { size_t from; bool mixed; int mode; float over; HwRect scissor; HdDeep deep; int thing, half; Picture picture; }; // a renderer that draws several in one pass (joins()): the
     std::vector<Run> runs; // batch's parts before the current one, which starts at run_from
     size_t run_from = 0;
     virtual bool joins() const { return false; }
@@ -101,8 +101,6 @@ struct HwRenderer : Renderer {
     virtual void create_targets(int scale, int samples) = 0; // sets S, MS, want_s, want_ms
     virtual void move_targets(int scale, int samples) = 0; // the same while the game runs: what the old ones show goes into the new
     virtual void fill_rect(int x, int y, int w, int h, const float* col) = 0;
-    virtual void veil_save(int x, int y, int w, int h) = 0; // the target drawn into, there, is kept
-    virtual void veil_mix(int x, int y, int w, int h) = 0;  // half of what was kept over what is there now
 
     // the resolution or the sample count changed since the targets were made
     bool targets_stale() const {
@@ -127,18 +125,21 @@ struct HwRenderer : Renderer {
         const int mode = next_over > 0 ? MIX_ADD : next_over < 0 ? BLEND_TIMES : st.mix;
         const HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
         const bool is_mixed_otherwise = mixed != batch_mixed || (mixed && (mode != batch_mode || next_over != batch_over));
-        if (!is_mixed_otherwise && !memcmp(&sc, &batch_scissor, sizeof sc) && st.hd_deep == batch_deep && st.hd_thing == batch_thing &&
+        if (!is_mixed_otherwise && !memcmp(&sc, &batch_scissor, sizeof sc) && st.hd_deep == batch_deep && st.hd_thing == batch_thing && st.hd_half == batch_half &&
             picture == batch_picture && batch.size() <= 600000) return;
         if (!joins() || batch.size() > 600000) flush();
-        else if (batch.size() > run_from) { runs.push_back({run_from, batch_mixed, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing, batch_picture}); run_from = batch.size(); }
+        else if (batch.size() > run_from) { end_run(); run_from = batch.size(); }
         batch_mixed = mixed;
         batch_mode = mode;
         batch_over = next_over;
         batch_scissor = sc;
         batch_deep = st.hd_deep;
         batch_thing = st.hd_thing;
+        batch_half = st.hd_half;
         batch_picture = picture;
     }
+
+    void end_run() { runs.push_back({run_from, batch_mixed, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing, batch_half, batch_picture}); }
 
     static u32 opaque(u8 r, u8 g, u8 b) { return r | (g << 8) | (b << 16) | 0xFF000000u; }
 
@@ -214,7 +215,7 @@ struct HwRenderer : Renderer {
         HdCard::Draw d = {};
         d.how = how;
         d.before = batch.size();
-        d.deep = batch_deep; d.thing = batch_thing;
+        d.deep = batch_deep; d.thing = batch_thing; d.half = batch_half;
         d.x0 = batch_scissor.x0; d.y0 = batch_scissor.y0; d.x1 = batch_scissor.x1; d.y1 = batch_scissor.y1;
         card.draws.push_back(d);
         return card.draws.back();
@@ -370,7 +371,7 @@ struct HwRenderer : Renderer {
         card.models.resize(first + n);
         const HwRect& c = batch_scissor;
         HdCard::Draw* l = card.draws.empty() ? nullptr : &card.draws.back();
-        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->mixed == batch_mixed && l->deep == batch_deep && l->thing == batch_thing &&
+        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->mixed == batch_mixed && l->deep == batch_deep && l->thing == batch_thing && l->half == batch_half &&
             (!l->mixed || (l->mode == batch_mode && l->over == batch_over)) && !memcmp(&l->moved, &moved, sizeof moved)) l->n += (u32)n; // more of what came just before
         else {
             HdCard::Draw& d = card_among(HdCard::MODEL);
@@ -556,14 +557,6 @@ struct HwRenderer : Renderer {
         batch_back = true;
         flush();
         batch_back = false;
-    }
-
-    void hd_veil(bool begin, const GpuDrawState& st) override {
-        const int x0 = std::max<int>(st.clip_x1, tox / S), y0 = std::max<int>(st.clip_y1, toy / S), w = std::min<int>(st.clip_x2, 1023) + 1 - x0, h = std::min<int>(st.clip_y2, 511) + 1 - y0;
-        if (w <= 0 || h <= 0) return;
-        flush();
-        if (!begin) { veil_mix(x0, y0, w, h); return; }
-        veil_save(x0, y0, w, h);
     }
 
     // ------------------------------------------------------------ plain parts of a picture
