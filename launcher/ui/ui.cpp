@@ -2,8 +2,13 @@
 // backend (ui_d2d.cpp: Direct2D on Windows; ui_soft.cpp: software drawing on Linux).
 #include "ui_backend.h"
 #include "look.h"
+#include "words.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
@@ -47,6 +52,9 @@ static bool s_off;                // selection_off()
 static bool s_has_stray;
 static Move s_stray;
 static float s_last_mx = -1, s_last_my = -1;
+static bool s_pad;                // pad_in_use()
+static int s_kb;                  // the text_field() the on-screen keyboard is open for, 0 closed
+static void keyboard_close();
 
 static Rc inside(Rc a, Rc b) {
     const float x = std::max(a.x, b.x), y = std::max(a.y, b.y);
@@ -81,7 +89,9 @@ static int nearest(const std::vector<Offer>& list, const Offer& from, Move m) {
         const float gap = across ? std::max(o.r.x - from.r.r(), from.r.x - o.r.r()) : std::max(o.r.y - from.r.b(), from.r.y - o.r.b());
         const float side = across ? std::max(o.r.y - from.r.b(), from.r.y - o.r.b()) : std::max(o.r.x - from.r.r(), from.r.x - o.r.r());
         const float middles = across ? std::fabs((o.r.y + o.r.h / 2) - (from.r.y + from.r.h / 2)) : std::fabs((o.r.x + o.r.w / 2) - (from.r.x + from.r.w / 2));
-        if (gap < -0.5f * std::min(across ? o.r.w : o.r.h, across ? from.r.w : from.r.h)) continue; // over each other: not that way
+        // a button on a larger one (the cross of a key's slot) is reached from it, and it from the button
+        const bool on_it = (inside(o.r, from.r).w == o.r.w && inside(o.r, from.r).h == o.r.h) || (inside(o.r, from.r).w == from.r.w && inside(o.r, from.r).h == from.r.h);
+        if (!on_it && gap < -0.5f * std::min(across ? o.r.w : o.r.h, across ? from.r.w : from.r.h)) continue; // over each other: not that way
         const float score = std::max(gap, 0.0f) + 4 * std::max(side, 0.0f) + 0.15f * middles + 0.01f * along;
         if (!best || score < best_score) { best = o.id; best_score = score; }
     }
@@ -102,6 +112,66 @@ static int in_reading_order(const std::vector<Offer>& list, int from, int step) 
 }
 static void popup_move(Move m);
 static bool blocked();
+static void typing_frame(bool end);
+
+// Test harness. Of what the last frame offered (the top dialog's, as frame_finish() left it), how many the arrows never
+// reach from where the selection starts; one that its list cuts is reached with another of that list, which scrolls to it
+int unreachable(std::vector<Rc>* which, int* of) {
+    std::vector<Offer> list = s_offers;
+    std::vector<int> cut; // by the list they are in: only the part in sight counts, the rest may be under something else
+    for (Offer& o : list) {
+        const Rc seen = inside(o.r, o.clip);
+        if (seen.w != o.r.w || seen.h != o.r.h) cut.push_back(o.id);
+        o.r = seen;
+    }
+    if (which) which->clear();
+    if (of) *of = (int)list.size();
+    if (list.empty()) return 0;
+    const int start = offer_of(list, s_selected) ? s_selected : offer_of(list, s_first) ? s_first : in_reading_order(list, 0, 1);
+    std::vector<int> reached{start};
+    const auto is_reached = [&](int id) { return std::find(reached.begin(), reached.end(), id) != reached.end(); };
+    for (size_t i = 0; i < reached.size(); i++) {
+        const Offer& from = *offer_of(list, reached[i]);
+        const bool adjusts = std::find(s_adjustable.begin(), s_adjustable.end(), from.id) != s_adjustable.end(); // left and right change it
+        for (Move m : {MV_LEFT, MV_RIGHT, MV_UP, MV_DOWN}) {
+            if (adjusts && (m == MV_LEFT || m == MV_RIGHT)) continue;
+            const int to = nearest(list, from, m);
+            if (to && !is_reached(to)) reached.push_back(to);
+        }
+        if (i + 1 < reached.size()) continue;
+        for (const Offer& o : list) { // nothing more by the arrows alone: those a list will scroll to
+            if (is_reached(o.id) || std::find(cut.begin(), cut.end(), o.id) == cut.end()) continue;
+            for (const Offer& other : list)
+                if (is_reached(other.id) && other.clip.x == o.clip.x && other.clip.y == o.clip.y && other.clip.w == o.clip.w && other.clip.h == o.clip.h) {
+                    reached.push_back(o.id);
+                    break;
+                }
+        }
+    }
+    if (which)
+        for (const Offer& o : list)
+            if (!is_reached(o.id)) which->push_back(o.r);
+    return (int)(list.size() - reached.size());
+}
+// TB_LAUNCHER_REACH=1: each picture of the harness is also checked, and a screen with something out of reach is a line on stderr
+static bool s_reach_failed;
+bool reach_failed() { return s_reach_failed; }
+void detail::snapshot_drawn(const std::wstring& png) {
+    const char* on = getenv("TB_LAUNCHER_REACH");
+    if (!on || *on != '1') return;
+    std::string name;
+    for (wchar_t c : png.substr(png.find_last_of(L"/\\") + 1)) name += (char)c;
+    if (s_pop.open) { fprintf(stderr, "reach: %s: a menu is open, not checked\n", name.c_str()); return; }
+    std::vector<Rc> which;
+    int of = 0;
+    const int n = unreachable(&which, &of);
+    if (!of) fprintf(stderr, "reach: %s: nothing to select\n", name.c_str());
+    if (!n) return;
+    s_reach_failed = true;
+    fprintf(stderr, "unreachable: %s: %d of %d", name.c_str(), n, of);
+    for (const Rc& r : which) fprintf(stderr, " [%d,%d %dx%d]", (int)r.x, (int)r.y, (int)r.w, (int)r.h);
+    fprintf(stderr, "\n");
+}
 
 // One waiting move, by what the frame before drew
 static void take_move() {
@@ -111,7 +181,9 @@ static void take_move() {
     const Move m = s_moves.front();
     s_moves.erase(s_moves.begin());
     if (!s_moves.empty()) s_again = true;
+    if (m == MV_BACK && s_kb) { keyboard_close(); return; } // its text stays
     if (m == MV_BACK) { in.escape = true; return; }
+    if (m == MV_ERASE || m == MV_SPACE) { if (s_kb) type_char(m == MV_ERASE ? L'\b' : L' '); return; }
     if (s_pop.open) { popup_move(m); return; }
     if (m == MV_MAIN) { s_chosen = s_main_before; return; }
     if (m == MV_SCROLL_UP || m == MV_SCROLL_DOWN) { s_has_stray = true; s_stray = m; return; }
@@ -137,6 +209,7 @@ void move(Move m) {
     if (s_moves.size() < 8) s_moves.push_back(m);
 }
 bool selection_shows() { return s_keys; }
+void mouse_in_use() { s_keys = s_pad = false; }
 bool selected(int id) { return s_keys && s_selected == id; }
 void select(int id) { s_selected = id; }
 void select_first(int id) { s_first = id; }
@@ -197,10 +270,12 @@ void detail::frame_start(double dt, bool snap) {
     s_dt = dt;
     s_animating = s_again = false;
     // the mouse moved, pressed or turned its wheel: it is the one in use
-    if ((in.mx >= 0 && (in.mx != s_last_mx || in.my != s_last_my)) || in.pressed || in.wheel != 0) s_keys = false;
+    if ((in.mx >= 0 && (in.mx != s_last_mx || in.my != s_last_my)) || in.pressed || in.wheel != 0) s_keys = s_pad = false;
     s_last_mx = in.mx;
     s_last_my = in.my;
     take_move();
+    if (s_kb && in.escape) { keyboard_close(); in.escape = false; } // Esc closes the keyboard alone
+    typing_frame(false);
     if (!snap && s_pop.open && in.escape) s_pop.open = in.escape = false; // the menu alone, not the dialog it is in
     s_offers.clear();
     s_adjustable.clear();
@@ -223,6 +298,7 @@ bool detail::frame_finish() {
         s_main_before = offer_of(s_offers, s_main) ? s_main : 0;
         s_adjustable_before = s_adjustable;
     }
+    typing_frame(true);
     if (in.released) s_active = 0;
     in.pressed = in.released = in.enter = in.escape = false;
     in.wheel = 0;
@@ -262,8 +338,10 @@ void modal_drawing(bool on) {
     s_group = on ? ++s_groups : 0;
 }
 
+static bool s_kb_drawing;
 static bool blocked() {
     if (s_pop.open) return !s_pop.drawing; // the open menu is over everything, a dialog's own too
+    if (s_kb) return !s_kb_drawing;        // and so is the on-screen keyboard
     return s_modal && !s_modal_drawing;
 }
 
@@ -562,5 +640,252 @@ bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled) {
     circle(x, cy, 12, col::alpha(kInk, alpha));
     circle(x, cy, 10, enabled && (hovered(hit) || held(id)) ? 0xFFFFC75C : col::primary);
     return changed;
+}
+
+// ---------------------------------------------------------------- typing (ui.h)
+static int s_typing;                  // the text_field() typed in, 0 none
+static bool s_typing_seen;            // it was drawn this frame
+static bool s_typing_always;          // it is one that needs no choosing
+static std::vector<wchar_t> s_typed;  // waiting for it: letters, '\b' erases, '\r' is Enter
+static std::wstring s_phrase;         // waiting to be all of its text
+static bool s_has_phrase;
+static bool s_kb_left;                // the keyboard was closed: a field that had to be chosen is typed in no more
+static int s_kb_page;                 // 0 small letters, 1 capitals, 2 signs
+static Field s_kb_how;                // the field's, as it was drawn last
+static std::wstring s_kb_text;
+enum { ID_KB = 0x7FFD0000, ID_KB_SHIFT = ID_KB + 0x100, ID_KB_SIGNS, ID_KB_SPACE, ID_KB_ERASE, ID_KB_DONE, ID_KB_PHRASE = ID_KB + 0x200 };
+
+static wchar_t capital(wchar_t c) { return c >= L'a' && c <= L'z' ? (wchar_t)(c - 32) : c; }
+static bool takes(const Field& how, wchar_t c) {
+    if (how.alphabet) return c > 0 && c < 128 && strchr(how.alphabet, (char)c);
+    return (c >= L' ' && c <= L'~') || (how.latin && c > 0xA0 && c <= 0xFF && c != 0xAD);
+}
+static std::wstring wide(const std::string& value) { // UTF-8 of two bytes at most
+    std::wstring w;
+    for (size_t i = 0; i < value.size(); i++) {
+        const unsigned char b = (unsigned char)value[i];
+        if (b < 0x80) w += (wchar_t)b;
+        else if ((b & 0xE0) == 0xC0 && i + 1 < value.size()) w += (wchar_t)((b & 0x1F) << 6 | ((unsigned char)value[++i] & 0x3F));
+        else if ((b & 0xC0) != 0x80) w += L'?';
+    }
+    return w;
+}
+// The letter at the end of the text; false: not one the field takes, no room, or a space before anything else
+static bool field_add(std::string& value, const Field& how, wchar_t c) {
+    if (c == 0x2019) c = L'\''; // the apostrophe that phones and Macs write
+    if (how.upper) c = capital(c);
+    if (!takes(how, c) || (int)wide(value).size() >= how.most || (c == L' ' && value.empty())) return false;
+    if (c < 0x80) value += (char)c;
+    else {
+        value += (char)(0xC0 | c >> 6);
+        value += (char)(0x80 | (c & 0x3F));
+    }
+    return true;
+}
+static void field_drop(std::string& value) {
+    while (!value.empty() && ((unsigned char)value.back() & 0xC0) == 0x80) value.pop_back();
+    if (!value.empty()) value.pop_back();
+}
+
+bool typing() { return s_typing != 0; }
+void type_in(int id) {
+    s_typing = id;
+    s_kb = 0;
+    s_kb_left = s_has_phrase = false;
+    s_typed.clear();
+    if (id) s_selected = id;
+}
+void type_char(wchar_t c) {
+    if (c != L'\b' && (c < L' ' || c == 0x7F)) return; // Windows gives Enter, Tab and Esc as characters too
+    if (s_typing && s_typed.size() < 64) s_typed.push_back(c);
+    request_frame();
+}
+void pad_in_use(bool on) { s_pad = on; }
+bool keyboard_open() { return s_kb != 0; }
+static void keyboard_close() {
+    s_kb = 0;
+    s_kb_left = true;
+    request_frame();
+}
+static void keyboard_done() { // as Enter on the field
+    s_typed.push_back(L'\r');
+    keyboard_close();
+}
+bool type_enter() {
+    if (!s_typing) return false;
+    if (s_kb) { keyboard_done(); return true; }
+    if (s_typing_always && s_keys && s_selected != s_typing) return false; // Enter is a press of what is selected
+    s_typed.push_back(L'\r');
+    return true;
+}
+// A field that is drawn no more is not typed in
+static void typing_frame(bool end) {
+    if (end && s_typing && !s_typing_seen) type_in(0);
+    if (end && !s_typing) s_typed.clear();
+    s_typing_seen = false;
+}
+
+int text_field(int id, Rc r, std::string& value, const Field& how) {
+    const bool can = how.enabled && !(s_modal && !s_modal_drawing); // not under a dialog
+    if (s_typing == id && !can) type_in(0);
+    if (can && clicked(id, r)) {
+        type_in(id);
+        if (s_pad) { // no keys at hand: the ones on the screen
+            s_kb = id;
+            s_kb_page = 0;
+        }
+        request_frame();
+    }
+    if (can && how.always && !s_typing) s_typing = id;
+    // one that was chosen is left by a press elsewhere, or when the selection goes away from it
+    if (s_typing == id && !how.always && !s_kb && !s_kb_left &&
+        ((in.pressed && !inside(r, clip_now()).in(in.mx, in.my)) || (s_keys && s_selected != id))) type_in(0);
+    int did = 0;
+    if (s_typing == id) {
+        s_typing_seen = true;
+        s_typing_always = how.always;
+        if (s_has_phrase) {
+            value.clear();
+            for (const wchar_t c : s_phrase) field_add(value, how, c);
+            did |= TYPED;
+        }
+        for (const wchar_t c : s_typed) {
+            if (c == L'\r') did |= ENTERED;
+            else if (c == L'\b') { if (!value.empty()) { field_drop(value); did |= TYPED; } }
+            else if (field_add(value, how, c)) did |= TYPED;
+        }
+        if ((did & TYPED) && s_keys && !s_kb && !s_kb_left) s_selected = id; // the ring comes to what is typed in
+        s_typed.clear();
+        s_has_phrase = false;
+        if (s_kb_left && !s_kb) { // the keyboard went: so does the typing, if the field is not one always typed in
+            s_kb_left = false;
+            if (!how.always) s_typing = 0;
+        }
+        if (did) request_frame();
+    }
+    const bool lit = s_typing == id;
+    const std::wstring w = wide(value);
+    if (s_kb == id) { s_kb_how = how; s_kb_text = w; }
+    if (how.cells > 0) {
+        const float bw = (r.w - (how.cells - 1) * 3) / how.cells;
+        for (int i = 0; i < how.cells; i++) {
+            const Rc k = {r.x + i * (bw + 3), r.y, bw, r.h};
+            look::field(k, lit && (int)w.size() == i, 8);
+            if (i < (int)w.size()) text(std::wstring(1, w[(size_t)i]), k, F_HEAD, col::on_surface, A_CENTER);
+        }
+        return did;
+    }
+    look::field(r, lit);
+    const bool typed = !w.empty() || lit;
+    std::wstring line = typed ? w + (lit ? L"|" : L"") : how.hint;
+    const float room = r.w - how.left - how.right;
+    while (typed && line.size() > 1 && text_width(line, F_BODY) > room) line.erase(0, 1); // its end shows
+    text(line, {r.x + how.left, r.y, room, r.h}, F_BODY, typed ? (how.ink ? how.ink : col::on_surface) : (how.hint_ink ? how.hint_ink : col::on_surface_variant));
+    return did;
+}
+
+// ---------------------------------------------------------------- the on-screen keyboard
+// Its rows of letters, only those the field takes. shift, signs: it has those keys (a few signs are with the letters)
+static std::vector<std::wstring> keyboard_rows(const Field& how, int page, bool& shift, bool& signs) {
+    static const wchar_t* const k_letters[] = {L"1234567890", L"qwertyuiop", L"asdfghjkl'", L"zxcvbnm,.?"};
+    static const wchar_t k_signs[] = L"!\"#$%&()*+-_/:;<=>@~[]{}\\^`|\u00BF\u00A1\u00E0\u00E8\u00E9\u00EC\u00F2\u00F9\u00F1\u00E7\u00FC\u00F6";
+    shift = !how.upper && takes(how, L'a') && takes(how, L'A');
+    std::wstring more;
+    for (const wchar_t* c = k_signs; *c; c++)
+        if (takes(how, *c)) more += *c;
+    std::vector<std::wstring> rows;
+    for (const wchar_t* row : k_letters) {
+        std::wstring keys;
+        for (const wchar_t* c = row; *c; c++) {
+            const wchar_t k = how.upper || (shift && page == 1) ? capital(*c) : *c;
+            if (takes(how, k)) keys += k;
+        }
+        if (!keys.empty()) rows.push_back(keys);
+    }
+    if (rows.empty()) rows.push_back(L"");
+    signs = rows.back().size() + more.size() > 10;
+    if (!signs) rows.back() += more;
+    else if (page == 2) {
+        rows.clear();
+        for (size_t i = 0; i < more.size(); i += 10) rows.push_back(more.substr(i, 10));
+    }
+    return rows;
+}
+
+Rc keyboard() {
+    if (!s_kb) return {};
+    if (s_typing != s_kb || s_pop.open) { s_kb = 0; return {}; }
+    const Field& how = s_kb_how;
+    bool shift = false, signs = false;
+    if (s_kb_page == 2) keyboard_rows(how, 0, shift, signs);
+    if (s_kb_page == 2 && !signs) s_kb_page = 0;
+    const std::vector<std::wstring> rows = keyboard_rows(how, s_kb_page, shift, signs);
+    const float key_h = 56, gap = 6, pad = 20, show_h = 60;
+    const float pw = std::min(W - 32, 940.0f), kw = (pw - 2 * pad - 9 * gap) / 10;
+    const bool phrases = !how.phrases.empty();
+    const float ph = pad + show_h + 14 + (phrases ? key_h + 14 : 0) + (float)(rows.size() + 1) * (key_h + gap) - gap + pad;
+    const Rc p = {(W - pw) / 2, std::max(8.0f, H - ph - 28), pw, ph};
+    s_kb_drawing = true;
+    s_group = ++s_groups;
+    look::use_board();
+    look::scrim();
+    look::board(p, 20);
+    // what is being typed, large
+    const Rc show = {p.x + pad, p.y + pad, pw - 2 * pad, show_h};
+    look::field(show, true, 12);
+    std::wstring line = s_kb_text + L"|";
+    while (line.size() > 1 && text_width(line, F_TITLE_LARGE) > show.w - 36) line.erase(0, 1);
+    text(line, {show.x + 18, show.y, show.w - 36, show.h}, F_TITLE_LARGE, col::on_surface);
+    if (s_kb_text.empty() && !how.hint.empty()) text(how.hint, {show.x + 30, show.y, show.w - 48, show.h}, F_TITLE, col::on_surface_variant);
+    float y = show.b() + 14;
+    if (phrases) {
+        const int n = (int)how.phrases.size();
+        const float w = (pw - 2 * pad - (n - 1) * gap) / n;
+        for (int i = 0; i < n; i++)
+            if (button_tonal(ID_KB_PHRASE + i, {p.x + pad + i * (w + gap), y, w, key_h}, how.phrases[(size_t)i])) {
+                s_phrase = how.phrases[(size_t)i];
+                s_has_phrase = true;
+                keyboard_done();
+            }
+        y += key_h + 14;
+    }
+    int first = 0;
+    for (const std::wstring& row : rows) {
+        float x = p.x + (pw - ((float)row.size() * (kw + gap) - gap)) / 2;
+        for (const wchar_t c : row) {
+            if (!first) first = ID_KB + (int)c;
+            if (button(ID_KB + (int)c, {x, y, kw, key_h}, std::wstring(1, c), 0, true, 0xFFFFFFFF, 0xFFCBB27A, 0xFF1C1406, true)) type_char(c);
+            x += kw + gap;
+        }
+        y += key_h + gap;
+    }
+    // the last row: capitals, signs, the space, erase and Done; what the field has no use for is left out
+    const bool space = takes(how, L' ');
+    const float side = 1.5f * kw, done = 2 * kw + gap;
+    const float rest = pw - 2 * pad - done - gap - (shift ? side + gap : 0) - (signs ? side + gap : 0) - (space ? side + gap : 0);
+    float x = p.x + pad;
+    if (shift) {
+        if (button_tonal(ID_KB_SHIFT, {x, y, side, key_h}, s_kb_page == 1 ? L"abc" : L"ABC", 0, s_kb_page != 2)) s_kb_page = s_kb_page == 1 ? 0 : 1;
+        x += side + gap;
+    }
+    if (signs) {
+        if (button_tonal(ID_KB_SIGNS, {x, y, side, key_h}, s_kb_page == 2 ? L"abc" : L"#+=")) s_kb_page = s_kb_page == 2 ? 0 : 2;
+        x += side + gap;
+    }
+    if (space) {
+        if (button_tonal(ID_KB_SPACE, {x, y, rest, key_h}, T(L"Space"))) type_char(L' ');
+        x += rest + gap;
+    }
+    const float erase_w = space ? side : std::min(rest, done);
+    if (!space) x = p.r() - pad - done - gap - erase_w;
+    if (button_tonal(ID_KB_ERASE, {x, y, erase_w, key_h}, L"", ic::back)) type_char(L'\b');
+    x += erase_w + gap;
+    if (button_filled(ID_KB_DONE, {x, y, done, key_h}, T(L"Done"), ic::check)) keyboard_done();
+    s_main = ID_KB_DONE; // MV_MAIN
+    select_first(first ? first : ID_KB_DONE);
+    s_kb_drawing = false;
+    s_group = 0;
+    if (s_kb && in.pressed && !p.in(in.mx, in.my)) keyboard_close(); // a press outside it
+    return p;
 }
 } // namespace ui

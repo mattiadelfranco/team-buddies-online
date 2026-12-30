@@ -150,6 +150,7 @@ static std::string battle_options_lines(const BattleOptions& options) {
 }
 
 static const char* const kMapsOrders[] = {"creation", "update", "played", "name"}; // as MapsOrder
+static const char* const kLauncherSizes[] = {"auto", "normal", "large", "larger"}; // as LauncherSize
 
 void settings_load(const std::string& path) {
     std::ifstream f(path);
@@ -252,6 +253,8 @@ void settings_load(const std::string& path) {
     I("launcher_width", s.launcher_width);
     I("launcher_height", s.launcher_height);
     B("launcher_maximized", s.launcher_maximized);
+    for (int i = 0; i < (int)std::size(kLauncherSizes); i++) if (kv["launcher_size"] == kLauncherSizes[i]) s.launcher_size = i;
+    B("launcher_fullscreen", s.launcher_fullscreen);
     for (int i = 0; i < (int)std::size(kMapsOrders); i++) if (kv["maps_order"] == kMapsOrders[i]) s.maps_order = i;
     B("launcher_music", s.launcher_music);
     // up to 0.19 the song followed the game's volume: who comes from there hears it as loud as before
@@ -451,6 +454,10 @@ bool settings_save(const std::string& path) {
         f << "; the launcher's window as it was left (0: its own size)\n";
         f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
         f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";
+        f << "; how large the launcher is drawn: auto (larger when it fills a large screen, as a TV), normal, large or larger\n";
+        f << "launcher_size = " << kLauncherSizes[std::clamp(s.launcher_size, 0, (int)std::size(kLauncherSizes) - 1)] << "\n";
+        f << "; the launcher over the whole screen (F11)\n";
+        f << "launcher_fullscreen = " << b(s.launcher_fullscreen) << "\n";
         f << "; how the launcher lists your own and downloaded maps: creation, update, played (the latest first) or name\n";
         f << "maps_order = " << kMapsOrders[std::clamp(s.maps_order, 0, (int)std::size(kMapsOrders) - 1)] << "\n";
         f << "; the launcher plays its song while it is open, and how loud, in percent, 0-100\n";

@@ -48,8 +48,11 @@ static const float kTitleH = 36; // DIPs
 
 static SDL_Window* s_window;
 static float s_scale = 1, s_density = 1; // DIPs to pixels; window coordinates to pixels
+static float s_screen_scale = 1, s_zoom = 1; // s_scale's parts: the screen's, and the window's own when it does not fill it (fit_window)
 static unsigned long long s_resized_at;  // the size changed then and is not written yet, 0: it is
 static int s_fit_w, s_fit_h;             // the size fit_window gave it: not the player's
+static void fit_window(bool first);
+static bool fullscreen() { return s_window && (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN); }
 static bool s_running = true, s_dirty = true, s_hidden;
 static unsigned long long s_last_frame;
 static Uint32 s_ev_app, s_ev_disc, s_ev_show; // posted app messages; a file dialog's answer; opened again
@@ -186,10 +189,17 @@ void redraw() { s_dirty = true; }
 void set_timer(int id, int ms) { s_timers[id] = {std::max(ms, 1), SDL_GetTicks() + (unsigned)std::max(ms, 1)}; }
 void kill_timer(int id) { s_timers.erase(id); }
 void minimize() { if (s_window) SDL_MinimizeWindow(s_window); }
-bool maximized() { return s_window && (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MAXIMIZED); }
+// full screen counts: the window fills its screen, and the title bar's button takes it back from there
+bool maximized() { return s_window && (SDL_GetWindowFlags(s_window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN)); }
+void fullscreen(bool on) {
+    if (s_window && on != ::fullscreen()) SDL_SetWindowFullscreen(s_window, on);
+    s_dirty = true;
+}
+void size_changed() { if (s_window) fit_window(false); }
 void maximize() {
     if (!s_window) return;
-    if (maximized()) SDL_RestoreWindow(s_window);
+    if (::fullscreen()) app_fullscreen(false);
+    else if (maximized()) SDL_RestoreWindow(s_window);
     else SDL_MaximizeWindow(s_window);
 }
 void close() {
@@ -439,20 +449,34 @@ static SDL_HitTestResult SDLCALL hit_test(SDL_Window*, const SDL_Point* p, void*
         if (s.x || s.y) return k_side[s.y + 1][s.x + 1];
     }
 #endif
-    return y < kTitleH && x < ui::W - winsize::kTitleButtons ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+    return y < kTitleH && x < ui::W - winsize::kTitleButtons && !fullscreen() ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+}
+
+// before each picture: the automatic size draws a window that fills its screen larger, as much as fits (window_size.h)
+static void zoom_window() {
+    float zoom = s_zoom;
+    if (g_settings.launcher_size == LAUNCHER_SIZE_AUTO && plat::maximized()) {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(s_window, &w, &h);
+        const float k = s_density / s_screen_scale;
+        zoom = winsize::filled_zoom((float)w * k, (float)h * k, zoom);
+    }
+    s_scale = s_screen_scale * zoom;
+    ui::set_dpi(96 * s_scale);
 }
 
 // the window for the screen it is on: at the size it was left at (window_size.h)
 static void fit_window(bool first) {
     const float sc = SDL_GetWindowDisplayScale(s_window), dn = SDL_GetWindowPixelDensity(s_window);
-    s_scale = sc > 0 ? sc : 1;
+    s_screen_scale = sc > 0 ? sc : 1;
     s_density = dn > 0 ? dn : 1;
     SDL_Rect work = {};
     SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(s_window), &work);
-    const float k = s_density / s_scale;
-    const winsize::Fit f = winsize::fit((float)work.w * k, (float)work.h * k, (float)g_settings.launcher_width, (float)g_settings.launcher_height);
-    s_scale *= f.zoom;
-    ui::set_dpi(96 * s_scale);
+    const float k = s_density / s_screen_scale;
+    const winsize::Fit f = winsize::fit((float)work.w * k, (float)work.h * k, (float)g_settings.launcher_width, (float)g_settings.launcher_height,
+                                        g_settings.launcher_size);
+    s_zoom = f.zoom;
+    s_scale = s_screen_scale * s_zoom; // the least size and the window's are in this one, whatever zoom_window makes of it
     const auto units = [](float dips) { return (int)std::lround(dips * s_scale / s_density); };
     SDL_SetWindowMinimumSize(s_window, units(winsize::kMinW), units(winsize::kMinH));
     s_fit_w = units(f.w);
@@ -460,11 +484,14 @@ static void fit_window(bool first) {
     if (!plat::maximized()) SDL_SetWindowSize(s_window, s_fit_w, s_fit_h);
     if (first) SDL_SetWindowPosition(s_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     if (first && g_settings.launcher_maximized) SDL_MaximizeWindow(s_window);
+    if (first && g_settings.launcher_fullscreen) SDL_SetWindowFullscreen(s_window, true);
+    zoom_window();
     s_dirty = true;
 }
 
 static void keep_size() { // the size as the player left it, once they are done with it
     s_resized_at = 0;
+    if (fullscreen()) return; // the screen's size is not the window's
     int w = 0, h = 0;
     SDL_GetWindowSize(s_window, &w, &h);
     const bool max = plat::maximized(), ours = std::abs(w - s_fit_w) <= 1 && std::abs(h - s_fit_h) <= 1;
@@ -474,7 +501,7 @@ static void keep_size() { // the size as the player left it, once they are done 
 
 // while the border is dragged the system may keep the event loop to itself (macOS): the picture follows from here
 static bool SDLCALL live_resize(void*, SDL_Event* e) {
-    if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 && !s_hidden) app_draw();
+    if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 && !s_hidden) { zoom_window(); app_draw(); }
     return true;
 }
 
@@ -489,6 +516,8 @@ static void handle(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_MAXIMIZED:
     case SDL_EVENT_WINDOW_RESTORED:
+    case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+    case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
     case SDL_EVENT_WINDOW_RESIZED: s_resized_at = SDL_GetTicks(); s_dirty = true; break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: s_dirty = true; break;
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: fit_window(false); break;
@@ -518,6 +547,7 @@ static void handle(const SDL_Event& e) {
         break;
     case SDL_EVENT_KEY_DOWN:
         if (!e.key.repeat && app_key_capture(key_by_sdl(e.key.key), e.key.key == SDLK_ESCAPE)) { s_dirty = true; break; }
+        if (e.key.key == SDLK_F11 && !e.key.repeat) { app_fullscreen(!fullscreen()); break; }
         if (e.key.key == SDLK_ESCAPE) ui::in.escape = true;
         if (e.key.key == SDLK_BACKSPACE && SDL_TextInputActive(s_window)) app_char(L'\b');
         if ((e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) && !e.key.repeat) app_key_enter();
@@ -668,7 +698,7 @@ int main(int argc, char** argv) {
         app_shots(plat::from_utf8(d));
         ui::shutdown();
         app_shutdown();
-        return 0;
+        return ui::reach_failed() ? 1 : 0; // TB_LAUNCHER_REACH: a screen has something the arrows do not reach
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "TeamBuddiesLauncher: no display (%s)\n", SDL_GetError());
@@ -712,6 +742,7 @@ int main(int argc, char** argv) {
         if (s_running && s_dirty && !s_hidden && now >= s_last_frame + frame_ms) {
             s_dirty = false;
             s_last_frame = now;
+            zoom_window();
             app_draw(); // ui::end_frame marks the next frame while something animates
         }
     }

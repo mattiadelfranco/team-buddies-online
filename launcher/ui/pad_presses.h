@@ -10,6 +10,7 @@ enum PadPress {
     PAD_SECTION_BEFORE, PAD_SECTION_AFTER, // LB / L1, RB / R1
     PAD_MAIN,                              // Menu / Options: the page's main thing (Start, Play)
     PAD_SCROLL_UP, PAD_SCROLL_DOWN,        // the right stick, repeating
+    PAD_ERASE, PAD_SPACE,                  // X / Square, Y / Triangle: on the on-screen keyboard
     PAD_PRESSES
 };
 enum PadLook { PAD_LOOK_XBOX, PAD_LOOK_PLAYSTATION }; // whose signs to show for the buttons

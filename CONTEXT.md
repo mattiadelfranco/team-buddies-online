@@ -80,6 +80,8 @@ How the build works: `docs/BUILDING.md`.
 - An effect heard in battles: its WAV in `sounds/`, put there by `tools/new_sounds.py put`. How long it lasts is part of the rules (`PROTO`).
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Something new that a custom level can have: a line in `launcher/services/map_needs.cpp` too, with the version that brings it.
+- A thing the launcher lets you click: through `ui::clicked` (or a widget made from it), a list that scrolls through `ui::scroll_area`; a page never
+  reads the mouse (`tools/check_arch.py`), so that mouse, keyboard and controller all reach it. `TB_LAUNCHER_REACH=1` checks it (`docs/BUILDING.md`).
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`) and the words of a battle (`game/hud/battle_words.cpp`, `game/menus/map_names.cpp`): English in
   the code, Italian and Spanish in `game/hud/notice_words.inc`. A message of a battle: its number in `game/battle/match/messages.h`.

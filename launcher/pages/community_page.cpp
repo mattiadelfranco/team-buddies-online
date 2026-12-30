@@ -37,7 +37,6 @@ int s_tab;                     // 0 Get maps, 1 Downloaded, 2 Share yours
 std::string s_share;           // the map whose Share was pressed in Maps, until its question can be asked
 std::string s_open;            // the map whose page is open, by the server's id; "" the list
 std::string s_text;            // the search box
-bool s_typing;
 bool s_here;                   // the page was drawn since it was opened
 community::Ask s_asked;
 float s_scroll, s_mine_scroll, s_got_scroll;
@@ -195,14 +194,15 @@ void explore(const CommunityApp& a, const View& v) {
     const float sort_w = 172, mode_w = 136, graphics_w = 140;
     const Rc box = {x, y, w - sort_w - mode_w - graphics_w - 36, 44};
     const auto again = [&] { search(mode_key(mode), kGraphicsKeys[graphics], sort == 1); };
-    if (clicked(ID_CM_SEARCH, box)) { s_typing = true; request_frame(); } // the next frame has the keys come here
-    else if (in.pressed && !hovered(box)) s_typing = false;
     look::use_board();
-    look::field(box, s_typing);
-    const bool typed = !s_text.empty() || s_typing;
+    Field find;
+    find.hint = T(L"Name or author");
+    find.left = 40;
+    find.right = s_text.empty() ? 8 : 44;
+    const int did = text_field(ID_CM_SEARCH, box, s_text, find);
+    if (did & ENTERED) community_timer();
+    else if (did & TYPED) plat::set_timer(TIMER_COMMUNITY, 500); // asked when the typing stops
     icon(ic::search, {box.x + 10, box.y, 24, box.h}, col::on_surface_variant);
-    text(typed ? plat::from_utf8(s_text) + (s_typing ? L"|" : L"") : T(L"Name or author"), {box.x + 40, box.y, box.w - 40 - (s_text.empty() ? 8 : 44), box.h}, F_BODY,
-         typed ? col::on_surface : col::on_surface_variant);
     if (!s_text.empty() && icon_button(ID_CM_CLEAR, {box.r() - 44, box.y, 44, 44}, ic::close)) {
         s_text.clear();
         again();
@@ -243,7 +243,7 @@ void explore(const CommunityApp& a, const View& v) {
         const std::wstring about = (e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads"));
         const bool barred = e.barred && !here;
         a.fit(barred ? barred_line(e) : about, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, barred ? col::on_surface : col::on_surface_variant);
-        if (clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
+        if (clicked(id + 2, open)) { s_open = e.id; request_frame(); }
     }
     look::use_ground();
     if (v.more && button_text(ID_CM_MORE, {x + w / 2 - 80, view.y + row_h * (float)v.maps.size() - s_scroll, 160, 40}, v.loading ? T(L"Asking\u2026") : T(L"Show more"), 0, !v.loading))
@@ -519,7 +519,6 @@ void community_draw(const CommunityApp& a) {
     const std::vector<std::wstring> tabs = {T(L"Get maps"), T(L"Downloaded"), T(L"Share yours")};
     const float tw = segmented_width(tabs);
     if (segmented(ID_CM_TAB, {a.page.r() - tw, 72, tw, 40}, tabs, s_tab)) {
-        s_typing = false;
         if (s_tab == 2) community::refresh_mine();
         else community::list(s_asked);
         request_frame();
@@ -620,20 +619,11 @@ void community_dialog(const CommunityApp& a) {
     if (say) { s_dialog = D_NONE; request_frame(); }
 }
 
-bool community_typing() { return s_typing; }
-void community_char(wchar_t c) {
-    if (!s_typing || community_modal()) return;
-    if (c == L'\b') { if (!s_text.empty()) s_text.pop_back(); }
-    else if (c >= L' ' && c <= L'~' && s_text.size() < 60 && !(c == L' ' && s_text.empty())) s_text += (char)c;
-    plat::set_timer(TIMER_COMMUNITY, 500); // asked when the typing stops
-    plat::redraw();
-}
 void community_timer() {
     plat::kill_timer(TIMER_COMMUNITY);
     if (s_text != s_asked.text) search(s_asked.mode.c_str(), s_asked.graphics.c_str(), s_asked.popular);
 }
-void community_enter() { if (s_typing) community_timer(); }
-void community_leave() { s_share.clear(); s_here = false; s_typing = false; }
+void community_leave() { s_share.clear(); s_here = false; }
 
 void community_shots(const std::wstring& dir, void (*frame)()) {
     View v;
@@ -674,6 +664,14 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
     v.total = 100;
     shot(L"explore");
     v.job = community::NONE;
+    s_text = "quarry"; // the search box, chosen with a controller: the on-screen keyboard
+    ui::pad_in_use(true);
+    ui::select(ID_CM_SEARCH);
+    ui::move(ui::MV_CHOOSE);
+    ui::snapshot(dir + L"launcher_keyboard_search.png", frame, 3);
+    ui::type_in(0);
+    ui::mouse_in_use();
+    s_text.clear();
     s_open = "red-quarry";
     shot(L"map");
     s_dialog = D_REPORT;

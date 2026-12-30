@@ -30,9 +30,6 @@ void community_draw(const CommunityApp& a);
 void community_dialog(const CommunityApp& a); // over the page
 void community_open(const std::string& share); // the page is about to show: Share yours, asking about this map; "" Get maps
 bool community_modal();                       // a question is open
-void community_char(wchar_t c);               // a typed character
-void community_enter();
-bool community_typing();                      // the search box takes the keys
 void community_leave();                       // another page was opened
 void community_timer();                       // TIMER_COMMUNITY
 void community_shots(const std::wstring& dir, void (*frame)()); // test harness
