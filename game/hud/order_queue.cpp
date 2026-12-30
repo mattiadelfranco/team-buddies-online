@@ -9,7 +9,9 @@
 // jobs, and a new one takes the place of the one that waited. A Buddy that the player steers is told nothing by the battle, and
 // forgets what he was at (unit_command.cpp): what he had waits here, and he takes it up again when the player goes on to another.
 //
-// The orders go out one at a time, each when the player's Buddy has given the one before on (pointer_orders.cpp).
+// The orders go out one at a time, each when the player's Buddy has given the one before on (pointer_orders.cpp). Online that
+// is some frames later, and what is read of the battle may be a guess that is put right afterwards: nothing here is taken as
+// done on one frame's word.
 #include "order_queue.h"
 #include "game/battle/ai/ai.h"
 #include "game/battle/buddies/units.h"
@@ -76,9 +78,13 @@ std::vector<Queue> s_queues;
 std::deque<Out> s_out;        // to go with the next frames of the pad, one at a time
 std::optional<Out> s_sent;    // the one that went, until the player's Buddy has given it on
 bool s_seen_waiting;
-int s_sent_frames;
+// How far the battle has come, in frames: online the session's, where a frame that is shown may be none of the battle's or several
+u32 s_clock;
+u32 s_sent_at;                // when it went, by that clock
 u32 s_numbers;
 u32 s_me;                     // whom the player steered when last looked
+
+bool own_order_waits() { return pointer_orders::is_waiting((u32)netplay_local_slot()); }
 
 Queue* queue_of(u32 unit) {
     for (Queue& q : s_queues) if (q.who.unit == unit) return &q;
@@ -224,10 +230,10 @@ void step(u32 me, const std::vector<Member>& members) {
         s_sent.reset();
     }
     s_me = me;
+    s_clock = netplay_active() ? netplay_frame() : s_clock + 1;
     if (s_sent) {
-        s_sent_frames++;
-        if (pointer_orders::is_waiting(0)) s_seen_waiting = true;
-        else if (s_seen_waiting || s_sent_frames >= FRAMES_TO_REACH) {
+        if (own_order_waits()) s_seen_waiting = true;
+        else if (s_seen_waiting || s_clock - s_sent_at >= (u32)FRAMES_TO_REACH) {
             reached(s_sent->number);
             s_sent.reset();
         }
@@ -245,12 +251,12 @@ void step(u32 me, const std::vector<Member>& members) {
 void send(PadState& pad) {
     const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT;
     // a pick of a Buddy or of the build boxes goes first, and so does the order before it, until the Buddy has given it on
-    if (s_out.empty() || s_sent || (pad.buttons & DPAD) == DPAD || pointer_orders::is_waiting(0)) return;
+    if (s_out.empty() || s_sent || (pad.buttons & DPAD) == DPAD || own_order_waits()) return;
     pointer_orders::put_in_frame(pad, s_out.front().order);
     s_sent = s_out.front();
     s_out.pop_front();
     s_seen_waiting = false;
-    s_sent_frames = 0;
+    s_sent_at = s_clock;
 }
 
 Word at(const Member& m) {

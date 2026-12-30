@@ -31,8 +31,9 @@ struct Order {
 // This machine's player gives one: the frame of the pad that carries it, in the place of what the pad holds
 void put_in_frame(PadState& pad, const Order& order);
 // On every machine, each frame: a frame with an order is taken off its player's pad and the order waits for that player's Buddy
-// (`unit_of_player`: the unit each player steers, 0 none)
-void apply(AllPads& pads, int frames, u32 (*unit_of_player)(int player));
+// (`unit_of_player`: the unit each player steers, 0 none). Where the match does not allow them (`allowed`, the host's choice
+// online) the frame is taken off all the same and its order dropped
+void apply(AllPads& pads, int frames, bool allowed, u32 (*unit_of_player)(int player));
 // A player's order still waits for that player's Buddy to give it on: another one would take its place
 bool is_waiting(u32 player);
 // Whether one waits for this Buddy to look at what it is about: NO_ONE, or to whom it goes

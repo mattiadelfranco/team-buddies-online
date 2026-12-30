@@ -122,6 +122,8 @@ struct Settings {
     // a room this machine hosts through the match server: the server decides every frame's inputs (the input referee).
     // On by default, and needed for battles that do not wait for the others' pads (online_battle.h)
     bool online_referee = true;
+    // and whether its players can give orders with the pointer (MatchRules.orders; the game's order_pointer.cpp)
+    bool online_orders = true;
     // matchmaking server for Quick Match and room codes (host[:port], port 7847 by default; empty = none):
     // the project's public tbmatch (server/)
     std::string match_server = "server.tbonline.it";

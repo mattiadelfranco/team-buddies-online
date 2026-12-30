@@ -1,5 +1,6 @@
-// order_pointer.cpp - orders with the mouse (an Offline Battle's first player; there is no setting for them): with the pointer on a
-// thing of the battle, or on the ground, the orders button gives the game's own order about that.
+// order_pointer.cpp - orders with the mouse, of this machine's player (offline the first; there is no setting for them, online the
+// host says whether the match has them: MatchRules.orders): with the pointer on a thing of the battle, or on the ground, the orders
+// button gives the game's own order about that.
 //
 // A tap sends the free Buddy nearest to it. Held for half a second and let go, it sends them all. Held with a click on the
 // thing, a menu asks who goes, and a click on a number there sends him. The right button, or the pause's, takes it back.
@@ -667,7 +668,7 @@ void order_pointer_input() {
     const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT;
     const u8 STICK_LOW = 0x40, STICK_HIGH = 0xC0; // a stick this far from its middle is a direction held
     PadState& pad = g_pads[0];
-    const u32 me = unit_of_player(0);
+    const u32 me = unit_of_player(netplay_local_slot());
     int mx = -1, my = -1, ww = 0, wh = 0;
     bool left = false;
     const bool have = hud_mouse(mx, my, left);
@@ -694,7 +695,7 @@ void order_pointer_input() {
     s_way_x = way_x;
     s_way_y = way_y;
     s_click_taken = false;
-    const bool battle = !netplay_active() && mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() && !battle_over() &&
+    const bool battle = netplay_rules().orders && mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() && !battle_over() &&
                         !online_pause_open() && !loading_screen_is_on() && me && hud_window(ww, wh);
     if (!battle) {
         s_phase = IDLE;

@@ -9,14 +9,14 @@
 // playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f kick=a,b,c,d,e,f error=text" (error last: the rest of the line;
 // names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player; kick: the ids of those
 // that this host can put out, 0 the others). What the host has picked so far
-// (RoomChoice): "pick=ON,TYPE,MAP,LIMIT,TOYS,COMPUTERS,BUDDIES stars=... bases=N rules=RADAR,STATS,REFEREE level=" and, in hex, the
+// (RoomChoice): "pick=ON,TYPE,MAP,LIMIT,TOYS,COMPUTERS,BUDDIES stars=... bases=N rules=RADAR,STATS,REFEREE,ORDERS level=" and, in hex, the
 // name of the custom level the battle is on; MAP -1: this machine does not have it.
 // The battles (every 2 s; battle_list.cpp): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
 // (the rows' words in the game's text, in English; seconds=: what the limits stand for, points=: the score that POINTS
 // stands for in each battle type), and what the toys are ("TBTOYS", "TBNAMES": launcher_toys.cpp). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
-// (netplay_set_battle: it comes with START) or "battle off", and "rules RADAR STATS REFEREE" (netplay_set_rules: the
-// host's rules for the match, MatchRules; REFEREE 1: the match server as input referee). When a session ends: "TBBYE 1 why".
+// (netplay_set_battle: it comes with START) or "battle off", and "rules RADAR STATS REFEREE ORDERS" (netplay_set_rules: the
+// host's rules for the match, MatchRules; REFEREE 1: the match server as input referee; ORDERS 1: orders with the pointer). When a session ends: "TBBYE 1 why".
 // The host's or the solo player's own set, what the crates build and the weapons that needs: "weapons STAMP FILES"
 // (weapon_set_change; another stamp: read again), before its battle goes out with TOYS_SET. What the set of the room
 // is goes back as "TBSET 1 " and weapon_set_words: a guest's launcher has it from there alone.
@@ -137,8 +137,8 @@ std::string state_line() {
     const RoomChoice choice = netplay_room_choice();
     const BattleSetup& b = choice.battle;
     char pick[144];
-    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d stars=%s bases=%d rules=%d,%d,%d level=", b.on, b.type, choice.map, b.limit, b.toys, b.cpus, b.buddies,
-             tbmap::stars_as_text(b.stars).c_str(), choice.bases, choice.rules.radar, choice.rules.stats, choice.rules.referee);
+    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d stars=%s bases=%d rules=%d,%d,%d,%d level=", b.on, b.type, choice.map, b.limit, b.toys, b.cpus, b.buddies,
+             tbmap::stars_as_text(b.stars).c_str(), choice.bases, choice.rules.radar, choice.rules.stats, choice.rules.referee, choice.rules.orders);
     s += pick + in_hex(choice.level);
     s += " slot=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.slot[k]) + (k < 5 ? "," : "");
@@ -206,9 +206,10 @@ void command(const std::string& c) {
         const size_t files = c.find(' ', 8);
         weapon_set_change(files == std::string::npos ? "" : c.substr(files + 1));
     } else if (c.compare(0, 6, "rules ") == 0) {
-        int r = 1, s = 0, f = 1; // f: the server as input referee (an older launcher sends two numbers: on)
-        if (sscanf(c.c_str() + 6, "%d %d %d", &r, &s, &f) >= 2 && r >= 0 && r <= 2 && s >= 0 && s <= 1)
-            netplay_set_rules(MatchRules{(u8)r, (u8)s, (u8)(f ? 1 : 0)});
+        // f: the server as input referee; o: orders with the pointer (a launcher that does not send one: on)
+        int r = 1, s = 0, f = 1, o = 1;
+        if (sscanf(c.c_str() + 6, "%d %d %d %d", &r, &s, &f, &o) >= 2 && r >= 0 && r <= 2 && s >= 0 && s <= 1)
+            netplay_set_rules(MatchRules{(u8)r, (u8)s, (u8)(f ? 1 : 0), (u8)(o ? 1 : 0)});
     }
 }
 

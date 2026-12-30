@@ -692,7 +692,7 @@ static bool mouse_moved() {
 }
 
 void player_commands_apply(AllPads& pads, int frames) {
-    pointer_orders::apply(pads, frames, unit_of_player);   // before the picks, whose mark its own has in it
+    pointer_orders::apply(pads, frames, netplay_rules().orders != 0, unit_of_player); // before the picks, whose mark its own has in it
     battle_mouse_apply(pads);
     buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
     build_hud_apply(pads);

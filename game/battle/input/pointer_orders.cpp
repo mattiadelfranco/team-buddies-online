@@ -96,7 +96,7 @@ void put_in_frame(PadState& pad, const Order& order) {
     pad.ly = (u8)(place >> 8);
 }
 
-void apply(AllPads& pads, int frames, u32 (*unit_of_player)(int player)) {
+void apply(AllPads& pads, int frames, bool allowed, u32 (*unit_of_player)(int player)) {
     const bool battle = mem_read32(BATTLE_STATE) == 1 && battle_is_loaded();
     for (u32 player = 0; player < PLAYERS; player++) {
         const u32 order = order_of_player(player);
@@ -113,7 +113,7 @@ void apply(AllPads& pads, int frames, u32 (*unit_of_player)(int player)) {
         pad.lx = last_read.lx;
         pad.ly = last_read.ly;
         const u32 giver = battle ? unit_of_player((int)player) : 0;
-        const bool is_possible = giver && (!given.about_thing || can_be_about(given.kind)) &&
+        const bool is_possible = allowed && giver && (!given.about_thing || can_be_about(given.kind)) &&
                                  (given.whom != pointer_order::MEMBER || given.member < team::UNIT_PLACES);
         if (is_possible) wait_for(order, given, giver);
     }

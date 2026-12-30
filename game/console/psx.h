@@ -315,7 +315,9 @@ BattleSetup netplay_battle();                  // the session's
 // and every team's base, no one else's units (the default), 2 = everything the game draws on it; stats: the player
 // list shows the others' health and buddies too (default: only this machine's own). Drawing only.
 // referee: the host asks the match server to be the input referee (only the host's counts; not sent to the others)
-struct MatchRules { u8 radar = 1, stats = 0, referee = 0; };
+// orders: the players can give orders with the pointer (order_pointer.cpp), on by default. Unlike the others it counts in the
+// rules: with it off every machine drops such an order from the pads (pointer_orders::apply)
+struct MatchRules { u8 radar = 1, stats = 0, referee = 0, orders = 1; };
 void netplay_set_rules(const MatchRules& r); // this machine's choice for a room it hosts (before START)
 MatchRules netplay_rules();                  // the session's (offline: the defaults)
 BattleSetup netplay_battle_pick();             // this machine's choice (the solo room's battle, the host's next one)

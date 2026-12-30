@@ -92,6 +92,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `guest` | 1: play online without an account, so the others see `[GUEST]` before the nickname |
 | `online_radar` | a room you host: `bases` (default: the map, every team's base and your own buddies, not the other players'), `all` (everything the game draws on it) or `off` (no radar for anyone) |
 | `online_stats` | a room you host: `true` shows every player's health and buddies in the player list, `false` (default) only each player's own |
+| `online_orders` | a room you host: `true` (default) lets everyone give orders with the mouse, `false` leaves only the game's own orders button |
 | `match_server` | matchmaking server (`host[:port]`, default port 7847) for Quick Match and room codes; default: the project's public server; empty = direct play only |
 | `log_level` | 0 = errors only, 1 = warnings (default), 2 = live status log + console window |
 
@@ -150,8 +151,9 @@ Online, T opens the chat, and Shift+F1 to F4 are quick chat (below).
 
 ### Orders with the mouse
 
-In an Offline Battle player 1's orders button is about what the pointer is on, not about what his buddy has ahead. The
-order is the one that fits the thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended,
+In an Offline Battle player 1's orders button is about what the pointer is on, not about what his buddy has ahead; in an
+online match every player's is, unless the host turned *Orders with the mouse* off in the room's rules, which is for
+everyone and for all the battles of that session. The order is the one that fits the thing: an enemy or his vehicle is attacked, an enemy base too, your own base is defended,
 a crate is fetched, an empty vehicle is got into, a tree or a bench is destroyed, the ground is a place to go to and stay
 at, and a teammate, or yourself, is followed. While the button is down the order's word is at the pointer, the thing has yellow corners and the
 buddies wear their numbers, the same as on their pods at the top. The one who would go has his number and his pod on
@@ -238,7 +240,7 @@ Command line: `--quick [port]`, `--room [port]`, `--listed [port]`, `--code <COD
 
 The waiting room shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for
 the host the battle (type, map, limit, toys and the most buddies a team can have, the maps that fit the room's players), the rules (radar, the
-others' health and buddies) and *Start match*. Every player's game then opens in
+others' health and buddies, orders with the mouse) and *Start match*. Every player's game then opens in
 the battle. After the battle (and its results) the game window goes away and the launcher
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
 it; *Leave* ends the session.
