@@ -1,12 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-- **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of
-  paint. They could be chosen for a set, and worked, but nothing was drawn. The mine machine's mines can be seen too. Online: every
-  player needs this version.
-
 ## 0.20.0-beta4 - 2026-12-31
 
 ### Added
@@ -19,6 +12,9 @@
 ### Fixed
 - **The game no longer stops when a pile of your set builds the Frozen Scientist.** He is only in the story's missions and no crate can give him:
   the choice of a set's toys no longer shows him, and a set or a level that has him gives a plain Buddy. Online: every player needs this version.
+- **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of
+  paint. They could be chosen for a set, and worked, but nothing was drawn. The mine machine's mines can be seen too. Online: every
+  player needs this version.
 
 ## 0.20.0-beta3 - 2026-12-31
 
