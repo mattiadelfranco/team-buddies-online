@@ -17,5 +17,5 @@ int launcher_editor_data_of_ours(const std::string& folder);
 // Three lines, "" when the disc's files do not read as expected. "TBTOYS 1 a,b,..|..;0:n;1:n;..;48:a,b,..": what each of the 25
 // choices of toys builds (for each pile the toy of the red crates, then of the blue ones), then each map's own, one of those
 // choices or a custom level's piles. "TBNAMES 1 0Name|1Name..": the 180 toys, the kind of each (0 power-up, 1 vehicle,
-// 2 weapon, 3 Buddy) and its name in English. The third is launcher_toy_facts() (toy_facts.h)
+// 2 weapon, 3 Buddy; 0 too for a Buddy that no crate can give) and its name in English. The third is launcher_toy_facts() (toy_facts.h)
 std::string launcher_toys();

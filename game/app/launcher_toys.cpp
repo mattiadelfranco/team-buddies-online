@@ -1,7 +1,9 @@
 // launcher_toys.cpp - see launcher_toys in launcher_files.h
 #include "launcher_files.h"
 #include "toy_facts.h"
+#include "game/battle/buddies/species.h"
 #include "game/battle/items/toy_names.h"
+#include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/data/archive.h"
 #include "game/data/battle_maps.h"
@@ -27,12 +29,19 @@ std::string choices_in(const Bundle& tables) {
     return count == CHOICES ? line : "";
 }
 
-// TOYS.BIN has a record for each toy, its kind first
+// TOYS.BIN has a record for each toy: its kind, then which one of that kind. A Buddy that no crate can give goes as a
+// power-up, which the launcher offers for no pile
+char kind_to_offer(const std::vector<u8>& table, size_t at) {
+    constexpr size_t NUMBER = 4;
+    const bool gives_nobody = table[at] == toy::BUDDY && !species::is_buddy(table[at + NUMBER]);
+    return (char)('0' + (gives_nobody ? toy::POWERUP : table[at]));
+}
+
 std::string names_with_kinds(const std::vector<u8>& table) {
     constexpr size_t HEAD = 4, RECORD = 12, TOYS = std::size(toys::NAMES);
     if (table.size() < HEAD + RECORD * TOYS) return "";
     std::string line;
-    for (size_t toy = 0; toy < TOYS; toy++) line += (toy ? "|" : "") + std::to_string(table[HEAD + RECORD * toy]) + toys::NAMES[toy];
+    for (size_t toy = 0; toy < TOYS; toy++) line += (toy ? "|" : "") + std::string(1, kind_to_offer(table, HEAD + RECORD * toy)) + toys::NAMES[toy];
     return line;
 }
 

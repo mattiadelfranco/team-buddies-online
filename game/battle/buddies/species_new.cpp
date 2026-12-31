@@ -94,10 +94,13 @@ void does_with_crate(u32 animal, u16 deed) {
 
 }  // namespace
 
-// -> a new Buddy of a type, 0 no Buddy is of that type: the console's game stops there
+bool is_buddy(u32 type) { return begins_buddy(type) != nullptr; }
+
+// -> a new Buddy of a type. Of a type that no Buddy is of (a toy's Frozen Scientist, whom only a mission has) it is a plain
+// one: the console's game stops there
 u32 new_buddy(CPU* c, u32 type) {
+    if (!is_buddy(type)) type = unit_type::BUDDY;
     Begin* const begin = begins_buddy(type);
-    if (!begin) return 0;
     rely_on(numbers_of_type(type) != 0, "a battle has the numbers of every Buddy that its crates give");
     const u32 buddy = born(c, unit_places::take_for_buddy, begin);
     give_type(buddy, type);
