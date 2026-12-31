@@ -6,8 +6,9 @@
 - **Land mines**, a new weapon: a Buddy throws one a short way, it lies there, and it goes off when an enemy walks or drives over it. Your own
   side can walk over it, but keep away when it blows: the explosion hurts whoever is near. A rim in the colour of its team says whose it is,
   and its red light blinks once it is ready, a second after it lands. It waits until the battle ends; a team can have 50 of them, and with one
-  more its oldest goes up in smoke. Choose *Land Mines* for a crate of a set of your own, on the *Weapons* page: the game's own crates stay as
-  they are. Online: every player needs this version.
+  more its oldest goes up in smoke. The computer's Buddies lay them in advance, on the ways to their base, where these are narrow and where
+  crates fall, and in front of an enemy that comes near, then get away. Choose *Land Mines* for a crate of a set of your own, on the *Weapons*
+  page: the game's own crates stay as they are. Online: every player needs this version.
 
 ## 0.20.0-beta4 - 2026-12-31
 

@@ -2448,7 +2448,7 @@ targets 243
 shots_at_once 1
 waits_for_move 1
 recoil 0
-value 45
+value 0
 best_distance 1024
 word_48 116
 word_52 117

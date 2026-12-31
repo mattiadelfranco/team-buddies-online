@@ -857,3 +857,8 @@ TBSENSES 1
 851 asks 110 0/0 1/70 2/0
 852 asks 110 0/0 1/0 2/70
 853 asks 111 0/0 1/70
+
+# With land mines: there is a place to lay one, an enemy comes near, an enemy is too near for that
+854 asks 112 0/0 1/80
+855 asks 113 0/0 1/90 2/0
+856 asks 113 0/0 1/0 2/90

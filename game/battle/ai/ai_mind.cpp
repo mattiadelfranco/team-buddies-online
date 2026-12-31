@@ -122,6 +122,22 @@ bool keeps_goal(u32 current, u32 new_order) {
     return order_row::weight(goal::order_row(current)) == order_row::NOT_INTERRUPTED;
 }
 
+// The ways that are open in every state, for who has land mines (ai_mines.h); it stays in the state it is in. Who has none gets no points
+struct WayOfAnyState { u16 sense, order; };
+constexpr WayOfAnyState MINE_WAYS[] = {{854, 679}, {855, 680}, {856, 681}};
+
+// Whether one of them has more points than all the ways of its state
+const WayOfAnyState* mine_way(CPU* c, u32 of_mind, s32& best) {
+    const WayOfAnyState* found = nullptr;
+    for (const WayOfAnyState& way : MINE_WAYS) {
+        const s32 points = (s32)sense_vote(c, way.sense, of_mind, (u32)best, TooNear::IGNORED);
+        if (points <= best) continue;
+        best = points;
+        if (points >= mind::vote(of_mind)) found = &way;
+    }
+    return found;
+}
+
 // GAME 800CCBE4: puts the ways out of its state to the vote. One wins with more points than the ways before it and at
 // least as many as the order it has; then it takes that way. Gives the points of the best way, VOTE_LEAST if none won.
 s32 choose(CPU* c, u32 of_mind) {
@@ -135,13 +151,15 @@ s32 choose(CPU* c, u32 of_mind) {
         best = points;
         if (points >= mind::vote(of_mind)) winner = way;
     }
-    if (winner < 0) return VOTE_LEAST;
+    const WayOfAnyState* with_mines = mine_way(c, of_mind, best);
+    if (winner < 0 && !with_mines) return VOTE_LEAST;
 
-    const u32 new_order = half_at(mind_state::orders(mind::state_row(of_mind)), (u32)winner);
+    const u32 new_order = with_mines ? with_mines->order : half_at(mind_state::orders(mind::state_row(of_mind)), (u32)winner);
     const u32 current = first_goal(of_mind);
     if (current && keeps_goal(current, new_order)) return best;
     give_order(c, of_mind, new_order, VOTE_AT_START);
-    enter_state(of_mind, half_at(mind_state::next_states(mind::state_row(of_mind)), (u32)winner), VOTE_AT_START);
+    const u32 next_state = with_mines ? mind::state(of_mind) : half_at(mind_state::next_states(mind::state_row(of_mind)), (u32)winner);
+    enter_state(of_mind, next_state, VOTE_AT_START);
     return best;
 }
 
