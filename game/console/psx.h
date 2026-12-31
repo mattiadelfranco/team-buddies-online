@@ -1,0 +1,449 @@
+// psx.h - internal interfaces between the native runtime modules.
+#pragma once
+#include "game/battle/match/outside_routines.h"
+#include "game/battle/teams/six_routines.h"
+#include "game/recompiled/rec.h"
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#ifndef PATH_SEP
+#ifdef _WIN32
+#define PATH_SEP "\\"
+#else
+#define PATH_SEP "/"
+#endif
+#endif
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#define _strnicmp strncasecmp
+#endif
+
+// ------------------------------------------------------------------ logging
+void plog(const char* fmt, ...);
+void log_once(const char* key, const char* fmt, ...);
+[[noreturn]] void fatal(const char* fmt, ...);
+// What the rules rely on. The game the tests run on stops where it does not hold; the players' (TB_PLAYERS) goes on.
+#ifdef TB_PLAYERS
+inline void rely_on(bool, const char*) {}
+#else
+inline void rely_on(bool holds, const char* what) { if (!holds) fatal("This does not hold: %s", what); }
+#endif
+
+// timing_log.cpp: where a second goes, written to timing.txt (timing_log in the ini); all of these do nothing while it is off
+enum { TIME_PACE, TIME_PRESENT, TIME_LIST, TIME_BETWEEN, TIME_MENU, TIME_KINDS };
+bool timing_on();
+void timing_add(int kind, long long ticks);         // so long (plat_ticks) spent on that
+void timing_batch(size_t draws, size_t vertices);   // a batch sent to the graphics card
+void timing_gpu(const char* name);                  // the graphics card's name, once
+void timing_picture();                              // a picture has been shown
+struct TimingScope { // from here to the end of the block
+    int kind;
+    long long from;
+    explicit TimingScope(int k);
+    ~TimingScope();
+};
+
+// session_watch.cpp: what is kept written for the problem reports (shared/session_facts.h). Only when the player lets them be sent
+void session_fact(const char* name, const std::string& value);
+void session_watch_start(int argc, char** argv);    // once the graphics have started
+void session_watch_picture();                       // a picture has been shown
+void session_watch_apart();                         // the players' games no longer have the same state
+void session_watch_end(int code);                   // the game ends by itself, from any thread
+
+// ------------------------------------------------------------------ settings (teambuddies.ini)
+#include "shared/settings.h"
+#include "shared/tbmap.h"
+
+// ------------------------------------------------------------------ time
+// How long a frame of the game lasts, offline and online: as on a European console, in the ticks of its clock. 49.75 a second
+constexpr u64 CONSOLE_HZ = 33868800, FRAME_CYCLES = 2168 * 314;
+constexpr double FRAMES_A_SECOND = (double)CONSOLE_HZ / (double)FRAME_CYCLES;
+constexpr u32 GAME_FRAME_US = (u32)((FRAME_CYCLES * 1000000 + CONSOLE_HZ / 2) / CONSOLE_HZ);
+
+// ------------------------------------------------------------------ soft reset
+// Restarts the game inside the running process, as if the console were switched off and on again (an online
+// session starting or ending: every machine must start from the same state). Whoever asks for it does so inside a frame, which
+// is finished first: then next_frame() throws SoftReset out of the game to main().
+struct SoftReset {};
+void machine_request_reset();
+// the parts the reset puts back to power-on (each X_init above also calls them on a fresh boot)
+void mem_reset();
+void cpu_reset();
+void gpu_power_on();
+void interp_reset();
+void online_view_reset();
+void platform_common_reset();
+
+// ------------------------------------------------------------------ memory / io
+void mem_init();
+
+// ------------------------------------------------------------------ gpu
+void gpu_init();
+void gpu_vblank();                     // a frame of the game is over: the picture that is on the screen goes to the window
+struct DisplayInfo {       // the part of what the renderer draws in that is on the screen, in the game's dots
+    int x, y, w, h;
+    bool enabled;
+};
+DisplayInfo gpu_display();
+int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
+
+// ------------------------------------------------------------------ renderer backend
+// How a thing of the HD look minds the distance (the depth buffer, gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
+// only where nothing nearer is; and hiding what is farther away as well
+enum HdDeep : u8 { DEEP_OFF, DEEP_SEEN, DEEP_SOLID };
+// GpuDrawState::hd_thing of the ground, of what lies on it (pads, shades, marks) and may be behind a hill, of buddies: + its number
+const int DEEP_GROUND = 1, DEEP_ON_GROUND = 3, DEEP_BUDDY = 0x20000;
+
+// How what is half seen through is mixed with what is there: half of both; all of it added; taken away
+enum HdMix : u8 { MIX_HALVES, MIX_ADD, MIX_TAKE_AWAY, MIX_COUNT };
+
+struct GpuDrawState {
+    s16 clip_x1, clip_y1, clip_x2, clip_y2; // nothing beside it is drawn; the last ones are in it
+    HdMix mix = MIX_HALVES;
+    s16 hd_tile = -1;      // of Renderer::hd_square(): a square of the ground, its vertices' u = their corners of it; of hd_own_picture(): HD_PICTURE + its number
+    s16 hd_under = -1;     // ... and the square of the ground under it, the vertices' r = their corners of it
+    HdDeep hd_deep = DEEP_OFF;
+    int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
+    int hd_half = 0;       // what is half seen through, as one: nothing within it shows. Its number, the same for all of it; 0: it is not
+    float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
+};
+struct VertexF {           // of a square of the ground, on the screen
+    float x, y;
+    u8 r, g, b;
+    u8 u, v;
+    float w = 1.f;         // how far it is
+};
+struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: triangles of plain colours
+struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
+struct HdBuddy; // hd_buddy.h
+struct HdShown; // hd_kept.h
+struct HdPictured; // hd_textured.h
+struct Renderer {
+    virtual ~Renderer() {}
+    virtual void make_black(int x, int y, int w, int h) = 0;
+    virtual void darken(int x, int y, int w, int h, u8 by, const GpuDrawState& st) = 0; // what is there loses that much of its red, green and blue
+    virtual void present(const DisplayInfo& d) = 0;
+    virtual void flush() {}
+    virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
+    virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and the HD look
+    virtual bool hd_view() { return false; }      // a view of the HD look begins: nothing of it is near yet. false: no depth buffer, everything is DEEP_OFF
+    virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
+    // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
+    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
+    // the same with a picture, times their colours: 128 leaves it as it is. semi: mixed with what is there as the texture page says
+    virtual void hd_pictured(const HdVertex* v, const HdPictured& shown, float dx, float dy, const GpuDrawState& st, bool semi = false) {}
+    virtual bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) { return false; } // a part of one (hd_buddy.h); false: nothing of it is seen
+    virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
+    virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_ahead(size_t points, size_t corners) {} // a map with so much ground begins
+    virtual bool hd_textured() { return false; }  // draws a solid with a picture of its own (hd_textured.h): it has a depth buffer
+    virtual u64 hd_memory() { return 0; } // so much of the graphics card's memory the HD look's ground and models may take together
+    virtual bool hd_painted() { return false; }   // draws a picture over the thing it is painted on (HdSolid::painted), with a depth buffer and without
+    virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
+    // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
+    // The places are the same as in the frame itself, which stays as it is.
+    virtual bool interp_supported() const { return false; }
+    virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
+    virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
+    virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
+    virtual void hd_own_picture(const VertexF* v, const GpuDrawState& st) {} // the same of one of the port's pictures that lie on a square: a pad
+    virtual void interp_present(const DisplayInfo& d, bool pace) {} // pace: then wait for the vblank as present() does
+};
+
+// ------------------------------------------------------------------ frame interpolation (interp.cpp)
+constexpr float MOST_MOVED = 64; // of the game's dots in a frame of it; anything faster is a cut, not motion
+extern bool g_interp_on;     // what a frame draws is noted (frame_rate above the game's own)
+void interp_rec_black(int x, int y, int w, int h);
+void interp_rec_dark(int x, int y, int w, int h, u8 by, const GpuDrawState& st);
+void interp_rec_buddy(const HdBuddy& b, float ox, float oy, const GpuDrawState& st);
+void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
+bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
+Renderer* renderer_create_undrawn(); // tests without a graphics card (undrawn.cpp)
+Renderer* renderer_create_sdlgpu();  // SDL3 GPU (gpu_sdlgpu.cpp)
+Renderer* renderer_create_hardware(); // the platform's GPU renderer; nullptr: this PC has none
+
+// ------------------------------------------------------------------ pads
+enum PadButton {
+    PAD_SELECT = 0x0001, PAD_L3 = 0x0002, PAD_R3 = 0x0004, PAD_START = 0x0008,
+    PAD_UP = 0x0010, PAD_RIGHT = 0x0020, PAD_DOWN = 0x0040, PAD_LEFT = 0x0080,
+    PAD_L2 = 0x0100, PAD_R2 = 0x0200, PAD_L1 = 0x0400, PAD_R1 = 0x0800,
+    PAD_TRIANGLE = 0x1000, PAD_CIRCLE = 0x2000, PAD_CROSS = 0x4000, PAD_SQUARE = 0x8000,
+};
+struct PadState {
+    bool connected;
+    u16 buttons;        // 1 = pressed
+    u8 lx, ly, rx, ry;
+    u8 motor_small, motor_big; // rumble requested by the game
+};
+// between battles the host's next battle is a frame of its pad, told by its right stick (launcher_link_input); its
+// second byte is a sign: STARS for a frame with the teams' stars, which goes before it, or MEMBERS and up for the battle with
+// the most buddies of a team: the map's own, 4, 5 ...
+namespace next_battle {
+inline constexpr u8 MARK = 0x5A, STARS = 0xA3, MORE_STARS = 0xA4, MEMBERS = 0xA5;   // STARS: of the first six teams, MORE_STARS: of the others
+inline constexpr u8 LAST_SIGN = MEMBERS + 1 + tbmap::MOST_MEMBERS - tbmap::FEWEST_MEMBERS;
+inline constexpr u16 CPUS = 15;   // the buttons with the battle itself: how many computer teams
+inline constexpr u32 STARS_IN_PAD = 6;   // teams, half a byte each: in the left stick, then the lower buttons
+inline u8 sign_of(int buddies) { return (u8)(buddies ? MEMBERS + 1 + buddies - tbmap::FEWEST_MEMBERS : MEMBERS); }
+inline u8 buddies_of(u8 sign) { return (u8)(sign == MEMBERS ? 0 : sign - MEMBERS - 1 + tbmap::FEWEST_MEMBERS); }
+inline void write_stars(PadState& pad, const tbmap::TeamStars& stars, u32 first_team) {
+    const auto two = [&](u32 team) { return (u8)(stars[first_team + team] | stars[first_team + team + 1] << 4); };
+    pad.lx = two(0); pad.ly = two(2); pad.buttons = two(4);
+}
+inline void read_stars(const PadState& pad, tbmap::TeamStars& stars, u32 first_team) {
+    const u32 all = pad.lx | (u32)pad.ly << 8 | (u32)(pad.buttons & 0xFF) << 16;
+    for (u32 i = 0; i < STARS_IN_PAD; i++) stars[first_team + i] = (u8)std::min<u32>(all >> 4 * i & 15, tbmap::MOST_STARS);
+}
+static_assert(tbmap::MOST_TEAMS == 2 * STARS_IN_PAD);
+}
+inline bool next_battle_pad(const PadState& p) { return p.rx == next_battle::MARK && p.ry >= next_battle::STARS && p.ry <= next_battle::LAST_SIGN; }
+using AllPads = PadState[8];
+extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
+bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (battle_pads.cpp)
+// more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
+extern bool g_six;
+void battle_pick(int most);      // the most buddies a team of the next battle has, 0 the map's own
+void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
+void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
+int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
+bool six_tests_play();              // five or six players that only the tests have (TB_SIX): their pads are never missing
+void six_test_pads(AllPads& rows);   // the pads of the players that the tests add (TB_SIX), each in its row (battle_pads.h)
+void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
+int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h) that is not in the mask, `want` if it can be; -1: none left
+extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
+
+// ------------------------------------------------------------------ platform
+bool platform_init();
+bool platform_pump();                // false when the user closed the window
+int platform_refresh_hz();            // the monitor the window is on
+double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen
+double platform_pace_ratio();       // this much faster than the game's own rate: following the screen, or online
+double platform_vblank_hz();        // the vblanks a second the game is run at now (pace_hz)
+double pictures_wanted();           // the pictures a second that the settings and the screen ask for (interp.cpp)
+bool platform_follows_screen();     // offline with vsync: the game runs at the screen's rate (pace_hz)
+void platform_present_unlocked(int fps, bool (*draw)(double frac)); // frames between vblanks, then pacing (interp.cpp)
+void platform_frame_pace();
+void platform_pace_shift(int us);
+u64 platform_idle_us();              // microseconds the pacing and the presents waited since the last call (netplay)
+void platform_audio_push(const s16* stereo, int frames);
+int platform_audio_queued();         // frames waiting to be played
+void* platform_hwnd();
+void platform_get_window_size(int& w, int& h);
+void platform_toggle_fullscreen();
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a picture that the processor made
+void platform_hold_frame();           // a frame that is not shown: the window keeps its picture
+void platform_show_window();          // a window created hidden (--background) comes up, in front
+void platform_hide_window();          // and goes away again (between battles: the launcher shows)
+// the launcher's ONLINE page (launcher_link.cpp): --background (no window and no sound until the match begins) and
+// --control PORT (the waiting room's state to the launcher, its commands back)
+void launcher_link_start(int argc, char** argv);
+bool launcher_background();
+void launcher_link_tick();            // every frame, game thread
+bool launcher_solo_battle();          // the launcher's battle of one player against the computer is on (--solo)
+bool launcher_solo();                 // the game runs for the launcher's Offline Battle (--solo)
+void launcher_solo_over();            // the battle is being left: with --solo the game ends with it
+void launcher_solo_pads();            // every frame, after the pads were read: only the battle's players have one
+void launcher_link_input();           // every frame, before netplay_sync: the host's next battle in its own input
+void launcher_link_bye(const char* why); // a session ended: why, for the launcher to say when it shows again
+void platform_reshow(bool shot);      // the last picture again with the chips as they are now (a wait: no frame, no
+                                      // pacing, not counted); shot: saved as a screenshot (test harness)
+void platform_loading_sound(const s16* stereo, int frames); // fast loading: never through audible sound
+bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
+void platform_restart_hide();         // the console starts, or starts again: run unseen, unpaced and silent...
+void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
+bool platform_restart_hidden();       // this frame is on that way (screen.cpp: the window keeps its last picture)
+bool online_shows_radar();
+bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
+bool online_split_whole();       // online: a match of several views, each machine showing its own whole
+// hud_modern.cpp: a view of the frame being built has counters; the text of the match timer
+void hud_modern_counters();
+void hud_modern_timer(const std::string& text);
+// build_hud.cpp: its boxes are shown (hud_views.cpp then does not draw what the team builds); where the pods'
+// top left is (below zero: their top right, the boxes go there), fractions of the picture
+bool build_hud_boxes_shown();
+void build_hud_anchor(float x0, float y0, float y1);
+void hud_modern_frame();              // a frame was shown: what its HUD groups said becomes what is drawn
+extern Renderer* g_renderer;
+extern std::string g_base_dir;
+extern std::string g_log_path; // where plog writes: empty is teambuddies.log next to the game (TB_LOG: another)
+extern std::string g_ini_path; // teambuddies.ini, or TB_INI (test harness)
+
+// ------------------------------------------------------------------ icons (button prompts follow the input device)
+enum InputDevice { DEV_PLAYSTATION, DEV_XBOX, DEV_KEYBOARD };
+extern InputDevice g_input_device;   // last device the player used (platform layer)
+enum IconId { ICON_NONE = -1, ICON_CROSS, ICON_CIRCLE, ICON_SQUARE, ICON_TRIANGLE, ICON_START, ICON_SELECT,
+              ICON_L1, ICON_R1, ICON_L2, ICON_R2, ICON_COUNT };
+void icon_atlas_build();
+const u32* icon_atlas_pixels(int& w, int& h); // premultiplied BGRA, nullptr if unavailable
+int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game's own icon
+bool gamepad_init();
+void gamepad_shutdown();
+int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
+void gamepad_tap();                 // a short shake of player 1's controller, if the pads shake
+int gamepad_first_family();
+int gamepad_family_of(int player, int first); // the InputDevice family of that player's controller, or -1 (first: as for gamepad_poll)
+int gamepad_count();               // the controllers plugged in
+void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
+
+// ------------------------------------------------------------------ online play (netplay.cpp)
+void netplay_version(const std::string& version); // this game's, from the launcher; before the two below, which compare it
+bool netplay_start(int argc, char** argv); // --host / --join ...: opens the waiting room (true)
+void netplay_ids(u64& build, u64& data, int& proto); // what the server's room list matches (--online-ids)
+// the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
+// with START): BATTLE SELECT's rows as the game keeps them; on = 0: none picked (battle_that_fits)
+const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (battle_maps::toys_of)
+const int TOYS_SET = 26;   // and past it: those of the set the battle is played with ("crates", weapon_set.cpp)
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; tbmap::TeamStars stars = {}; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 12, 0 the map's own; stars: of each team
+// --battle-now (offline_battle.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
+// asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id; type 0-3 (Death Match,
+// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-11 (0 only with
+// two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, more = 0,
+                     give = -1,  // the weapon player 1's Buddies have in hand from the start, -1 none
+                     ride = -1; // the number of the vehicle they are put into, -1 none
+                     tbmap::TeamStars stars = {};
+                     std::string map_id; };
+extern QuickBattle g_quick;
+extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
+                           // more than there are controllers, so the keyboard plays alone
+bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
+void netplay_set_battle(const BattleSetup& b); // this machine's choice for a room it hosts (before START)
+BattleSetup netplay_battle();                  // the session's
+// the host's rules for an online match, the same on every machine (they come with START): radar 0 = none, 1 = the map
+// and every team's base, no one else's units (the default), 2 = everything the game draws on it; stats: the player
+// list shows the others' health and buddies too (default: only this machine's own). Drawing only.
+// referee: the host asks the match server to be the input referee (only the host's counts; not sent to the others)
+// orders: the players can give orders with the pointer (order_pointer.cpp), on by default. Unlike the others it counts in the
+// rules: with it off every machine drops such an order from the pads (pointer_orders::apply)
+struct MatchRules { u8 radar = 1, stats = 0, referee = 0, orders = 1; };
+void netplay_set_rules(const MatchRules& r); // this machine's choice for a room it hosts (before START)
+MatchRules netplay_rules();                  // the session's (offline: the defaults)
+BattleSetup netplay_battle_pick();             // this machine's choice (the solo room's battle, the host's next one)
+std::string netplay_room_set();                // the recipes of the room's or the session's set (weapon_set_words); empty: none
+// What the host has picked so far, in the waiting room and between the battles of a session: on every machine
+struct RoomChoice {
+    BattleSetup battle;
+    MatchRules rules;
+    int map = 0;          // the battle's, by this machine's list of maps; -1: a custom level that is not here
+    int bases = 0;        // of the map, 0: none picked yet
+    std::string level;    // the custom level's name, empty: a map of the game
+};
+RoomChoice netplay_room_choice();
+bool netplay_active();
+// the ping chip (display only): this machine's round trip to each other player of the session, in ms (-1 not
+// known: no answer yet, or an older build), renewed about once a second. via: 0 direct, 1 through the host,
+// 2 through the server's relay. stall: this machine just waited for that player's input. there: a line on the
+// chip (not for a player whose build never answered the ping). Any thread.
+struct PingInfo {
+    int players = 0, me = 0;
+    int ms[6] = {-1, -1, -1, -1, -1, -1};
+    u8 via[6] = {};
+    bool stall[6] = {}, there[6] = {};
+};
+PingInfo netplay_pings();
+// the player list (display only): every player of the session in player order, with the nickname it chose
+// (teambuddies.ini nickname; "Player N" when it chose none: named false) and this machine's round trip to it as the
+// ping chip has it (ms -1: not known, and always for this machine's own player without a referee; with the match
+// server as input referee: each player's round trip to the server, this machine's own too). host: player 1, who
+// made the room; out: it left or lost its connection (renewed with the pings, about once a second). count 0: no
+// session. Any thread.
+struct NetPlayer {
+    char name[16] = {};
+    bool named = false, me = false, host = false, out = false, stall = false;
+    bool reg = false; // the matchmaking server knows it as registered; else a guest
+    int ms = -1;
+    u8 via = 0; // as PingInfo's
+};
+struct NetPlayers {
+    int count = 0, me = 0;
+    bool referee = false;
+    NetPlayer p[6];
+};
+NetPlayers netplay_players();
+std::string name_shown(const char* name, bool registered); // as the others see it: a guest's name after [GUEST]
+void netplay_pass(const char* hex); // a registered player's proof for the matchmaking server (server/pass.h), "" none
+bool netplay_rushing();       // a frame run to catch up with the input referee: unpaced
+double netplay_ref_hz();      // the input referee's clock in Hz, 0 without one: online pacing
+bool online_battle_running(); // online_pause.cpp: an online battle runs (from the game's state: alike everywhere)
+bool netplay_warping();       // a session's first frames: run unseen, unpaced and silent up to its first battle
+void netplay_log_stats();     // log_level 2, with the speed line: the waits for the other players' inputs
+void netplay_machine_reset(); // during the soft reset: a session starting gets its settings and inputs
+// the waiting room (the game keeps running; everyone in: the game restarts into the session)
+
+// the launcher knows them by their numbers (TBROOM, launcher_link.cpp)
+enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_WAITING = 4, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
+                  LOBBY_MAP };   // LOBBY_MAP: a client gets the host's custom level (percent)
+enum LobbySlot { LOBBY_SLOT_EMPTY, LOBBY_SLOT_JOINING, LOBBY_SLOT_IN, LOBBY_SLOT_READY };
+struct LobbyInfo {
+    LobbyStage stage = LOBBY_OFF;
+    bool host = false, quick = false; // this machine hosts; Quick Match
+    std::string code, address, error; // room code; the host's address; why it failed
+    std::string note;                   // a private room without the matchmaking server: why there is no room code
+    int count = 0, me = 0, percent = 0; // players in; this machine's slot (-1 not yet); how much of the host's level is here
+    int slots = 4;                      // how many players the room takes
+    int ping[6] = {-1, -1, -1, -1, -1, -1}; // ms, -1 unknown
+    int slot[6] = {};                   // LobbySlot
+    std::string name[6];                // nicknames ("" = none chosen, or not known yet)
+    bool reg[6] = {};                   // registered (NetPlayer.reg)
+    bool can_start = false;             // the host may press START
+    bool can_kick = false;              // the host may put players out of the room (netplay_kick): the match server can do it
+    u32 id[6] = {};                     // the host: its players' own ids, 0 none
+};
+LobbyInfo netplay_lobby();     // a copy, any time
+void netplay_lobby_start();    // the host: START
+void netplay_kick(u32 id);     // the host: that player (LobbyInfo.id) out of the waiting room, for good
+bool netplay_emote(int what);  // quick chat 1..4 (GG, WAIT, GO, THANKS); false: not in a room or a session
+// typed chat (UTF-8, the letters of shared/chat_text.h); false: not in a room or a session, or too many lines wait already. What
+// was said: game/online/chat.h
+bool netplay_chat(const char* text);
+void netplay_lobby_leave();    // BACK: leave the waiting room (or dismiss its error)
+bool netplay_leave();          // leave the session: the game restarts offline; false: nothing to leave
+bool netplay_needs_leave();    // a session (or what it left: its settings, the host's cards) is on
+bool netplay_lobby_held();     // a waiting room from the command line is open: the test scripts wait for the session
+// Discord Rich Presence (discord.cpp)
+void discord_start(int argc, char** argv); // once, after the settings are read
+void discord_tick();      // every vblank, on the game thread
+void netplay_sync();      // at every frame boundary, after local input was read into g_pads[0]
+void netplay_shutdown();  // tell the peer, restore local settings
+bool netplay_plays_by_steps(); // the battle does not wait for the others' pads: each turn takes its own, not each frame (online_battle.h)
+int netplay_local_slot(); // player index of this machine (0 when offline; a match whose session ended keeps it)
+void netplay_fixed_point(bool first_step); // the match loop is about to run a step (snapshot.h), the first of its battle or not
+u32 netplay_frame();      // the session's lockstep frame, the same on every machine at the same point of the game (0 offline)
+bool netplay_ghosts();    // a match whose session ended goes on, or is being loaded, with the other players' pads idle
+bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral
+// online: one full-screen view per machine (online_view.cpp)
+extern bool g_view_filter;       // this match runs with all views full screen: the other players' are left out
+void view_match_step();          // match_turn.cpp: the battle is about to run its next step
+void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
+bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
+bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
+void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST keeps what each routine of ours does, or compares it (test harness)
+void online_bot_input();         // online_bot.cpp, only in a build made with BOT=1: this machine's player is played by nobody (test harness)
+void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
+void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
+void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
+bool online_shows_view(u32 number);   // or else it is another player's, and this machine does not draw it
+void platform_set_title(const char* text);
+bool platform_pump_messages(); // window messages only; false once the user closed the window
+void platform_watchdog_alive(); // the game thread waits on purpose (netplay's lockstep wait): the hang watchdog keeps quiet
+void netplay_dialog();     // F9
+// Quick Match, host, or join (address = a room code, or name or IP, optionally :port): opens the waiting room
+// (netplay.cpp); nullptr = opened, else why not (also in netplay_lobby().error)
+enum OnlineMode { ONLINE_QUICK, ONLINE_HOST, ONLINE_JOIN, ONLINE_LISTED }; // LISTED: a room the room list shows
+const char* online_start(OnlineMode mode, const std::string& address);
+// the arguments for that session (as on the command line); false: why not
+bool online_args(OnlineMode mode, const std::string& address, std::vector<std::string>& args, std::string& why);
+BattleSetup battle_that_fits(int players);  // battle_start.cpp: for a session whose host picked none, or one too small
+// the battles of a session (session_battle.cpp)
+void session_battle_reset();                // the machine was reset
+BattleSetup session_battle();               // the one that runs, or ran last
+bool session_arrives();                     // the console still starts: its first battle is not begun
+bool session_between_battles();             // the next battle is waited for
+int online_team_player(int team, int players); // the player of a battle's team (-1: none), players in the session
+bool online_team_cpu(int team);             // the computer has it: one more, or that of a player who left before the battle
+int online_player_view(int player);         // the view of a session's player in this battle
+void online_series_menus();                 // online_view.cpp: a session is between battles (a battle's result is due)
+const int FLOW_PLAYERS = 6;                 // players of a session at most

@@ -1,0 +1,319 @@
+// shots_ray.cpp - the weapons whose shot is a ray. One sort lives for some steps and leaps
+// from each thing it strikes to the next (lightning, flames); the other, a beam, strikes once, as it leaves the weapon.
+//
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/recompiled/region.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/effects/marks.h"
+#include "shots.h"
+#include <algorithm>
+#include <cstdlib>
+
+namespace shots {
+namespace {
+
+const u32 SHOTS_LIST = ra(0x801198F8u);
+
+constexpr u32 PLACE_BYTES = 8;                     // three numbers and two bytes that the game copies along
+constexpr u32 STRUCK_BY_RAYS = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND_VEHICLE | 1 << KIND_SCENERY;
+
+// the rays with something of their own, by their row in PROJECTILES.BIN
+constexpr u32 FIRE_11 = 11, VIOLET = 40, WIDE_68 = 68, DOWNWARDS = 76;
+
+u32 number_of(u32 the_shot) { return known_as(shot::type(the_shot), ShotAspect::BEHAVIOUR); }
+void hit(CPU* c, u32 one, u32 the_shot) { type_of_thing(one).be_hit(c, one, the_shot); }
+void show(CPU* c, u32 which, u32 place_at) { effects::show_at(c, which, place_at, 0); }
+
+void show_bolt(u32 from, u32 to, u16 width, u32 look, bool moves_along = false) {
+    effects::make_bolt_at(effects::take_small_effect(), from, to, width, look, moves_along);
+}
+
+// two flames, one around the other; colours are blue, green and red, a byte each
+constexpr u8 PICTURE_OF_STRIKES = 4;
+void show_strike(u32 place_at, u32 colour, u32 colour_loss) {
+    for (const s32 size : {250, 320})
+        effects::make_cloud_at(effects::take_effect(), place_at, 0, {effects::EVERY_WAY, size, PICTURE_OF_STRIKES, colour, colour_loss});
+}
+void show_violet_strike(u32 place_at) { show_strike(place_at, 0x800080, 0x180018); }
+void show_blue_strike(u32 place_at) { show_strike(place_at, 0x808000, 0x181800); }
+
+// ---- the ray that leaps
+// What it strikes in this step, 0 nothing: whoever sits in a vehicle is struck through it
+u32 next_struck(CPU* c, u32 ray) {
+    u32 prey = choose_prey(c, ray);
+    if (prey && kind_of_thing(c, prey) == KIND_UNIT && unit::vehicle(prey)) {
+        const u32 ride = unit::vehicle(prey);
+        lists::watch_once_less(ray, prey);
+        lists::start_to_watch(ray, ride);
+        prey = ride;
+    }
+    const u32 last = shot::shooter(ray);
+    if (last && last != shot::owner(ray)) lists::watch_once_less(ray, last);
+    shot::prey.set(ray, prey);
+    shot::shooter.set(ray, prey);
+    return prey;
+}
+
+// A leap uses up its length, and never less than this
+void use_up_range(u32 ray, u32 prey) {
+    constexpr s32 SHORTEST = 500;
+    const Vector here = get(shot::place, ray);
+    const u32 its_body = prey + thing::BODY;
+    const s32 x = apart(here.x, body::x(its_body)), y = apart(here.y, body::y(its_body)), z = apart(here.z, body::z(its_body));
+    const s32 length = maths::square_root(x * x + y * y + z * z);
+    shot::range_left.set(ray, shot::range_left(ray) - std::max(length, SHORTEST));
+}
+
+void show_leap(u32 from, u32 to, u32 number) {
+    if (number == VIOLET) {
+        show_bolt(from, to, 160, 7);
+        return;
+    }
+    const bool wide = number == WIDE_68;
+    const u32 look = wide ? effects::JUMPS_3 : effects::JUMPS_2;
+    show_bolt(from, to, wide ? 165 : 125, look);
+    show_bolt(from, to, wide ? 60 : 50, look);
+}
+
+// a unit that was hurt glows, a little above its feet
+void show_hurt(CPU* c, u32 one) {
+    const StackRoom room(c, PLACE_BYTES);
+    write_vector(room.address(), {0, -200, 0});
+    mem_write16(room.address() + 6, 0);
+    const auto glow = [&](u32 look, u32 colour, u32 size, s32 blend, s32 lasts) {
+        const u32 mark = effects::take_effect();
+        marks::begin_glow(c, mark, one, {look, look, 1, colour, size, blend, lasts, true}, room.address());
+        return mark;
+    };
+    constexpr s32 ADDED = 1;
+    const u32 first = glow(42, 0x808080, 580, effects::HIDES_WHAT_IS_BEHIND, 1);
+    glow(3, 0xA04040, 500, ADDED, 2);
+    if (first) seen_effect::turn.set(first, (s16)(256 - (random_number() & 511)));
+}
+
+s32 life_left(u32 one) { return (s16)(thing::life(one) - thing::hurt(one)); }
+
+void strike(CPU* c, u32 ray, u32 prey) {
+    const s32 life_before = life_left(prey);
+    use_up_range(ray, prey);
+    const u32 number = number_of(ray);
+    show_leap(shot::place.at(ray, 0), prey + thing::BODY + body::POSITION, number);
+    hit(c, prey, ray);
+    if (number != WIDE_68 && number != FIRE_11 && number != DOWNWARDS) return;
+    const u32 still_there = shot::prey(ray);               // 0 if that was its end
+    if (still_there && type_of_thing(still_there).sort(c, still_there) == thing::UNIT && life_left(still_there) != life_before)
+        show_hurt(c, still_there);
+}
+
+// The violet ray that finds nothing reaches a little way ahead of who fires it
+void show_violet_miss(CPU* c, u32 ray) {
+    const StackRoom room(c, PLACE_BYTES);
+    const u32 end_at = room.address(), place_at = shot::place.at(ray, 0);
+    const s32 facing = unit::facing(shot::owner(ray)), half_x = (s32)MAP_HX, half_z = (s32)MAP_HZ;
+    const Vector here = get(shot::place, ray);
+    write_vector(end_at, {std::clamp<s32>((s16)(here.x + (sine(facing) >> 2)), -half_x, half_x), here.y,
+                          std::clamp<s32>((s16)(here.z + (cosine(facing) >> 2)), -half_z, half_z)});
+    shot::range_left.set(ray, 0);
+    show_bolt(place_at, end_at, 160, 7);
+    show_violet_strike(end_at);
+}
+
+// and this one the ground under it
+void show_bolt_down(CPU* c, u32 ray) {
+    const StackRoom room(c, PLACE_BYTES);
+    const u32 ground_at = room.address(), place_at = shot::place.at(ray, 0);
+    Vector ground = get(shot::place, ray);
+    ground.y = terrain::ground_under(ray);
+    write_vector(ground_at, ground);
+    show_bolt(place_at, ground_at, 125, effects::JUMPS_2);
+    show_bolt(place_at, ground_at, 50, effects::JUMPS_2);
+}
+
+// a ray that has struck nothing at all since it was fired
+void show_miss(CPU* c, u32 ray) {
+    const u32 number = number_of(ray);
+    if (number == VIOLET) {
+        show_violet_miss(c, ray);
+    } else if (number == DOWNWARDS) {
+        show_bolt_down(c, ray);
+    } else {
+        constexpr s32 SIZE = 400;
+        constexpr u32 COLOUR = 0xFFFF80, COLOUR_LOSS = 0x303018;
+        const u32 flame = effects::make_cloud_at(effects::take_effect(), shot::place.at(ray, 0), 0,
+                                                 {effects::HOPS, SIZE, PICTURE_OF_STRIKES, COLOUR, COLOUR_LOSS});
+        if (!flame) return;
+        for (u32 i = 0; i < 3; i++) seen_effect::speed.set(flame, i, 0);
+        seen_effect::gravity.set(flame, 0);
+    }
+}
+
+// ---- the beam
+// Who fires on foot and has a target strikes at that, wherever the weapon looks
+void turn_to_target(CPU* c, u32 beam) {
+    const u32 who = shot::owner(beam);
+    if (!who || kind_of_thing(c, who) != KIND_UNIT || !unit::target(who)) return;
+    const Vector here = get(shot::place, beam);
+    const u32 its_body = unit::target(who) + thing::BODY;
+    const Vector way = {apart(body::x(its_body), here.x), apart(body::y(its_body), here.y), apart(body::z(its_body), here.z)};
+    write_direction(way, shot::heading.at(beam, 0));
+}
+
+// A place as a record keeps it
+Vector in_16_bits(const Vector& v) { return {(s16)v.x, (s16)v.y, (s16)v.z}; }
+
+// The first thing on its way, 0 none
+u32 find_struck(u32 beam, u32 start_at) {
+    const Vector start = vector_at(start_at), way = scaled(get(shot::heading, beam), shot_type::range(shot::type(beam)));
+    const Vector end = {start.x + way.x, start.y + way.y, start.z + way.z};
+    const u32 passes_by = shot::spares(beam) ? shot::spares(beam) : shot::owner(beam);
+    const auto first_on_line = [passes_by](const Vector& from, const Vector& to) {
+        return physics::thing_near_start_of_line(STRUCK_BY_RAYS, in_16_bits(from), in_16_bits(to), passes_by);
+    };
+    const u32 found = first_on_line(start, end);
+    const u32 number = number_of(beam);
+    if (found || (number != 5 && number != 62)) return found;
+
+    // these two look once more, lower
+    return first_on_line({start.x, start.y + 300, start.z}, {end.x, end.y + 350, end.z});
+}
+
+constexpr s32 PACE = 256;                          // the beam feels its way in steps of this length
+
+bool above_ground(u32 beam) {
+    return shot::place(beam, 1) < terrain::ground_under(beam);                                         // up is negative
+}
+void go_a_pace(u32 beam) {
+    const Vector here = get(shot::place, beam), heading = get(shot::heading, beam);
+    set(shot::place, beam, {here.x + (heading.x >> 4), here.y + (heading.y >> 4), here.z + (heading.z >> 4)});
+}
+
+// Up to what it strikes. out: whether it got there; the ground may be in the way
+bool go_to(u32 beam, u32 struck) {
+    const Vector here = get(shot::place, beam);
+    const Vector way = {(s16)(unit::x(struck) - here.x), (s16)(unit::y(struck) - here.y), (s16)(unit::z(struck) - here.z)};
+    for (s32 left = abs(along(way, get(shot::heading, beam))); left > PACE; left -= PACE) {
+        if (!above_ground(beam)) return false;
+        go_a_pace(beam);
+    }
+    return true;
+}
+
+// with nothing on its way: to the ground, the edge of the map or the end of its range
+void go_all_the_way(u32 beam) {
+    const s32 paces = shot_type::range(shot::type(beam)) / PACE;
+    for (s32 i = 0; above_ground(beam) && abs(shot::place(beam, 0)) < (s32)MAP_HX && abs(shot::place(beam, 2)) < (s32)MAP_HZ &&
+                    i < paces; i++)
+        go_a_pace(beam);
+}
+
+// an explosion where the beam ends (make_blast), which hits all that is within reach
+void explode(CPU* c, u32 beam) {
+    if (game_list::used(SHOTS_LIST) >= SHOT_COUNT) return;
+    const u32 blast = make_blast(c, take_place(), true);
+    if (!blast) return;
+    launch_blast(blast, shot::type(beam), shot::owner(beam));
+    physics::put_middle_at(blast + thing::BODY, shot::place.at(beam, 0));
+    set_reach(blast, shot_type::reach(shot::type(beam)));
+    copy_place(shot::place.at(blast, 0), shot::place.at(beam, 0));
+    copy_place(shot::heading.at(blast, 0), shot::heading.at(beam, 0));
+}
+
+// both ends go to the side by a share of the heading, as seen from above
+void shift_aside(u32 beam, u32 start_at, s32 x, s32 z) {
+    const Vector start = vector_at(start_at), end = get(shot::place, beam);
+    write_vector(start_at, {start.x + x, start.y, start.z + z});
+    set(shot::place, beam, {end.x + x, end.y, end.z + z});
+}
+
+// two thin bolts side by side
+void show_twin_bolts(CPU* c, u32 beam, u32 start_at) {
+    const u32 end_at = shot::place.at(beam, 0);
+    const Vector heading = get(shot::heading, beam);
+    show(c, 2, start_at);
+    show(c, 4, start_at);
+    shift_aside(beam, start_at, heading.z >> 7, -(heading.x >> 7));
+    show_bolt(start_at, end_at, 50, 0);
+    show(c, 4, end_at);
+    shift_aside(beam, start_at, -(heading.z >> 6), heading.x >> 6);
+    show_bolt(start_at, end_at, 50, 0);
+    show(c, 4, end_at);
+}
+
+// What is seen from the weapon to where the beam ends. `start_at`: where it left; `struck`: whether it hit a thing
+void show_beam(CPU* c, u32 beam, u32 start_at, bool struck) {
+    const u32 end_at = shot::place.at(beam, 0), muzzle_at = weapon::muzzle.at(unit::in_hand(shot::owner(beam)), 0);
+    switch (known_as(shot::type(beam), ShotAspect::END_EFFECT)) {
+    case 5: case 62:
+        show_bolt(muzzle_at, end_at, 150, effects::SMOKES, true);
+        break;
+    case 10:
+        show(c, 2, start_at);
+        show_bolt(muzzle_at, end_at, 80, 0, true);
+        break;
+    case 12: case 37: case 48:
+        show_bolt(muzzle_at, end_at, 150, 5);
+        if (!struck) break;
+        show_strike(end_at, 0xC08080, 0x181818);
+        explode(c, beam);
+        break;
+    case 36:
+        show_twin_bolts(c, beam, start_at);
+        break;
+    case 77:
+        show_bolt(start_at, end_at, 90, 0);
+        show(c, 4, end_at);
+        break;
+    default:
+        show(c, 2, start_at);
+        show_bolt(muzzle_at, end_at, 80, 0);
+    }
+}
+
+}
+
+// A step of a ray: it leaps from where it is to the nearest thing it can strike.
+bool step_ray(CPU* c, u32 ray) {
+    const u32 struck = next_struck(c, ray);
+    if (struck) strike(c, ray, struck);
+    else if (shot::range_left(ray) == shot_type::range(shot::type(ray))) show_miss(c, ray);
+
+    if (number_of(ray) == VIOLET) show_violet_strike(shot::place.at(ray, 0));
+    else show_blue_strike(shot::place.at(ray, 0));
+    if (!struck || shot::range_left(ray) <= 0) return false;
+
+    const u32 prey = shot::prey(ray);                      // the game does not ask whether that was its end
+    const Vector here = get(shot::place, ray);
+    write_direction({apart(unit::x(prey), here.x), apart(unit::y(prey), here.y), apart(unit::z(prey), here.z)},
+                    shot::heading.at(ray, 0));
+    copy_place(shot::place.at(ray, 0), prey + thing::BODY + body::POSITION);
+    return true;
+}
+
+// A beam strikes, as it leaves the weapon: the first thing on its way, if the ground is not before it.
+void strike_at_once(CPU* c, u32 beam) {
+    const StackRoom room(c, PLACE_BYTES);
+    const u32 start_at = room.address();
+    copy_place(start_at, shot::place.at(beam, 0));
+    turn_to_target(c, beam);
+    const u32 found = find_struck(beam, start_at);
+    bool struck = false;
+    if (!found) {
+        go_all_the_way(beam);
+    } else if (go_to(beam, found)) {
+        struck = true;
+        hit(c, found, beam);
+        play_sound(sounds::HIT, beam);
+    }
+    show_beam(c, beam, start_at, struck);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 step_ray(CPU* c) { return step_ray(c, c->r[4]); }        // GAME 8010AC74
+void strike_at_once(CPU* c) { strike_at_once(c, c->r[4]); }  // GAME 8010C390
+
+}

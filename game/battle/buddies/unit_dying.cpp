@@ -1,0 +1,194 @@
+// unit_dying.cpp - how a unit that has died goes: it swells and bursts, and its hands fly away.
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/memory/game_records.h"
+#include "game/battle/memory/stack_room.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/buddies/species.h"
+#include "units.h"
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines and places used here
+const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
+const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr u32 GHOST = 34;                            // a type of unit
+constexpr u32 SOOT = 5;                              // of bodies::begin_flash
+constexpr s32 A_DEGREE = 64, COLD = -100 * A_DEGREE; // of unit::warmth
+constexpr u32 BURSTS_AT = 7000, SWELLS_IN_A_STEP = 1600, HAS_BURST = 10000;   // of unit::swollen
+constexpr u32 LAST_STEP = 125;                       // of unit::blink_steps, which counts the steps since it burst
+constexpr u32 SHOW_PUFF = 17, SHOW_SMOKE = 20;
+constexpr u32 SMOKES_FROM = 6, SMOKES_UNTIL = 25;    // steps
+
+u32 ending_of(u32 buddy) { return unit::effect_flags(buddy) & unit::ENDING; }
+void drop_flag(u32 buddy, u32 flag) { unit::state_flags.set(buddy, unit::state_flags(buddy) & ~flag); }
+Space place_of(u32 one) { return {unit::x(one), unit::y(one), unit::z(one)}; }
+
+// ---------------------------------------------------------------- it bursts
+void light_up(u32 buddy, u32 look, u32 size) { show_burst_of_light(buddy + unit::BODY + body::POSITION, look, size); }
+
+void burst(CPU* c, u32 buddy) {
+    unit_burst(c, buddy);
+    switch (ending_of(buddy)) {
+    case unit::BURNT: light_up(buddy, 4, 2000); break;
+    case unit::UNSEEN: break;
+    default: light_up(buddy, 3, 256); break;
+    }
+    unit::swollen.set(buddy, HAS_BURST);
+    drop_flag(buddy, unit::HEAD_SHOWN);
+}
+
+void swell_until_it_bursts(CPU* c, u32 buddy) {
+    const u32 ending = ending_of(buddy);
+    if (ending == unit::IN_PIECES || ending == unit::UNSEEN) {
+        drop_flag(buddy, unit::HEAD_SHOWN);
+        return;
+    }
+    if (unit::swollen(buddy) < BURSTS_AT) unit::swollen.set(buddy, (u16)(unit::swollen(buddy) + SWELLS_IN_A_STEP));
+    const u32 swollen = unit::swollen(buddy);
+    if (swollen >= BURSTS_AT && swollen < HAS_BURST) burst(c, buddy);
+}
+
+// ---------------------------------------------------------------- it is gone
+bool leaves_a_ghost(u32 buddy) {
+    const u32 its_team = unit::team(buddy);
+    return setup::has(SETUP, battle_trait::GHOSTS) && team::alive(its_team) == 1 && unit::control(buddy) == unit::BY_PLAYER;
+}
+
+// -> false: this team has had all of its ghosts
+bool take_ghost(u32 its_team) {
+    const s16 left = team::ghosts_left(its_team);
+    if (left > 0) team::ghosts_left.set(its_team, left - 1);
+    return left != 0;
+}
+
+void send_ghost(CPU* c, u32 buddy) {
+    const u32 its_team = unit::team(buddy);
+    team::lost.set(its_team, 1);
+    const u32 ghost = species::ghost_begin(c, unit_places::take_for_buddy(), true);
+    const u32 type = mem_read32(UNIT_TYPES + 4 * GHOST);
+    unit::type.set(ghost, type);
+    unit::life.set(ghost, (s16)unit_type::life(type));
+    unit_set_team(ghost, its_team);
+    const u16 colour = (u16)team::colour(its_team);
+    unit::colour.set(ghost, colour);
+    unit::own_colour.set(ghost, colour);
+    unit_set_control(c, ghost, unit::BY_COMPUTER);
+    type_of_unit(ghost).new_picture(ghost);
+    unit_equip(c, ghost);
+    teams::add_member(its_team, ghost);
+    position::first_half.set(ghost + unit::POSITION, position::first_half(buddy + unit::POSITION));
+    position::second_half.set(ghost + unit::POSITION, position::second_half(buddy + unit::POSITION));
+}
+
+void drop_gravestone(CPU* c, u32 buddy) {
+    constexpr s32 NO_TEAMS = -1;
+    const s32 colour = (s32)team::colour(unit::team(buddy));
+    terrain::drop_gravestone(c, colour == NO_TEAMS ? 0 : colour, shots::vector_at(buddy + unit::POSITION));
+}
+
+void leave_battle(CPU* c, u32 buddy) {
+    unit::state_flags.set(buddy, (unit::state_flags(buddy) | unit::REMOVED) & ~unit::DYING);
+    if (leaves_a_ghost(buddy)) {
+        if (take_ghost(unit::team(buddy))) send_ghost(c, buddy);
+        return;
+    }
+    if (unit_type::number(unit::type(buddy)) != GHOST)
+        drop_gravestone(c, buddy);
+}
+
+// Its player goes on with the next Buddy, sooner when there was something to see
+void let_player_go_on(u32 buddy, u32 steps) {
+    constexpr u32 AFTER = 13, AFTER_UNSEEN = 51;
+    if (unit::control(buddy) != unit::BY_PLAYER) return;
+    if (steps >= (ending_of(buddy) == unit::UNSEEN ? AFTER_UNSEEN : AFTER)) view::wants_next.set(unit::view(buddy), 1);
+}
+
+// ---------------------------------------------------------------- what is seen meanwhile
+// Smoke to both of its sides, where its arms were: a puff now and then, and more of it at the end
+void smoke(CPU* c, u32 buddy, u32 steps) {
+    constexpr s32 HIGHER = 70;
+    if (steps != LAST_STEP && (steps < SMOKES_FROM || steps >= SMOKES_UNTIL)) return;
+    const Flat facing = direction_at((u32)unit::facing(buddy));
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
+    position::y.set(place, (s16)(unit::y(buddy) - HIGHER));
+    position::second_half.set(place, position::second_half(buddy + unit::POSITION));
+    for (const s32 side : {1, -1}) {
+        position::x.set(place, (s16)(unit::x(buddy) + side * (facing.z >> 6)));
+        position::z.set(place, (s16)(unit::z(buddy) + side * (facing.x >> 6)));
+        if (steps != LAST_STEP && maths::random_number() % 8 != 0) continue;
+        effects::show_at(c, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place, 0);
+    }
+}
+
+// The first move of its type goes on by a frame, up to the fifteenth, where it stays
+void show_next_frame(u32 buddy) {
+    constexpr s32 LAST_FRAME = 15, FIRST_STUCK = 5, NOT_REACHED = 20;
+    constexpr u32 ALL_BUT_FIRST = 0x1FE;             // of its nine bones
+    s32 frame = (s16)(unit::frame(buddy, unit::UPPER) + 1);
+    if ((frame >= FIRST_STUCK && frame < LAST_FRAME) || frame >= NOT_REACHED) frame = LAST_FRAME;
+    unit::frame.set(buddy, unit::UPPER, (s16)frame);
+    const u32 its_place = moveset::poses(unit_type::moves(unit::type(buddy)));
+    figures::pose_bones(figures::animation_at(its_place), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
+}
+
+// Where a hand that flies is from the unit, in the unit's own axes; one that has come down is nowhere, and none is drawn
+Space flying_hand(u32 buddy, u32 hand) {
+    const u32 flying = unit::lost_hands(buddy, hand);
+    if (!flying) {
+        drop_flag(buddy, unit::ARMS_SHOWN);
+        return {0, 0, 0};
+    }
+    const Space there = place_of(flying), here = place_of(buddy);
+    const auto apart = [](s32 to, s32 from) { return (s32)(s16)map_sub16((u32)to, (u32)from); };   // on a big map it could overflow
+    const Space way = {apart(there.x, here.x), apart(there.y, here.y), apart(there.z, here.z)};
+    return turned(way, direction_at((u32)-unit::facing(buddy)));
+}
+
+void put_bone_at(u32 buddy, u32 number, Space place) {
+    const u32 its_bone = figure::bones(unit::skeleton(buddy)) + number * bone::SIZE;
+    bone::place.set(its_bone, 0, place.x);
+    bone::place.set(its_bone, 1, place.y);
+    bone::place.set(its_bone, 2, place.z);
+}
+
+// Each arm is two bones, a hand and its fingers
+void move_hands(u32 buddy) {
+    constexpr u32 FIRST_ARM = 5, BONES_OF_AN_ARM = 2;
+    const Space hands[] = {flying_hand(buddy, 0), flying_hand(buddy, 1)};
+    for (u32 hand = 0; hand < 2; hand++)
+        for (u32 i = 0; i < BONES_OF_AN_ARM; i++) put_bone_at(buddy, FIRST_ARM + hand * BONES_OF_AN_ARM + i, hands[hand]);
+}
+
+}  // namespace
+
+void show_burst_of_light(u32 place, u32 look, u32 size) {
+    effects::make_burst_at(effects::take_small_effect(), (u16)look, place, (u16)size, 0);
+}
+
+// One step of a unit that is dying. After LAST_STEP of them its place in the list is free
+void unit_dying_step(CPU* c, u32 buddy) {
+    bodies::step_flash(buddy);
+    if (ending_of(buddy) == unit::BURNT) bodies::begin_flash(buddy, SOOT, 0);
+    if (unit::warmth(buddy) <= COLD) bodies::step_warmth(c, buddy);
+    swell_until_it_bursts(c, buddy);
+    if (unit::blink_steps(buddy) > LAST_STEP) leave_battle(c, buddy);
+    const u32 steps = unit::blink_steps(buddy);
+    let_player_go_on(buddy, steps);
+    smoke(c, buddy, steps);
+    unit::blink_steps.set(buddy, (u16)(steps + 1));
+    show_next_frame(buddy);
+    move_hands(buddy);
+    bodies::step_body(c, buddy);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_dying_step(CPU* c) { unit_dying_step(c, c->r[4]); }   // ENG 80062AE4

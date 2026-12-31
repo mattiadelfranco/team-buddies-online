@@ -1,0 +1,271 @@
+// battle_items.cpp - the items, what lies on the ground to be taken (game_records.h, item). An
+// item comes from a toy, begins in a place of their list, lies there, blinks when its time is nearly up and is gone. Which
+// one is the nearest is asked by the computer's minds.
+//
+// What becomes of the toy when it comes out is battle_toy_out.cpp's.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/weapons/shots.h"
+#include "game/battle/memory/stack_room.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "items.h"
+
+namespace items {
+namespace {
+
+const u32 LIST = ra(0x800B5874u);                    // of the places in use (game_list); the items: ITEM_UNITS
+
+u32 item_at(u32 place) { return ITEM_UNITS + place * item::SIZE; }
+
+// ---------------------------------------------------------------- it begins and ends
+u32 take_item() {
+    if (game_list::used(LIST) >= ITEM_COUNT) return 0;
+    const s16 place = (s16)lists::take(LIST);
+    const u32 one = item_at((u32)place);
+    item::list_place.set(one, place);
+    return one;
+}
+
+void begin_item(CPU* c, u32 one) {
+    lists::begin_thing(one, true);
+    thing::routines.set(one, ITEM.mark);
+    item::flags.set(one, 0);
+    thing::body_flags.set(one, thing::body_flags(one) | thing::IN_BATTLE);
+}
+
+// -> the item, 0 when the toy became something else
+u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
+    const u32 one = take_item();
+    if (!one) return 0;
+    begin_item(c, one);
+    if (toy_becomes_item(c, one, a_toy, who, place)) return one;
+    end(c, one, true);
+    return 0;
+}
+
+// Bells are fetched in some missions of the story alone
+bool may_lie_here(u32 a_toy) { return toy::row(a_toy) != toy::BELL; }
+
+// ---------------------------------------------------------------- a step of it
+constexpr u16 BLINKS_FROM = 75;                      // when it has fewer steps left than that
+
+void show(u32 one, bool shown) {
+    const u32 others = thing::body_flags(one) & ~thing::IN_BATTLE;
+    thing::body_flags.set(one, shown ? others | thing::IN_BATTLE : others);
+}
+
+// -> whether its time is up
+bool blinks_out(u32 one) {
+    constexpr u16 HIDDEN_STEPS = 2;                  // two steps shown, two not
+    const u16 left = item::steps_left(one);
+    if (left >= BLINKS_FROM) return false;
+    if (!left) return true;
+    show(one, !(left & HIDDEN_STEPS));
+    return false;
+}
+
+void one_step_less(u32 one) { item::steps_left.set(one, (u16)(item::steps_left(one) - 1)); }
+
+// It blinks faster and faster, and ends a little higher up in a puff. -> whether it has
+bool taken_away(CPU* c, u32 one) {
+    constexpr u16 STEPS = 100, HALF = 50, QUARTER = 25;
+    constexpr u16 SELDOM = 11, OFTEN = 3, EVERY_OTHER = 1;   // it is marked at the steps that have all these bits
+    constexpr s16 UP = 150;
+    if (item::steps_left(one) > STEPS) item::steps_left.set(one, STEPS);
+    one_step_less(one);
+    const u16 left = item::steps_left(one);
+    const u16 bits = left < QUARTER ? EVERY_OTHER : left < HALF ? OFTEN : SELDOM;
+    const u16 others = item::flags(one) & ~item::BLINKS;
+    item::flags.set(one, (left & bits) == bits ? others | item::BLINKS : others);
+    if (left) return false;
+    item::y.set(one, (s16)(item::y(one) - UP));
+    effects::show_at(c, effects::COLOURS, one + item::POSITION, 0);
+    return true;
+}
+
+bool weapon_step(CPU* c, u32 one) {
+    constexpr u32 TURN = 32;
+    if (item::flags(one) & item::GIVES_WEAPON) thing::facing.set(one, (u16)((thing::facing(one) + TURN) & ANGLE_MASK));
+    if (!item::speed_y(one)) item::push.set(one, 0);
+    if (item::flags(one) & item::TAKEN) return taken_away(c, one);
+    if (!(item::flags(one) & item::WEARS_OFF)) return false;
+    one_step_less(one);
+    return blinks_out(one);
+}
+
+// The power-ups with a picture of their own float over the ground: they are drawn towards that height
+void float_up_and_down(u32 one) {
+    constexpr s32 OVER_GROUND = 64, SPEED_SHIFT = 3;
+    const s32 height = terrain::ground_under(one);
+    item::speed_y.set(one, (s16)(item::speed_y(one) + height - (item::y(one) + OVER_GROUND)));
+    item::y.set(one, (s16)(item::y(one) + (item::speed_y(one) >> SPEED_SHIFT)));
+}
+
+bool powerup_step(u32 one) {
+    if (item::state(one) & item::LANDED) item::push.set(one, 0);
+    if (item::steps_left(one) != item::FOR_EVER) one_step_less(one);
+    const bool is_over = blinks_out(one);
+    const u32 row = toy::row(item::type(one));
+    const bool floats = row != toy::HEART && row != toy::AMMUNITION && row != toy::BELL;
+    if (floats && !(item::state(one) & item::IN_AIR)) float_up_and_down(one);
+    return is_over;
+}
+
+// -> whether it is gone
+bool step(CPU* c, u32 one) {
+    bool is_over = false;
+    const u32 kind = toy::kind(item::type(one));
+    if (kind == toy::WEAPON) is_over = weapon_step(c, one);
+    if (kind == toy::POWERUP) is_over = powerup_step(one);
+    bodies::step_body(c, one);
+    return is_over;
+}
+
+// ---------------------------------------------------------------- the nearest
+struct Nearest { u32 one, distance; };               // its square; NOWHERE when there is none
+constexpr u32 NOWHERE = ~0u;
+
+u32 distance_squared(u32 place, u32 one) {
+    const u32 its_place = one + item::POSITION;
+    return length_squared({shots::apart(position::x(its_place), position::x(place)), shots::apart(position::y(its_place), position::y(place)),
+                           shots::apart(position::z(its_place), position::z(place))});
+}
+
+// Of those that count(item, how far), and never a bell
+template <class Counts> Nearest nearest(u32 place, Counts counts) {
+    Nearest found = {0, NOWHERE};
+    for (u32 number = game_list::first(LIST); number != game_list::END; number = game_list::next(LIST, number)) {
+        const u32 one = item_at(number), distance = distance_squared(place, one);
+        if (distance >= found.distance || toy::row(item::type(one)) == toy::BELL) continue;
+        if (counts(one, distance)) found = {one, distance};
+    }
+    return found;
+}
+
+u32 sort_of(u32 one) {
+    const u32 a_toy = item::type(one);
+    if (toy::kind(a_toy) == toy::WEAPON) return SORT_WEAPON;
+    if (toy::kind(a_toy) != toy::POWERUP) return 0;
+    if (toy::number(a_toy) == toy::HEART) return SORT_HEART;
+    return toy::number(a_toy) == toy::AMMUNITION ? SORT_AMMUNITION : SORT_OTHER_POWERUP;
+}
+
+// ---------------------------------------------------------------- those the level lays down
+void lay_down(CPU* c, u32 a_toy, u32 place) {
+    switch (toy::kind(a_toy)) {
+    case toy::BUDDY: return;
+    case toy::VEHICLE:
+        if (setup::players(MATCH_SETUP)) vehicles_ours::create(c, toy::number(a_toy), place);
+        return;
+    default:
+        item_from_toy(c, a_toy, 0, place);
+    }
+}
+
+struct Item final : Thing {
+    using Thing::Thing;
+    void end(CPU* c, u32 one, bool free_its_place) const override { items::end(c, one, free_its_place); }
+    ThingKind kind(CPU*, u32) const override { return KIND_TOY; }
+    u32 sort(CPU*, u32) const override { return thing::ITEM; }
+    void be_hit(CPU* c, u32 one, u32) const override { hit(c, one); }
+    u32 warmth_kept(CPU*, u32) const override { return 0; }
+};
+
+}  // namespace
+
+const Thing& ITEM = Item{ra(0x80053534u)};
+
+// ENG 80073498 (): once, before the first battle
+void prepare(CPU*) { lists::forget_rows_of(LIST); }
+
+// All places are items', and none is there
+void begin_battle() {
+    lists::lay_out_list(LIST, ITEM_COUNT);
+    lists::clear_words(ITEM_UNITS, ITEM_COUNT * item::SIZE);
+    for (u32 place = 0; place < ITEM_COUNT; place++) {
+        const u32 one = item_at(place);
+        lists::make_bare(one);
+        physics::make_new(one + thing::BODY);
+        thing::routines.set(one, ITEM.mark);
+    }
+}
+
+// ENG 80071650 (): the weapons and the vehicles that the level has lying there from the start
+void lay_down_the_levels(CPU* c) {
+    const u32 TOYS_OF_PILES = ra(0x8011A328u);       // -> the toy each pile gives (battle_toy)
+    if (setup::has(MATCH_SETUP, battle_trait::BARE_GROUND)) return;
+    const u32 part = part_of_level(c, level_part::LYING_TOYS), count = level_part::count(part);
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
+    for (u32 i = 0; i < count; i++) {
+        const u32 record = part + level_part::RECORDS + i * lying_toy::SIZE;
+        position::first_half.set(place, position::first_half(record));
+        position::second_half.set(place, position::second_half(record));
+        const u32 pile = crates::pile_of_black((u32)(s32)lying_toy::which(record));
+        position::y.set(place, (s16)terrain::height_at(position::x(place), position::z(place)));
+        lay_down(c, mem_read32(battle_toy(TOYS_OF_PILES + 4 * hidden_toy_place(record, pile))), place);
+    }
+}
+
+u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
+    if (game_list::used(LIST) >= ITEM_COUNT || !a_toy || !may_lie_here(a_toy)) return 0;
+    return item_from_toy(c, a_toy, who, place);
+}
+
+void end(CPU* c, u32 one, bool place_too) {
+    thing::routines.set(one, ITEM.mark);
+    lists::take_out_of_battle(c, one);
+    lists::end_thing(one);
+    if (place_too) lists::give_back(LIST, (u32)(s32)item::list_place(one));
+}
+
+// A power-up that has been there for a while goes up in smoke
+void hit(CPU* c, u32 one) {
+    constexpr u16 SAFE_ABOVE = 350;                  // steps left
+    constexpr u32 CLOUDS = 3;
+    constexpr Cloud SMOKE = {3, 150, 0x808080, 0x060606, 0};
+    const u16 left = item::steps_left(one);
+    if (toy::kind(item::type(one)) != toy::POWERUP || left > SAFE_ABOVE) return;   // FOR_EVER is above it too
+    for (u32 i = 0; i < CLOUDS; i++) show_cloud(effects::take_effect(), one + item::POSITION, 0, SMOKE);
+    end(c, one, true);
+}
+
+// ENG 80072AC4 (): a step of all that lies there
+void step_all(CPU* c) {
+    // the one after it is read last: what an item does in its step can add others
+    for (u32 number = game_list::first(LIST); number != game_list::END; number = game_list::next(LIST, number)) {
+        const u32 one = item_at(number);
+        if (step(c, one)) end(c, one, true);
+    }
+}
+
+u32 nearest_between(u32 answer_at, u32 place, u32 least, u32 most) {
+    const Nearest found = nearest(place, [&](u32, u32 distance) { return distance > least && (!most || distance < most); });
+    if (found.one) mem_write32(answer_at, found.one);
+    return found.distance;
+}
+
+u32 nearest_of_sorts(u32 place, u32 sorts) {
+    return nearest(place, [&](u32 one, u32) { return (sort_of(one) & sorts) != 0; }).one;
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 lay_out_list(CPU* c) { begin_battle(); return 1; }                                      // ENG 800729B0
+u32 put(CPU* c) { return put(c, c->r[4], c->r[5], c->r[6]); }                               // ENG 800729E0
+void end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                                          // ENG 800735E4
+void hit(CPU* c) { hit(c, c->r[4]); }                                                       // ENG 80073BDC
+u32 nearest_between(CPU* c) { return nearest_between(c->r[4], c->r[5], c->r[6], c->r[7]); } // ENG 80072C18
+u32 nearest_of_sorts(CPU* c) { return nearest_of_sorts(c->r[4], c->r[5]); }                 // ENG 80072D5C
+
+// What the others ask of anything they meet (thing::Routine), answered for an item
+u32 tell_kind(CPU*) { return KIND_TOY; }                                                    // ENG 80073548
+u32 tell_sort(CPU*) { return thing::ITEM; }                                                 // ENG 80073550
+u32 tell_warmth_kept(CPU*) { return 0; }                                                    // ENG 80073FDC: it has none
+
+}  // namespace items

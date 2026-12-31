@@ -1,0 +1,113 @@
+#!/bin/sh
+# Builds the Team Buddies native port on macOS (Apple Silicon or Intel, Apple clang, SDL3 3.4.4 or newer).
+#   ./build_mac.sh            build everything, and the voices' files from the disc image when it is there
+#   ./build_mac.sh engine     build only the game's program as the players have it: without the checks that stop the game
+#                             where the rules rely on something that does not hold (rely_on, game/console/psx.h); and maker/'s programs
+#   ./build_mac.sh launcher   build only the launcher (needs the bundled libSDL3.0.dylib of an earlier build)
+# The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
+# SDL3_DIR (an install prefix, default /opt/homebrew when it has SDL3); it and libMoltenVK.dylib are bundled next to the game.
+# MACOSX_DEPLOYMENT_TARGET (default 26.0) is the oldest macOS the programs run on, whatever the SDK.
+# BOT=1 (test only, never for players): the game can also play by itself, game/online/online_bot.h.
+set -eu
+ROOT=$(cd "$(dirname "$0")" && pwd)
+OUT=${OUT:-$ROOT/build-macos}
+GAME=${GAME:-TeamBuddiesEU}             # the game's file name: the launcher starts TeamBuddiesEU
+OBJ=$OUT/obj-$GAME
+DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
+CXX=${CXX:-clang++}
+JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
+MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-26.0}
+export MACOSX_DEPLOYMENT_TARGET
+MINOS=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET
+MODE=${1:-}
+if [ -z "${SDL3_DIR:-}" ]; then
+    for p in /opt/homebrew /usr/local; do [ -e "$p/lib/libSDL3.0.dylib" ] && SDL3_DIR=$p && break; done
+fi
+[ -n "${SDL3_DIR:-}" ] || { echo "SDL3 not found: brew install sdl3, or set SDL3_DIR to its install prefix"; exit 1; }
+
+# -fwrapv / -fno-strict-aliasing: the rules of a battle rely on wrapping arithmetic and on reading memory through
+# other types. -ffp-contract=off: clang on arm64 fuses a*b+c into FMA by default, which rounds differently from x86 and
+# would desync online play between Mac and Windows/Linux.
+CFLAGS="-std=c++17 -O2 -g0 -fwrapv -fno-strict-aliasing -ffp-contract=off -DNDEBUG -Wall -Wno-unknown-pragmas -Wno-unused-function \
+-Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label -Wno-sign-compare -Wno-vexing-parse -Wno-deprecated-declarations"
+# the oldest macOS (also in both links below; without it clang targets the Mac it builds on)
+CFLAGS="$MINOS $CFLAGS"
+[ -z "${BOT:-}" ] || CFLAGS="$CFLAGS -DTB_BOT"
+
+# compile <folder> <extra flags> <files...>: one object each, in parallel; stops at the first error
+compile() {
+    DEST=$1 EXTRA=$2
+    shift 2
+    export CXX CFLAGS ROOT DEST EXTRA SDL3_DIR
+    printf '%s\0' "$@" | xargs -0 -n 1 -P "$JOBS" sh -c \
+        'f="$1"; o="$DEST/$(basename "${f%.cpp}").o"
+         $CXX $CFLAGS $EXTRA -I"$SDL3_DIR/include" -I"$ROOT" -c "$f" -o "$o" || exit 255' _
+}
+
+PLAYERS=""
+if [ "$MODE" = engine ]; then
+    [ -z "${BOT:-}" ] || { echo "BOT=1 is for tests: \"engine\" builds what players get"; exit 1; }
+    PLAYERS=-DTB_PLAYERS OBJ=$OUT/engine-$GAME
+fi
+mkdir -p "$OBJ"
+
+if [ "$MODE" != launcher ]; then
+echo "=== compiling the game"
+rm -f "$OBJ/"*.o
+set --
+for f in $(sh "$ROOT/tools/sources.sh" game sdl); do set -- "$@" "$ROOT/$f"; done
+compile "$OBJ" "$PLAYERS" "$@"
+
+echo "=== linking"
+# -export_dynamic: crash and hang reports name the functions; @executable_path: the libraries next to the game;
+# -stack_size: the main thread gets 64 MB (the Windows exe reserves 32)
+$CXX $MINOS -o "$OUT/$GAME" "$OBJ/"*.o -L"$SDL3_DIR/lib" -lSDL3 \
+    -Wl,-export_dynamic -Wl,-stack_size,0x4000000 -Wl,-rpath,@executable_path -lpthread
+
+echo "=== bundling SDL3 and MoltenVK (Vulkan on macOS) next to the game"
+# Homebrew's copies are read-only and linked by absolute path: copy, give them @rpath names, point the game at them
+rm -f "$OUT/libSDL3.0.dylib" "$OUT/libMoltenVK.dylib"
+cp -L "$SDL3_DIR/lib/libSDL3.0.dylib" "$SDL3_DIR/lib/libMoltenVK.dylib" "$OUT/" 2>/dev/null || {
+    cp -L "$SDL3_DIR/lib/libSDL3.0.dylib" "$OUT/"
+    echo "libMoltenVK.dylib not found in $SDL3_DIR/lib: brew install molten-vk (the hardware renderer needs it)"; exit 1; }
+chmod u+w "$OUT/libSDL3.0.dylib" "$OUT/libMoltenVK.dylib"
+install_name_tool -id @rpath/libSDL3.0.dylib "$OUT/libSDL3.0.dylib"
+install_name_tool -id @rpath/libMoltenVK.dylib "$OUT/libMoltenVK.dylib"
+install_name_tool -change "$(otool -L "$OUT/$GAME" | awk '/libSDL3/ {print $1; exit}')" @rpath/libSDL3.0.dylib "$OUT/$GAME"
+# arm64 refuses unsigned or modified binaries: an ad-hoc signature (not notarized, see README)
+for f in libSDL3.0.dylib libMoltenVK.dylib "$GAME"; do codesign --force --sign - "$OUT/$f"; done
+if [ "$MODE" = engine ]; then # what makes the game ready on the player's Mac (tools/package_maker.sh)
+    $CXX $MINOS $CFLAGS "$ROOT/converter/make_game/make_game.cpp" -o "$OUT/make_game"
+    $CXX $MINOS $CFLAGS "$ROOT/converter/"*.cpp -o "$OUT/convert_disc"
+fi
+# the HD look's own files (the setting hd_graphics) beside the game
+mkdir -p "$OUT/hd"
+for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$OUT/hd/" ;; esac; done
+mkdir -p "$OUT/values"
+cp "$ROOT"/values/*.txt "$OUT/values/"
+[ "$MODE" = engine ] || CXX=$CXX sh "$ROOT/tools/make_game_data.sh" "$OUT" "$DISC"
+echo "=== done: $OUT/$GAME"
+fi
+[ "$MODE" != engine ] || exit 0
+
+echo "=== building launcher"
+# the shared launcher code with the SDL3 window and the software renderer of launcher/sdl; the fonts and CHANGELOG.md are built into the binary. Updates: the system's
+# libcurl (opened when needed), CommonCrypto and Security.framework for the signature check.
+[ -f "$OUT/libSDL3.0.dylib" ] || { echo "missing $OUT/libSDL3.0.dylib - run build_mac.sh first"; exit 1; }
+mkdir -p "$OUT/launcher"
+rm -f "$OUT/launcher/"*.o
+PIDS=""
+for f in $(sh "$ROOT/tools/sources.sh" launcher sdl); do
+    $CXX $CFLAGS -I"$SDL3_DIR/include" -I"$ROOT" -I"$ROOT/third_party/stb" \
+        "-DTB_FONT_DIR=\"$ROOT/launcher/fonts\"" "-DTB_CHANGELOG=\"$ROOT/CHANGELOG.md\"" \
+        -c "$ROOT/$f" -o "$OUT/launcher/$(basename "${f%.cpp}").o" &
+    PIDS="$PIDS $!"
+done
+FAILED=0
+for p in $PIDS; do wait "$p" || FAILED=1; done
+[ "$FAILED" = 0 ] || exit 1
+# linked to the bundled libSDL3.0.dylib (already @rpath/libSDL3.0.dylib), found next to the launcher
+$CXX $MINOS -o "$OUT/TeamBuddiesLauncher" "$OUT/launcher/"*.o "$OUT/libSDL3.0.dylib" -Wl,-rpath,@executable_path \
+    -framework Security -framework CoreFoundation -lpthread
+codesign --force --sign - "$OUT/TeamBuddiesLauncher"
+echo "=== done: $OUT/TeamBuddiesLauncher"

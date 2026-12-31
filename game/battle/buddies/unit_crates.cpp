@@ -1,0 +1,118 @@
+// unit_crates.cpp - a unit lifts the crate in front of it, puts it down, or opens it.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/stack_room.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/crates/crates.h"
+#include "units.h"
+#include <cstdlib>
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines used here
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr s32 AS_HIGH_AS_IT = 512;                   // a crate no further up or down than this can be lifted,
+constexpr s32 AS_HIGH_AS_IT_FOR_STAYING = 256;       // and one that joins no pile only from here
+
+u32 crate_ahead(CPU* c, u32 buddy) {
+    constexpr u32 HOW_FAR = 640, TO_EACH_SIDE = 900, CRATES = 1u << KIND_CRATE;
+    return unit_best_target(c, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
+}
+
+// Between the middles of their bodies
+s32 height_between(u32 buddy, u32 the_crate) { return std::abs(body::y(the_crate + crate::BODY) - body::y(buddy + unit::BODY)); }
+
+// ---------------------------------------------------------------- lifting
+// One crate by itself: a pile stays where it is, a black one is too heavy, one in the air has to come down first
+bool can_be_lifted(u32 buddy, u32 the_crate) {
+    if (crate::sides(the_crate) != crate::SINGLE || crate::state(the_crate) & crate::LOOSE) return false;
+    if (crate::flags(the_crate) & (crate::PARACHUTE | crate::BLACK)) return false;
+    return height_between(buddy, the_crate) < AS_HIGH_AS_IT;
+}
+
+// The ball of a Bomb Ball battle, and what else joins no pile, is caught even as it falls
+bool can_be_caught(u32 buddy, u32 the_crate) {
+    return crate::flags(the_crate) & crate::STAYS && height_between(buddy, the_crate) < AS_HIGH_AS_IT_FOR_STAYING;
+}
+
+void stop_falling(CPU* c, u32 the_crate) {
+    crate::state.set(the_crate, crate::state(the_crate) & ~crate::LOOSE);
+    clear_vector(the_crate + crate::SPEED);
+    crate::flags.set(the_crate, crate::flags(the_crate) & ~crate::PARACHUTE);
+    crates::come_to_rest(c, the_crate, false);
+}
+
+void take_in_arms(CPU* c, u32 buddy, u32 the_crate) {
+    crates::picked_up(c, the_crate, buddy);
+    lists::start_to_watch(buddy, the_crate);
+    unit::carries.set(buddy, the_crate);
+}
+
+// ---------------------------------------------------------------- opening
+bool can_open(u32 buddy, u32 the_crate) {
+    if (crate::holder(the_crate) || crate::state(the_crate) & crate::LOOSE || crate::flags(the_crate) & crate::PARACHUTE) return false;
+    return !(unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED));
+}
+
+// A pile on another team's pad is that team's
+bool may_open(u32 buddy, u32 the_crate) {
+    const u32 its_pad = crate::on_pad(the_crate);
+    return its_pad == crate::NO_PAD || pad_at(its_pad) == team::pad(unit::team(buddy));
+}
+
+// What joins no pile is not opened but kicked away: the ball, and its fuse burns from then on
+void kick_away(CPU* c, u32 buddy, u32 the_crate) {
+    constexpr u32 MOST = 63, LEAST_UPWARDS = 3;
+    const u32 speed = maths::random_number() & MOST;
+    const s32 upwards = -(s32)((maths::random_number() + LEAST_UPWARDS) & MOST);   // which can still be none
+    crates::fly_off(c, the_crate, (u16)unit::facing(buddy), (s16)speed, (s16)upwards);
+    crate::flags.set(the_crate, crate::flags(the_crate) | crate::LIT);
+}
+
+}  // namespace
+
+// -> it has the crate in front of it in its arms
+bool unit_lift_crate(CPU* c, u32 buddy) {
+    const u32 the_crate = crate_ahead(c, buddy);
+    const bool lifted = the_crate && can_be_lifted(buddy, the_crate);
+    const bool caught = the_crate && !lifted && can_be_caught(buddy, the_crate);
+    if (caught) stop_falling(c, the_crate);
+    if (lifted || caught) take_in_arms(c, buddy, the_crate);
+    return lifted || caught;
+}
+
+// It puts down what it carries -> how high that came to be, for the move its arms make
+u32 unit_put_down(CPU* c, u32 buddy) {
+    StackRoom place(c, position::SIZE);
+    unit_place_to_put_down(buddy, place.address());
+    const u32 load = unit::carries(buddy);
+    position::y.set(place.address(), crate::y(load));
+    unit::body_flags.set(load, unit::body_flags(load) | unit::SHOWN);
+    lists::watch_once_less(buddy, load);
+    unit::walk_angle.set(load, (u16)unit::facing(buddy));
+    const u32 height = crates::put_down(c, load, place.address());
+    unit::carries.set(buddy, 0);
+    unit::holds_up.set(buddy, 0);
+    clear_vector(buddy + unit::CARRIED_AT);
+    return height;
+}
+
+// -> it has opened the crate or the pile in front of it
+bool unit_open_crate(CPU* c, u32 buddy) {
+    const u32 the_crate = crate_ahead(c, buddy);
+    if (!the_crate || !can_open(buddy, the_crate)) return 0;
+    const bool stays = crate::flags(the_crate) & crate::STAYS, opens = !stays && may_open(buddy, the_crate);
+    if (stays) kick_away(c, buddy, the_crate);
+    if (opens) {
+        crates::open(c, the_crate, buddy);
+        type_of_thing(the_crate).end(c, the_crate, true);
+    }
+    return opens;
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_lift_crate(CPU* c) { return unit_lift_crate(c, c->r[4]); }   // ENG 80061064
+u32 unit_put_down(CPU* c) { return unit_put_down(c, c->r[4]); }   // ENG 800611FC
+u32 unit_open_crate(CPU* c) { return unit_open_crate(c, c->r[4]); }   // ENG 80061280

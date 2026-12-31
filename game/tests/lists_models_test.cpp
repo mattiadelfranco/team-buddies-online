@@ -1,0 +1,158 @@
+// lists_models_test.cpp - test harness: the cases on which the routines of lists_models.cpp and lists_figures.cpp are compared with
+// the game's own (routine_test.h). The models are those of the battle; names and bones are made up in memory that is
+// not in use. What reads the disc is not here: a battle that begins runs it.
+#include "game/battle/memory/lists_routines.h"
+#include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/thing_pictures.h"
+#include "game/data/animations.h"
+#include "game/recompiled/region.h"
+#include "routine_test.h"
+#include <string>
+
+namespace {
+
+const u32 MODEL_COUNT = ra(0x800C05D4u), MODELS = ra(0x800BE0E4u), MODEL_ROWS = ra(0x800BE56Cu);
+constexpr u32 KINDS = 9;
+const u32 FIGURE_LIST = ra(0x800BD974u), BONE_LIST = ra(0x800BE72Cu);
+const u32 SPARE_MEMORY = PORT_RAM + 0xFE000;       // nothing is kept there,
+const u32 SPARE_FOR_ANSWER = SPARE_MEMORY + 0x1000;   // nor there
+
+template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
+    if constexpr (sizeof(T) == 2) test.set16(field.at(record), value);
+    else test.set32(field.at(record), value);
+}
+
+u32 any_word(RoutineCase& test) { return test.random(65536) << 16 | test.random(65536); }
+
+// ---------------------------------------------------------------- models
+u32 any_model_number(RoutineCase& test) {
+    std::vector<u32> numbers;
+    for (u32 number = 0; number < mem_read16(MODEL_COUNT); number++)
+        if (mem_read32(MODELS + number * 4)) numbers.push_back(number);
+    if (numbers.empty()) test.skip();
+    return numbers.empty() ? 0 : test.pick(numbers);
+}
+u32 any_model(RoutineCase& test) { return mem_read32(MODELS + any_model_number(test) * 4); }
+
+void write_name(RoutineCase& test, std::string name) {
+    name.resize((name.size() / 4 + 1) * 4);
+    for (u32 i = 0; i < name.size(); i += 4) {
+        u32 word;
+        memcpy(&word, &name[i], 4);
+        test.set32(SPARE_MEMORY + i, word);
+    }
+}
+
+// The name of one of the models in small letters or in capitals, and sometimes of none
+void any_name(RoutineCase& test) {
+    const u32 a_model = any_model(test);
+    if (test.skipped()) return;
+    std::string name;
+    while (name.size() < model::NAME_BYTES && mem_read8(a_model + (u32)name.size())) name += (char)mem_read8(a_model + (u32)name.size());
+    if (test.chance(50)) for (char& letter : name) letter = (char)tolower(letter);
+    if (test.chance(20)) name += "x";
+    else if (test.chance(10)) name = "";
+    write_name(test, name);
+    if (test.chance(30)) test.set32(MODELS + any_model_number(test) * 4, 0);
+    test.argument(0, SPARE_MEMORY);
+}
+
+void name_and_answer(RoutineCase& test) {
+    any_name(test);
+    test.argument(1, SPARE_FOR_ANSWER);
+}
+
+void model_to_add(RoutineCase& test) { test.argument(0, any_model(test)); }
+
+void row_to_make(RoutineCase& test) {
+    test.argument(0, test.random(KINDS));
+    test.argument(1, 1 + test.random(200));
+}
+
+// One of the things that have a row, with any model or none
+struct ThingInRow { u32 kind, which; };
+ThingInRow thing_in_row(RoutineCase& test) {
+    std::vector<u32> kinds;
+    for (u32 kind = 0; kind < KINDS; kind++)
+        if (mem_read32(MODEL_ROWS + kind * 4)) kinds.push_back(kind);
+    if (kinds.empty()) {
+        test.skip();
+        return {};
+    }
+    const ThingInRow thing{test.pick(kinds), test.random(2)};
+    test.set16(mem_read32(MODEL_ROWS + thing.kind * 4) + thing.which * 2, test.chance(10) ? 0xFFFF : any_model_number(test));
+    return thing;
+}
+
+void row_and_name(RoutineCase& test) {
+    any_name(test);
+    const ThingInRow thing = thing_in_row(test);
+    test.argument(0, thing.kind);
+    test.argument(1, thing.which);
+    test.argument(2, SPARE_MEMORY);
+}
+
+// ---------------------------------------------------------------- figures and bones
+void no_argument(RoutineCase&) {}
+
+template <const u32& LIST> void place_to_take(RoutineCase& test) {
+    if (game_list::full(LIST)) return test.skip();
+    if (test.chance(20)) set(test, game_list::first, LIST, game_list::END);
+}
+
+u32 any_in_use(RoutineCase& test, u32 list) {
+    std::vector<u32> places;
+    for (u32 place = game_list::first(list); place != game_list::END; place = game_list::next(list, place)) places.push_back(place);
+    if (places.empty()) test.skip();
+    return places.empty() ? 0 : test.pick(places);
+}
+
+void any_figure(RoutineCase& test) { test.argument(0, MODEL_PLACES + any_in_use(test, FIGURE_LIST) * figure::SIZE); }
+void any_bones(RoutineCase& test) { test.argument(0, FIGURE_PLACES + any_in_use(test, BONE_LIST) * bone_row::SIZE); }
+
+void figure_and_thing(RoutineCase& test) {
+    any_figure(test);
+    const ThingInRow thing = thing_in_row(test);
+    if (test.chance(20)) test.set32(MODEL_ROWS + thing.kind * 4, 0);
+    test.argument(1, thing.kind);
+    test.argument(2, thing.which);
+}
+
+// ---------------------------------------------------------------- the animations
+const animations::Animation& any_pose(RoutineCase& test) {
+    const u32 number = animations::number_of(test.pick<const char*>({"AGENT0", "AGENT4", "AGENT21", "WEAP_1", "MECH"}));
+    constexpr u32 FRAMES = 500;                      // more than some have: after the last they stay in it
+    test.argument(0, number);
+    test.argument(1, test.random(FRAMES));
+    test.argument(2, SPARE_FOR_ANSWER);
+    return animations::numbered(number);
+}
+
+void poses_and_bones(RoutineCase& test) {
+    any_pose(test);
+    test.argument(3, test.chance(50) ? ~0u : test.random(1u << bone_row::BONES));
+}
+
+void pose_and_bone(RoutineCase& test) { test.argument(3, test.random(any_pose(test).bones())); }
+
+const RoutineTests tests("lists", {
+    {"model_add", ra(0x800AD75Cu), lists::model_add, ANSWERS, model_to_add},
+    {"model_find", ra(0x800AD790u), lists::model_find, ANSWERS, name_and_answer},
+    {"model_named", ra(0x800AD874u), lists::model_named, ANSWERS, any_name},
+    {"model_number_named", ra(0x800AD894u), lists::model_number_named, ANSWERS, any_name},
+    {"models_make_row", ra(0x800AD8B8u), lists::models_make_row, NO_ANSWER, row_to_make},
+    {"models_fill_row", ra(0x800AD934u), lists::models_fill_row, NO_ANSWER, row_and_name},
+    {"figures_begin_program", ra(0x800ADBF4u), lists::figures_begin_program, NO_ANSWER, no_argument},
+    {"bones_begin_program", ra(0x800AE0C4u), lists::bones_begin_program, NO_ANSWER, no_argument},
+    {"figures_make_ready", ra(0x800ADA40u), lists::figures_make_ready, NO_ANSWER, no_argument},
+    {"bones_make_ready", ra(0x800ADF6Cu), lists::bones_make_ready, NO_ANSWER, no_argument},
+    {"figure_new", ra(0x800ADA68u), lists::figure_new, ANSWERS, place_to_take<FIGURE_LIST>},
+    {"figure_end", ra(0x800ADAB0u), lists::figure_end, NO_ANSWER, any_figure},
+    {"figure_set_model", ra(0x800ADAD8u), lists::figure_set_model, NO_ANSWER, figure_and_thing},
+    {"bones_new", ra(0x800ADF94u), lists::bones_new, ANSWERS, place_to_take<BONE_LIST>},
+    {"bones_end", ra(0x800AE058u), lists::bones_end, NO_ANSWER, any_bones},
+    {"bones_take_pose", ra(0x800ADD90u), lists::bones_take_pose, NO_ANSWER, poses_and_bones},
+    {"pose_of_bone", ra(0x800ADED8u), lists::pose_of_bone, NO_ANSWER, pose_and_bone},
+});
+
+}  // namespace

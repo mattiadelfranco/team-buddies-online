@@ -1,0 +1,14 @@
+TBRULES 1
+time 600000
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 goal owner 0 teams 0 zone 62 29 4 4
+1 goal owner 1 teams 1 zone 62 93 4 4
+2 goal owner 2 teams 2 zone 94 61 4 4
+3 goal owner 3 teams 3 zone 30 61 4 4
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+most points
+  teams 0 1 2 3

@@ -1,0 +1,219 @@
+// scenery_break.cpp - the life of a thing of the scenery is over. It bursts, a base takes its
+// team's pad and sign along, what it hides and holds comes out, and a wreck of it stays, or nothing.
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/items/items.h"
+#include "game/battle/match/messages.h"
+#include "game/data/map_numbers.h"
+#include "game/battle/buddies/species.h"
+#include "scenery.h"
+
+namespace scenery_ours {
+namespace {
+
+const u32 CRATE_LIST = ra(0x8011603Cu);          // the list (game_list) of the crates on the map
+
+constexpr u32 BASE_BREAKS = 20;             // a sound
+
+
+void play(u32 sound, u32 one) { sounds::play(sound, one + thing::POSITION); }
+
+// ---------------------------------------------------------------- what is seen of it
+u32 colour_of(u16 in_palette) {                  // 5 bits of each there, red lowest; 8 of each here
+    const u32 red = in_palette & 31, green = in_palette >> 5 & 31, blue = in_palette >> 10 & 31;
+    return red << 3 | green << 11 | blue << 19;
+}
+
+void burst(CPU* c, u32 one) {
+    constexpr u32 SIZE_OF_A_SPLINTER = 256;
+    const u32 size = scenery_type::blast(scenery::type(one));
+    effects::make_mark_at(effects::take_small_effect(c), one + thing::POSITION, size, (s32)size / 2);
+
+    const thing_pictures::Row colours = splinter_colours(one);
+    for (u32 i = 0; i < size / SIZE_OF_A_SPLINTER; i++) {
+        const u32 colour = colour_of(colours[random_number() % thing_pictures::IN_ROW]);
+        const u32 splinter = effects::take_small_effect(c);
+        effects::make_piece_at(splinter, one + thing::BODY + body::POSITION, colour);
+    }
+}
+
+// All around and upwards
+void scatter_leaves(CPU* c, u32 one) {
+    constexpr u32 LEAVES_OF_A_TREE = 6;
+    const u32 its_body = one + thing::BODY;
+    const s32 radius = physics::radius_of(its_body);
+    const StackRoom room(c, 2 * position::SIZE);
+    const u32 place = room.address(), speed = room.at(position::SIZE);
+    for (u32 i = 0; i < LEAVES_OF_A_TREE; i++) {
+        const s32 around = (s32)(random_number() & 0xFFF), from_upright = (s32)(random_number() & 0x3FF);
+        const s32 out = shots::sine(from_upright);
+        const Vector way = {out * shots::sine(around) >> 12, -shots::cosine(from_upright) - 15, out * shots::cosine(around) >> 12};
+        write_vector(speed, way);
+        write_vector(place, {thing::x(one) + (way.x * radius >> 13), middle_height(its_body), thing::z(one) + (way.z * radius >> 13)});
+        effects::show_at(c, LEAVES, place, speed);
+    }
+}
+
+// ---------------------------------------------------------------- what comes out of it
+// Each sort of gift in a ring of its own, thrown higher than the one before
+void leave_gifts(CPU* c, u32 one) {
+    constexpr s32 UPWARDS = 75, HIGHER = 32;
+    constexpr u16 PACE = 30;
+    const u32 type = scenery::type(one);
+    if (!scenery_type::gift_count(type)) return;
+    if ((random_number() & 0xFFF) >= scenery_type::gives_chance(type)) return;
+    for (u32 i = 0; i < scenery_type::gift_count(type); i++) {
+        const u32 gift = scenery_type::gift(type, i), from_angle = random_number(), many = scenery_gift::how_many(gift);
+        for (u32 which = 0; which < many; which++) {
+            const u32 item = items::put(c, scenery_gift::toy(gift), 0, one + thing::POSITION);
+            if (!item) continue;
+            thing::heading.set(item, (u16)((which * 4096 / many + from_angle) & 0xFFF));
+            thing::pace.set(item, PACE);
+            item::speed_y.set(item, (s16)((-UPWARDS - (s32)i * HIGHER) * 64));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- a team's base
+// Alone against the computer the player is told whose base it was
+void tell_lone_player(u32 its_team) {
+    constexpr u32 MAP_OF_LAST_BASE = 30;
+    if (team::number(its_team) == 0) {
+        messages::tell_at_once(messages::HOME_BASE_DESTROYED);
+        messages::tell(messages::STACKING_PAD_DEACTIVATED);
+    } else {
+        const bool last_base = setup::map(MATCH_SETUP) == MAP_OF_LAST_BASE;
+        messages::tell(last_base ? (u32)messages::GENERATOR_DESTROYED : messages::base_destroyed(team::colour(its_team)));
+    }
+}
+
+void break_base_of(CPU* c, u32 one, u32 its_team) {
+    play(BASE_BREAKS, one);
+    if (setup::players(MATCH_SETUP) == 1 && !has(one, scenery::CHARGER)) tell_lone_player(its_team);
+    terrain::make_crater(place_of(one), 1000, 3000, 0);
+    terrain::make_crater(place_of(one), 500, 0, 400);
+    const u32 its_pad = scenery::base(one), sign = pad::base_sign(its_pad);
+    if (!has(one, scenery::NO_TEAM_COLOUR) && sign) SCENERY.leave_battle(c, sign);
+    if (!has(one, scenery::CHARGER)) crates::pad_destroyed(c, its_pad);
+}
+
+// ---------------------------------------------------------------- a charger, a base that several teams share
+template <class Do> void for_each_other_charger(u32 but_not, Do what) {
+    for_each([&](u32 one) {
+        if (one != but_not && has(one, scenery::CHARGER)) what(one);
+    });
+}
+
+// ---------------------------------------------------------------- what is left of it
+// Its second mesh. It is a new thing for whoever watched it, and it has a little life of its own
+void become_a_wreck(CPU* c, u32 one) {
+    constexpr s16 LIFE = 100, SMOKES_FOR = 160;
+    constexpr u32 ALL_OF_IT = 1000;
+    lists::leave(c, one);
+    lists::join_anew(one);
+    thing::life.set(one, LIFE);
+    clear_flag(scenery::flags, one, scenery::BASE | scenery::BASE_SIGN);
+    bodies::heal(one, ALL_OF_IT);
+    physics::make_single(one);
+    measure_body(c, one);
+    scenery::smoke_steps.set(one, SMOKES_FOR);
+    for (u32 axis = 0; axis < scenery::STRETCHED; axis++) {
+        scenery::lean.set(one, axis, 0);
+        scenery::bend.set(one, axis, 0);
+    }
+    start_moving(one);
+}
+
+// The hangar's owner stands where it was
+void let_owner_out(CPU* c, u32 one) {
+    const u32 group = team_of_hangar(3), owner = new_guard(c, unit_type::MECH_BOSS, group);
+    thing::x.set(owner, body::x(one + thing::BODY));
+    thing::z.set(owner, body::z(one + thing::BODY));
+    thing::y.set(owner, ground_under(one));
+    join_group(c, owner, group);
+}
+
+} // namespace
+
+void let_crates_out(CPU* c, u32 one) {
+    constexpr u32 RADIUS = 128, HEIGHT = 256, IN_BATTLE = 0x10;
+    constexpr s16 SPEED = 60, UPWARDS = -150;
+    constexpr s32 ABOVE = 256, BETWEEN_TWO = 256;
+    u32 angle = 0;
+    for (u32 left = scenery::hidden_crates(one); left; left--) {
+        if (game_list::used(CRATE_LIST) >= CRATES_DROPPED_MOST) continue;
+        const u32 out = crates::begin(c, crates::take_place(c), true);
+        if (!out) continue;
+        const u32 its_body = out + crate::BODY;
+        body::shape.set(its_body, body::PILLAR);
+        body::radius.set(its_body, RADIUS);
+        body::radius_squared.set(its_body, RADIUS * RADIUS);
+        body::pillar_height.set(its_body, HEIGHT);
+        physics::set_offset(its_body, shots::vector_of(map_numbers().middle_of_hidden_crate));
+        crate::facing.set(out, (s16)(crate::facing(out) + BETWEEN_TWO));
+        copy_place(out + crate::POSITION, one + thing::POSITION);
+        crate::y.set(out, (s16)(body::y(one + thing::BODY) - ABOVE));
+        crates::fly_off(c, out, (u16)angle, SPEED, UPWARDS);
+        set_flag(crate::state, out, crate::LOOSE | IN_BATTLE);
+        physics::body_follows(out);
+        angle = (angle + BETWEEN_TWO) & 0xFFF;
+    }
+}
+
+void charger_is_gone(CPU* c, u32 one) {
+    constexpr u32 FIRST_OF_COMPUTER = 1, PADS_OF_GAME = 4;
+    u32 other = 0;
+    for_each_other_charger(one, [&](u32 charger) {
+        if (!other && watcher::number(charger) != watcher::NO_NUMBER) other = charger;   // one that is still there
+    });
+    for (u32 number = FIRST_OF_COMPUTER; number < PADS_OF_GAME; number++) {
+        if (!other) crates::pad_destroyed(c, pad_at(number));
+        else if (pad::base_thing(pad_at(number)) == one) pad::base_thing.set(pad_at(number), other);
+    }
+}
+
+void warn_other_chargers(u32 one) {
+    for_each_other_charger(one, [](u32 charger) {
+        if (const u32 its_pad = scenery::base(charger)) pad::event_at.set(its_pad, mem_read32(BATTLE_TIME));
+    });
+}
+
+void break_down(CPU* c, u32 one) {
+    teams::count_wreck(scenery::attacker(one), one);
+    if (const u32 inside = scenery::inhabitant(one)) species::house_animal_comes_out(c, inside);
+    if (mem_read32(HANGAR_AT) == one) mem_write32(HANGAR_AT, 0);
+    let_crates_out(c, one);
+    burst(c, one);
+    physics::leave_sector(c, one);
+
+    const u32 its_team = has(one, scenery::BASE) ? team_of_base(one) : 0;
+    if (its_team) break_base_of(c, one, its_team);
+    else terrain::make_crater(place_of(one), (s32)scenery_type::blast(scenery::type(one)), 2500, 0);
+    if (has(one, scenery::GENERATOR)) play(BASE_BREAKS, one);
+    if (has(one, scenery::CHARGER)) charger_is_gone(c, one);
+
+    bodies::drop_bell(c, one);
+    leave_gifts(c, one);
+    if (!has(one, scenery::WRECKED) && is_of_type_with(one, scenery_type::SHEDS_LEAVES)) scatter_leaves(c, one);
+    thing::y.set(one, ground_under(one));
+    set_flag(scenery::flags, one, scenery::WRECKED);
+    if (has(one, scenery::HANGAR)) {
+        clear_flag(scenery::flags, one, scenery::HANGAR);
+        let_owner_out(c, one);
+    }
+    if (has(one, scenery::BLINKS)) messages::tell(messages::TELEPORT_NODE_DESTROYED);
+    clear_flag(scenery::flags, one, scenery::BLINKS | scenery::GENERATOR);
+
+    const bool leaves_a_wreck = model::mesh_count(figure::model(thing::skeleton(one))) >= 2;
+    if (leaves_a_wreck) become_a_wreck(c, one);
+    else SCENERY.leave_battle(c, one);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void breaks(CPU* c) { break_down(c, c->r[4]); }                                                             // ENG 80090820
+void lets_crates_out(CPU* c) { let_crates_out(c, c->r[4]); }                                                // ENG 80091E38
+void charger_gone(CPU* c) { charger_is_gone(c, c->r[4]); }                                                  // ENG 80093720
+void chargers_warned(CPU* c) { warn_other_chargers(c->r[4]); }                                              // ENG 8009355C
+
+} // namespace scenery_ours

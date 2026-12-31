@@ -1,0 +1,59 @@
+// unit_list.cpp - the round of all the units of a battle, once for every step of the
+// rules, and the way through the list of the Buddies.
+//
+// Where the units are kept and what is in the lists: unit_places.h.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/teams/teams.h"
+#include "units.h"
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines and places used here
+const u32 BATTLE_CLOCK = ra(0x800BDF98u);
+
+// The round of one unit: its turn, then its death once it has no life left, then the end of its place
+void round_of(CPU* c, u32 one, u32 dying) {
+    type_of_unit(one).turn(c, one);
+    const s32 life_left = (s16)(unit::life(one) - unit::hurt(one));
+    const u32 state = unit::state_flags(one);
+    if (life_left > 0 && !(state & unit::GONE)) return;
+    if (!(state & dying)) {
+        type_of_unit(one).die(c, one);
+    } else if (state & unit::REMOVED) {
+        teams::count_death(c, one, unit::struck_by(one));
+        type_of_thing(one).end(c, one, true);
+    }
+}
+
+// `dying` says which flags tell that a unit's death has begun: a Buddy's removal is one, the others' is not
+void round_of_list(CPU* c, const UnitPlaces& places, u32 dying) {
+    u32 place = game_list::first(places.list);
+    while (place != game_list::END) {
+        const u32 one = places.at(place);
+        place = places.next(place);                  // before its turn, which may free its place
+        round_of(c, one, dying);
+    }
+}
+
+void bring_back_the_dead(CPU* c) {
+    const UnitPlaces places = return_places();
+    const u32 now = mem_read32(BATTLE_CLOCK);
+    u32 place = game_list::first(places.list);
+    while (place != game_list::END) {
+        const u32 waiting = places.at(place);
+        place = places.next(place);
+        if ((u32)(s32)unit_return::when(waiting) < now) unit_come_back(c, waiting);
+    }
+}
+
+}  // namespace
+
+// GAME 800E399C (): the round of all units, once a step
+void units_round(CPU* c) {
+    round_of_list(c, buddy_places(), unit::GONE);
+    teams::step_views(c);
+    round_of_list(c, placed_unit_places(), unit::DYING);
+    round_of_list(c, animal_unit_places(), unit::DYING);
+    bring_back_the_dead(c);
+}

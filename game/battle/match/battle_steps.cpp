@@ -1,0 +1,150 @@
+// battle_steps.cpp - how all that a battle holds is made ready, and the round of all of it
+// once for every step of the rules; and with them the meeting that ends a mission.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/buddies/unit_routines.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/items/items.h"
+#include "game/battle/items/timed_powerups.h"
+#include "game/battle/map/level.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/models/models.h"
+#include "game/battle/models/types.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/weapons/weapons.h"
+#include "game/data/match_numbers.h"
+#include "battle.h"
+#include "battle_routines.h"
+#include "messages.h"
+#include "game/battle/rules/rules.h"
+#include <utility>
+
+namespace {
+
+// ---------------------------------------------------------------- what is made ready for a battle
+const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
+constexpr u32 TEAMS_WITH_CHOSEN_COLOUR = 4;          // six.cpp gives the others theirs
+
+// ---------------------------------------------------------------- the round of a step
+const u32 BATTLE_WAITS = ra(0x800C0460u);            // not 0: while its only player looks about
+const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
+const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
+constexpr u32 MILLISECONDS_A_STEP = 40, STEPS_A_SECOND = 25;
+
+// Where a team may be left without units it gets one again, looked for once a second. Only the teams that play
+void fill_empty_teams(CPU* c) {
+    for (u32 i = 0; i < mem_read32(PLAYING_TEAMS); i++) {
+        const u32 a_team = team_at(i);
+        fill_team(c, a_team, 1, i < setup::players(MATCH_SETUP), team::steered(a_team) == 0);
+    }
+}
+
+// ---------------------------------------------------------------- the meeting that ends a mission
+const u32 MEETING_PLACE = ra(0x800B5804u);           // s16: where among the words of the level's PLACES
+constexpr s16 NEARER = 1280;                         // and both so much towards the lower edge of the map
+constexpr s16 FACES_LEFT = 3072, FACES_RIGHT = 1024;
+
+void stand_beside(u32 one, u32 middle, s32 side) {
+    const u32 place = one + thing::POSITION;
+    const s16 (&apart)[3] = match_numbers().beside_meeting;
+    position::x.set(place, (s16)(position::x(middle) + side * apart[0]));
+    position::z.set(place, (s16)(position::z(middle) + side * apart[2] - NEARER));
+    position::y.set(place, (s16)view_ours::height_under(shots::vector_at(place)));
+}
+
+void look_at_place(u32 a_camera, u32 place) {
+    view_ours::set_mode(a_camera, camera::LOOKS_AT_PLACE);
+    for (u32 i = 0; i < camera::angles_by_words.count; i++) camera::angles_by_words.set(a_camera, i, 0);
+    camera::turn.set(a_camera, 0);
+    camera::turn_wanted.set(a_camera, 0);
+    battle::look_with_every_camera(camera::LOOKS_AT_PLACE);
+    camera::place.set(a_camera, place);
+}
+
+}  // namespace
+
+namespace battle {
+
+void make_ready(CPU* c) {
+    for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
+    effects::take_memory();
+    crates::sky_begin();
+    types::make_weapons(c);
+    types::make_shots(c);
+    crates::pads_begin(c);
+    rules::make_vehicles();
+    ai::goals_take_memory();
+    level::read_tunnels();
+    mem_write32(BELLS_HIDDEN, 0);                    // ENG 80072ED8 hides them in the first of the story's missions only,
+    setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
+    models::make_room();
+    messages::begin();
+}
+
+void step(CPU* c) {
+    if (mem_read32(BATTLE_WAITS)) {
+        units_round(c);
+        effects::step_all(c);
+        return;
+    }
+    mem_write32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + 1);
+    mem_write32(MILLISECONDS, mem_read32(MILLISECONDS) + MILLISECONDS_A_STEP);
+    rules::step_endings(c);
+    rules::step_rules(c);
+    rules::step_sensors(c);
+    units_round(c);
+    crates::step_all(c);
+    items::step_all(c);
+    weapons::step_every_weapon(c);
+    shots::step_every_shot(c);
+    vehicles_ours::step_every_vehicle(c);
+    effects::step_all(c);
+    scenery_ours::step_all(c);
+    timed_powerups::step(c);
+    if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
+    messages::step();
+}
+
+void shuffle(u32 row, u32 count) {
+    constexpr u32 MOST = 24;                         // the game's own room for them
+    const u8 last_before = mem_read8(row + count - 1);
+    u8 left[MOST];
+    for (u32 i = 0; i < count; i++) left[i] = (u8)i;
+    for (u32 i = 0; i < count; i++) {
+        const u32 still = count - i, drawn = (maths::random_number() & 0xFF) * still >> 8;
+        mem_write8(row + i, left[drawn]);
+        for (u32 k = drawn; k + 1 < still; k++) left[k] = left[k + 1];
+    }
+    if (mem_read8(row) != last_before) return;
+    mem_write8(row, mem_read8(row + count - 1));
+    mem_write8(row + count - 1, last_before);
+}
+
+void last_meeting(CPU* c, u32 met) {
+    const u32 hero = MEMBERS.row(team_at(0), 0);
+    const u32 place = part_of_level(level_part::PLACES) + 4 * (s16)mem_read16(MEETING_PLACE);
+    stand_beside(met, place, 1);
+    stand_beside(hero, place, -1);
+    unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
+    look_at_place(view_link::camera(view_link_at(0)), place);
+    type_of_unit(met).die(c, met);
+    unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
+    unit::facing.set(met, FACES_LEFT);
+    unit::facing.set(hero, FACES_RIGHT);
+    unit::facing_wanted.set(met, FACES_RIGHT);       // the game's own mistake: it was meant for the other one
+}
+
+}  // namespace battle
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void message_begin(CPU*) { messages::begin(); }                                            // ENG 800A71DC
+void message_step(CPU*) { messages::step(); }                                              // ENG 800B0E0C
+void battle_make_ready(CPU* c) { battle::make_ready(c); }                                     // ENG 800A69D0
+void battle_step(CPU* c) { battle::step(c); }                                                 // ENG 800A6A8C
+void battle_shuffle(CPU* c) { battle::shuffle(c->r[4], c->r[5]); }                            // SYS 8004054C

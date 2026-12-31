@@ -1,0 +1,33 @@
+// view_step.cpp - a view goes on by one picture.
+#include "game/battle/teams/teams.h"
+#include "game/battle/buddies/units.h"
+#include "view_camera.h"
+#include "view_frame.h"
+
+namespace view_ours {
+namespace {
+
+// A unit in a vehicle goes where that goes
+bool comes_down(u32 followed) {
+    const u32 vehicle = unit::vehicle(followed);
+    return unit::body_flags(vehicle ? vehicle : followed) & unit::COMES_DOWN;
+}
+
+} // namespace
+
+// A unit that plays has its pad read in its own step (ENG 80055600), and the pad's motors run then. Here they do when
+// the view follows none.
+void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
+    const u32 followed = view::unit(view), mode = camera::mode(its_camera);
+    if (mode == camera::FROM_AFAR || mode == camera::AT_THE_GROUND) {
+        if (followed) set_mode(its_camera, comes_down(followed) ? camera::AT_THE_GROUND : camera::FROM_AFAR);
+        else run_motors(view);
+    }
+    move_camera(c, its_camera, followed);
+    make_ready(part_of_screen);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void step_view(CPU* c) { go_on(c, c->r[4], c->r[5], c->r[6]); }                // ENG 800A5898
+
+} // namespace view_ours

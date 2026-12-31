@@ -1,0 +1,197 @@
+// unit_burst.cpp - the last moment of a unit. A Buddy bursts and its hands fly away
+// (unit_dying.cpp has the steps before and after); whatever else walks falls down and is gone in a burst of debris.
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/stack_room.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/data/buddy_numbers.h"
+#include "units.h"
+#include "shared/team_colours.h"
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines and places used here
+const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
+const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr u32 HANDS = 2, HAND_SPEED = 128;
+constexpr u32 ANGLE_OF_HANDS = 1234;                 // how steeply they fly, from straight up
+constexpr u32 PIECES = 15, PIECES_OF_ICE = 40;
+constexpr s32 WIDTH_OF_DEBRIS = 384;                 // so far from the middle it begins, and up to so far down
+constexpr u8 PIECE_OF_BODY = 87;                     // of seen_effect::look
+constexpr u32 SOUND_OF_END = 2;
+
+// A number by chance; `power_of_two` is how many there are
+s32 random_below(u32 power_of_two) { return (s32)(maths::random_number() & (power_of_two - 1)); }
+
+u32 ending_of(u32 buddy) { return unit::effect_flags(buddy) & unit::ENDING; }
+
+// ---------------------------------------------------------------- debris
+void write_place(u32 at, Space place) {
+    position::x.set(at, (s16)place.x);
+    position::y.set(at, (s16)place.y);
+    position::z.set(at, (s16)place.z);
+}
+
+// One piece that flies this way -> it, 0 when there are too many effects
+u32 throw_piece(CPU* c, Space from, Space speed) {
+    constexpr s32 SMALLEST = 150;
+    const StackRoom place(c, position::SIZE);
+    write_place(place.address(), from);
+    const u32 effect = effects::take_effect();
+    const s32 size = SMALLEST + random_below(64);
+    return effects::make_spark_at(effect, place.address(), {(s16)speed.x, (s16)speed.y, (s16)speed.z}, (u32)size);
+}
+
+// Splinters fly every way. The game wants them to begin anywhere within the body, but that has no size any more: two of the
+// numbers it draws for each are of no use
+void throw_splinters(CPU* c, Space middle) {
+    for (u32 i = 0; i < PIECES_OF_ICE; i++) {
+        const Flat way = direction_at((u32)random_below(ANGLE_MASK + 1));
+        maths::random_number();
+        maths::random_number();
+        const s32 speed = random_below(64), upwards = 15 + random_below(64);
+        throw_piece(c, middle, {speed * way.x >> 12, -upwards, speed * way.z >> 12});
+    }
+}
+
+// Pieces of the body in its colour, from a ring round its lower end
+void throw_debris(CPU* c, Space lower_end, u32 colour) {
+    constexpr u32 HALF_AS_BRIGHT = 0x7F7F7F;
+    for (u32 i = 0; i < PIECES; i++) {
+        const Flat way = direction_at((u32)random_below(ANGLE_MASK + 1));
+        const s32 down = random_below(4096) * WIDTH_OF_DEBRIS >> 12;
+        const Space from = {lower_end.x + (WIDTH_OF_DEBRIS * way.x >> 12), lower_end.y + down, lower_end.z + (WIDTH_OF_DEBRIS * way.z >> 12)};
+        s32 speed = random_below(64);
+        speed += random_below(64);
+        const s32 upwards = 15 + random_below(128);
+        const u32 piece = throw_piece(c, from, {speed * way.x >> 12, -upwards, speed * way.z >> 12});
+        if (!piece) continue;
+        seen_effect::primitive.set(piece, (u8)(seen_effect::primitive(piece) & ~seen_effect::SEE_THROUGH));
+        seen_effect::colour.set(piece, colour >> 1 & HALF_AS_BRIGHT);
+        seen_effect::look.set(piece, PIECE_OF_BODY);
+    }
+}
+
+constexpr u32 SOOT_BLACK = 0;
+u32 colour_of_debris(u32 buddy, u32 its_own) { return ending_of(buddy) == unit::BURNT ? SOOT_BLACK : its_own; }
+
+Space lower_end_of(u32 its_body) {
+    const s32 x = body::x(its_body), y = body::y(its_body), z = body::z(its_body);
+    switch (body::shape(its_body)) {
+    case body::BALL: return {x, y + body::radius(its_body), z};
+    case body::PILLAR: return {x, y + body::pillar_height(its_body) / 2, z};
+    case body::BOX: return {x, y + body::box_height(its_body) / 2, z};
+    case body::NONE: return {x, y, z};
+    }
+    return {x, 0, z};
+}
+
+// ---------------------------------------------------------------- the hands
+// Nothing touches it from now on
+void lose_body(u32 its_body) {
+    body::shape.set(its_body, body::PILLAR);
+    body::radius.set(its_body, 0);
+    body::radius_squared.set(its_body, 0);
+    body::pillar_height.set(its_body, 0);
+}
+
+Space place_of_hand(u32 buddy, u32 hand) {
+    const u32 its_bone = figure::bones(unit::skeleton(buddy)) + unit::striking_bones(buddy, hand) * bone::SIZE;
+    const s32 way[] = {(s16)bone::place(its_bone, 0), (s16)bone::place(its_bone, 1), (s16)bone::place(its_bone, 2)};
+    const auto along = [&](u32 row) {                // the unit's own axes, turned as it is
+        s32 sum = 0;
+        for (u32 i = 0; i < 3; i++) sum += unit::turned(buddy, row * 3 + i) * way[i];
+        return sum >> 12;
+    };
+    return {unit::x(buddy) + along(0), unit::y(buddy) + along(1), unit::z(buddy) + along(2)};
+}
+
+// It flies as a shot does that no one sees: what is drawn is the unit's own hand, which goes where that is
+void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
+    const bool has_room = game_list::used(LIST_OF_SHOTS) < SHOT_COUNT;
+    const u32 flying = has_room ? shots::make(c, shots::take_place(), true) : 0;
+    unit::lost_hands.set(buddy, hand, flying);
+    if (!flying) return;
+    shots::launch(flying, TYPE_OF_FLYING_HAND, buddy);
+    const StackRoom way(c, position::SIZE);
+    write_place(way.address(), direction);
+    shots::send_off(flying, way.address(), HAND_SPEED);
+    shot::body_flags.set(flying, shot::body_flags(flying) & ~shot::SHOWN);
+    lists::start_to_watch(buddy, flying);
+    write_place(flying + unit::POSITION, place_of_hand(buddy, hand));
+}
+
+// One to each side of it, and up
+void let_hands_fly(CPU* c, u32 buddy) {
+    const Flat facing = direction_at((u32)unit::facing(buddy)), steep = direction_at(ANGLE_OF_HANDS);
+    const s32 x = facing.z * steep.x >> 12, z = -(facing.x * steep.x) >> 12;
+    let_hand_fly(c, buddy, 0, {x, steep.z, z});
+    let_hand_fly(c, buddy, 1, {-x, steep.z, -z});
+}
+
+// ---------------------------------------------------------------- a Buddy
+void drop_load(CPU* c, u32 buddy) {
+    constexpr u32 PACE = 64;
+    constexpr s32 UPWARDS = -64;
+    if (!unit::carries(buddy)) return;
+    fling_carried(c, buddy, PACE, UPWARDS);
+    unit::carries.set(buddy, 0);
+}
+
+// Its dying steps count the frames of a move, so it needs one
+void be_in_a_move(u32 buddy) {
+    if (unit::busy(buddy, unit::UPPER)) return;
+    unit::busy.set(buddy, unit::UPPER, activity::IDLE);
+    unit::frame.set(buddy, unit::UPPER, 0);
+    unit::frame.set(buddy, unit::LEGS, 0);
+}
+
+// ---------------------------------------------------------------- what else walks
+bool still_falls(u32 buddy, u32 its_fall) {
+    return its_fall && unit::clip(buddy, unit::UPPER) == its_fall && unit::frame(buddy, unit::UPPER) < (u16)clip::last(its_fall);
+}
+
+}  // namespace
+
+// One step of a unit that is dying and is no Buddy, until it lies there
+void unit_fall_and_vanish(CPU* c, u32 buddy) {
+    constexpr u32 LIGHT = 3, SIZE_OF_LIGHT = 256;
+    type_of_unit(buddy).no_push(buddy);
+    unit::speed_z.set(buddy, 0);
+    unit::speed_x.set(buddy, 0);
+    unit::pace.set(buddy, 0);
+    const u32 its_fall = find_clip(unit_type::moves(unit::type(buddy)), 0, moveset::DEATH);
+    bodies::step_warmth(c, buddy);
+    if (still_falls(buddy, its_fall)) return;
+    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
+    sounds::play(SOUND_OF_END, buddy + unit::POSITION);
+    show_burst_of_light(buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
+    const u32 its_colour = buddy_numbers().colour_of_debris[unit_type::number(unit::type(buddy))];
+    throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
+}
+
+// It bursts, in the way its effect_flags say (unit::ENDING)
+void unit_burst(CPU* c, u32 buddy) {
+    const u32 its_body = buddy + unit::BODY;
+    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::DYING);
+    lose_body(its_body);
+    be_in_a_move(buddy);
+    let_hands_fly(c, buddy);
+    unit::blink_steps.set(buddy, 0);                 // from now on they count its dying steps
+    drop_load(c, buddy);
+    const Space middle = {body::x(its_body), body::y(its_body), body::z(its_body)};
+    switch (ending_of(buddy)) {
+    case unit::UNSEEN: return;
+    case unit::IN_PIECES: return throw_splinters(c, middle);
+    }
+    throw_debris(c, middle, colour_of_debris(buddy, team_colours::as_in_game(team_colours::of((int)team::colour(unit::team(buddy))).plain)));
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_burst(CPU* c) { unit_burst(c, c->r[4]); }          // ENG 80064678
+void unit_fall_step(CPU* c) { unit_fall_and_vanish(c, c->r[4]); }  // ENG 8005CD88

@@ -1,0 +1,56 @@
+# Nothing from the game may be committed: no disc image, no files from the disc.
+
+# build output
+/build/
+/build-linux/
+/build-linux-*/
+# files extracted from the disc
+/disc/
+game_data/
+game_data.new/
+# disc images
+*.cue
+*.bin
+*.iso
+*.img
+*.ccd
+*.sub
+*.mdf
+*.mds
+*.chd
+*.ecm
+*.pbp
+
+# release packages (tools/package_release.ps1)
+/dist/
+
+# tools built from their source
+/tools/*.exe
+
+# settings, logs and saves of a local run
+teambuddies.ini
+teambuddies.ini.tmp
+teambuddies.log
+savedata/
+memcards/
+# pictures texture_filtering = ai redrew, kept between sessions
+aicache/
+*.mcd
+*.mcd.migrated
+
+# the maintainer's deployment of the online server (Docker files and its notes) stays on their PC;
+# the server source (tbmatch.cpp, tbmatch_proto.h) is in the repo
+/server/Dockerfile
+/server/compose.yaml
+/server/README.md
+/server/.env
+
+# editors and OS
+.vs/
+.vscode/
+*.user
+Thumbs.db
+desktop.ini
+/build-macos/
+/build-macos-*/
+__pycache__/

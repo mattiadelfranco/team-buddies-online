@@ -1,0 +1,139 @@
+// unit_command.cpp - who steers a unit, and what its button for shots (square) does when it
+// does not shoot.
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/memory/game_records.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/physics/physics.h"
+#include "units.h"
+
+namespace {
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr u32 NO_AMMUNITION_SOUND = 12;
+constexpr u32 THROW_SPEED = 80;
+constexpr s32 THROW_UPWARDS = -60;
+
+// how the computer fights with a unit
+constexpr u32 PLAIN_ATTITUDE = 0, PLAYERS_ATTITUDE = 5, ARMAGEDDON_ATTITUDE = 6;
+constexpr u32 ATTITUDE_LASTS = 75;                     // three seconds
+constexpr u32 ARMAGEDDON_BARREL = 11;                // the weapon that takes everyone near with it
+constexpr u32 GUN_FRENZY = 65;                       // a power-up, as a toy
+
+// ---------------------------------------------------------------- with something in its arms
+void forget_carried(u32 buddy) {
+    unit::carries.set(buddy, 0);
+    unit::holds_up.set(buddy, 0);
+    clear_vector(buddy + unit::CARRIED_AT);
+}
+
+void throw_carried(CPU* c, u32 buddy) {
+    const u32 carried = unit::carries(buddy);
+    if (crate::flags(carried) & crate::BALL) crate::flags.set(carried, crate::flags(carried) | crate::LIT);
+    fling_carried(c, buddy, THROW_SPEED, THROW_UPWARDS);
+    lists::watch_once_less(buddy, unit::carries(buddy));
+    forget_carried(buddy);
+}
+
+// Straightens what it carries and puts it down -> the move for it
+u16 put_down_carried(CPU* c, u32 buddy) {
+    clear_vector(unit::carries(buddy) + unit::ANGLES);
+    const u32 carried = unit::carries(buddy);
+    physics::turn_to(carried + thing::BODY, shots::vector_at(carried + unit::ANGLES));
+    return (u16)type_of_unit(buddy).put_down(c, buddy);
+}
+
+// ---------------------------------------------------------------- with its hands free
+void use_up_press(u32 buddy) { unit::state.set(buddy, unit::state(buddy) | unit::PRESS_USED); }
+
+void throw_held_unit(CPU* c, u32 buddy) {
+    unit_throw(c, buddy, unit::grabbed(buddy));
+    grab(c, buddy, 0);
+    use_up_press(buddy);
+}
+
+bool lacks_ammunition(u32 buddy) {
+    if (!(unit::state_flags(buddy) & unit::ARMS_SHOWN)) return false;
+    const u32 weapon = unit::in_hand(buddy);
+    return weapon && unit::ammo(buddy) < weapon_type::ammo_a_shot(weapon::type(weapon));
+}
+
+// It looks for a crate to pick up, unless its aim has just come back from a target: then the press is for a shot
+u16 press_with_free_hands(CPU* c, u32 buddy) {
+    if (!unit::grabbed(buddy) && !(unit::state(buddy) & unit::LOOKS_AHEAD) && type_of_unit(buddy).lift(c, buddy)) {
+        use_up_press(buddy);
+        return unit::carries(buddy) ? activity::LIFT : activity::BLOW_2;   // a placed unit strikes instead
+    }
+    if (unit::grabbed(buddy)) {
+        throw_held_unit(c, buddy);
+    } else if (lacks_ammunition(buddy)) {
+        sounds::play(NO_AMMUNITION_SOUND, unit::x.at(buddy));
+    }
+    return 0;
+}
+
+// In the air a Buddy throws what it carries, on the ground it puts it down
+u16 press_with_full_hands(CPU* c, u32 buddy) {
+    use_up_press(buddy);
+    if (unit::body_flags(buddy) & unit::IN_AIR && is_teams_buddy(c, buddy)) {
+        throw_carried(c, buddy);
+        return 0;
+    }
+    return put_down_carried(c, buddy);
+}
+
+// ---------------------------------------------------------------- who steers it
+u32 weapon_number(u32 in_hand) { return in_hand ? (u32)weapon::number(weapon::type(in_hand)) : 0xFFFFFFFF; }
+
+u32 attitude_for(u32 buddy) {
+    if (weapon_number(unit::in_hand(buddy)) == ARMAGEDDON_BARREL) return ARMAGEDDON_ATTITUDE;
+    const u32 powerup = powerup_slot(buddy, GUN_FRENZY, SHIELD);   // the port keeps more than one (powerup_set.cpp)
+    return powerup == GUN_FRENZY || powerup == SHIELD ? mind::ON_THE_ATTACK : PLAIN_ATTITUDE;
+}
+
+void set_attitude(u32 its_mind, u32 attitude) {
+    ai::enter_state(its_mind, attitude, ATTITUDE_LASTS);
+}
+
+void give_to_computer(CPU* c, u32 buddy) {
+    const u32 its_mind = buddy + unit::MIND;
+    ai::drop_order(c, its_mind, true);
+    const u32 attitude = attitude_for(buddy);
+    set_attitude(its_mind, attitude);
+    if (attitude != PLAIN_ATTITUDE) mind::attitude_given.set(its_mind, attitude);
+}
+
+void give_to_player(CPU* c, u32 buddy) {
+    const u32 its_mind = buddy + unit::MIND;
+    ai::drop_order(c, its_mind, true);
+    set_attitude(its_mind, PLAYERS_ATTITUDE);
+}
+
+}  // namespace
+
+// Its button for shots was pressed. What the press does besides shooting: a vehicle's gun, throwing or putting down what it
+// carries, picking up a crate, throwing the unit it holds up. moves: -> what it is to do in this step (activity, in 16 bits)
+void unit_press_fire(CPU* c, u32 buddy, u32 moves) {
+    if (const u32 the_vehicle = unit::vehicle(buddy)) {
+        vehicles_ours::begin_to_shoot(c, the_vehicle, buddy);
+        return;
+    }
+    const u16 move = unit::carries(buddy) ? press_with_full_hands(c, buddy) : press_with_free_hands(c, buddy);
+    if (move) mem_write16(moves, (u16)(mem_read16(moves) | move));
+}
+
+// by: unit::BY_PLAYER, unit::BY_COMPUTER or 0, who steers it from now on
+void unit_set_control(CPU* c, u32 buddy, u32 by) {
+    if (unit::control(buddy) && !by) {
+        type_of_thing(buddy).leave_battle(c, buddy);
+        return;
+    }
+    unit::control.set(buddy, by);
+    if (by == unit::BY_PLAYER) give_to_player(c, buddy);
+    else if (by == unit::BY_COMPUTER) give_to_computer(c, buddy);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_press_fire(CPU* c) { unit_press_fire(c, c->r[4], c->r[5]); }   // ENG 8005504C
+void unit_set_control(CPU* c) { unit_set_control(c, c->r[4], c->r[5]); }   // ENG 80057FB4

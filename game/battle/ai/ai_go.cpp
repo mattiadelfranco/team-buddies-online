@@ -1,0 +1,401 @@
+// ai_go.cpp - the goal to go somewhere (sort 19; ai.h). Most orders have such a goal somewhere below them: "to the crate",
+// "to the pad", "to where it can hit its enemy". Which place that is depends on the number of the order. The goal walks
+// nowhere itself: when it begins it works out the place and has the way found, which makes goals of other sorts below it.
+//
+// There are two of this sort: one works its place out, the other is given it when it is made and puts it on its mind's
+// path. They share all but how they are made and how they end.
+#include "ai.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/crates/special_crates.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
+
+namespace ai {
+namespace {
+
+constexpr u32 POINTER_BYTES = 4;                    // what the memory of these goals begins with, the goal comes behind it
+constexpr u32 MIDDLE_SQUARE = 4;                    // of a pad's nine
+constexpr u32 ORDER_AS_IT_IS = 98;                  // to a place, without looking for a better one
+constexpr u32 NO_THING = 0, NO_SIZE = 0;
+constexpr u32 ONE_SHIFT = 12;                       // a direction is 4096 long
+
+constexpr bool POSSIBLE = true;
+
+// The goal at work, with whom and what it is about
+struct Trip {
+    CPU* c;
+    u32 of_goal;
+    u32 of_mind = goal::mind(of_goal);
+    u32 buddy = mind::unit(of_mind);
+    u32 enemy = mind::enemy(of_mind);
+    u32 from() const { return place_of(buddy); }
+    u32 number() const { return order_row::number(goal::order_row(of_goal)); }
+};
+
+u32 pad_of(u32 buddy) { return team::pad(unit::team(buddy)); }
+u32 base_of(u32 buddy) { return pad::base_thing(pad_of(buddy)); }
+
+bool find_way_to(const Trip& trip, u32 place) { return find_way(trip.c, trip.of_goal, trip.buddy, trip.from(), place); }
+
+bool go_as_it_is(const Trip& trip, u32 place) {
+    make_on_the_way(trip.c, trip.of_goal, ORDER_AS_IT_IS, place);
+    return true;
+}
+
+// ------------------------------------------------------------------ where to
+bool go_beside_friend(const Trip& trip, u32 place) {
+    const s32 A_SQUARE = 512;
+    const u32 whom = mind::friend_unit(trip.of_mind);
+    stand_beside(trip.c, trip.of_goal, place, {trip.buddy, place_of(whom), A_SQUARE, whom, NO_SIZE});
+    return find_way_to(trip, place);
+}
+
+// So near to its enemy that they touch
+bool go_up_to_enemy(const Trip& trip, u32 place) {
+    const s32 touching = (s32)(half_width(trip.enemy) + half_width(trip.buddy));
+    stand_beside(trip.c, trip.of_goal, place, {trip.buddy, place_of(trip.enemy), touching, trip.enemy, NO_SIZE});
+    return find_way_to(trip, place);
+}
+
+// To where its weapon reaches its enemy. That is measured from the enemy's middle, which for some large scenery is still
+// inside it: then from its side.
+bool go_within_reach(const Trip& trip, u32 place) {
+    const u32 A_SQUARE = 512, WITHIN_ON_THE_GROUND = 5;
+    const bool EACH_PART_OF_IT = true;
+    const u32 two_thirds = attack_reach(trip.of_mind) * 8 / 12;
+    const u32 more = weapon_word_184(trip.of_mind);
+    const u32 at = place_of(trip.enemy);
+    stand_beside(trip.c, trip.of_goal, place, {trip.buddy, at, (s32)(two_thirds + more), trip.enemy, NO_SIZE});
+    const u32 its_body = trip.enemy + thing::BODY;
+    if (sort_of(trip.c, trip.enemy) == thing::STRUCTURE &&
+        physics::what_holds(its_body, place, EACH_PART_OF_IT, 0) == WITHIN_ON_THE_GROUND) {
+        const u32 from_side = half_width(trip.enemy) + two_thirds + A_SQUARE + more;
+        stand_beside(trip.c, trip.of_goal, place, {trip.buddy, at, (s32)from_side, trip.enemy, NO_SIZE});
+    }
+    return find_way_to(trip, place);
+}
+
+// To a seat of its vehicle. That it has one is_possible has made sure of; without one the game would go to whatever is on
+// its stack, here that is the middle of the map.
+bool go_to_seat(const Trip& trip, u32 place, bool gunners) {
+    const u32 its_vehicle = mind::vehicle(trip.of_mind);
+    if (its_vehicle) {
+        const s32 seat = gunners ? vehicle_type::gunner_seat(vehicle::type(its_vehicle)) : 0;
+        copy_place(place, vehicle::seat_place(its_vehicle, (u32)seat));
+    }
+    return find_way_to(trip, place);
+}
+
+bool go_to_drop_zone(const Trip& trip, u32 place) {
+    const u32 nearest = crates::nearest_zone(place, trip.from());
+    mind::zone.set(trip.of_mind, nearest);
+    return nearest && find_way_to(trip, place);
+}
+
+// To the drop zone nearest to the base of someone's team, or, when it has lost that, to the unit itself
+bool go_to_zone_at_base(const Trip& trip, u32 place, u32 whose) {
+    const u32 its_base = base_of(whose);
+    crates::nearest_zone(place, its_base ? place_of(its_base) : trip.from());
+    return go_as_it_is(trip, place);
+}
+
+// To someone's pad. The game's fault: it looks for a place beside it, and then goes to its middle all the same.
+bool go_to_pad(const Trip& trip, u32 place, u32 whose) {
+    const s32 FROM_THE_MIDDLE = 1280;
+    const StackRoom beside(trip.c, position::SIZE);
+    crates::square_middle(pad_of(whose), place, MIDDLE_SQUARE);
+    stand_beside(trip.c, trip.of_goal, beside.address(), {trip.buddy, place, FROM_THE_MIDDLE, NO_THING, NO_SIZE});
+    return go_as_it_is(trip, place);
+}
+
+bool turn_round(const Trip& trip) {
+    unit::route_way.set(trip.buddy, (u16)-unit::route_way(trip.buddy));
+    return true;
+}
+
+bool go_beside_thing(const Trip& trip, u32 place, u32 what) {
+    const u32 AWAY = 768;
+    const u32 distance = half_width(what) + half_width(trip.buddy) + AWAY;
+    stand_beside(trip.c, trip.of_goal, place, {trip.buddy, place_of(what), (s32)distance, what, NO_SIZE});
+    return go_as_it_is(trip, place);
+}
+
+// Away from the black crate, when it is near. The game's fault: it brings the crate's place down along with the direction
+// it adds, so the place it goes to is always the middle of the map.
+bool go_away_from_special_crate(const Trip& trip, u32 place) {
+    const s32 NEAR = 3840;
+    const u32 crate = special_crates::first();
+    if (!crate) return false;
+    const Flat crate_at = flat_at(place_of(crate)), here = flat_at(trip.from());
+    const Flat away = way_between(crate_at, here);
+    if (dot(away, away) > NEAR * NEAR) return false;
+    const Flat direction = direction_at(maths::angle_of(here.x - crate_at.x, here.z - crate_at.z));
+    position::x.set(place, (s16)((crate_at.x + direction.x * NEAR) >> ONE_SHIFT));
+    position::z.set(place, (s16)((crate_at.z + direction.z * NEAR) >> ONE_SHIFT));
+    position::y.set(place, height_of_ground(place));
+    return find_way_to(trip, place);
+}
+
+struct Go : Goal {
+    using Goal::Goal;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+};
+
+// To the place put on its mind's path as it was made, and off it again when it is over
+struct GoToPlace final : Go {
+    using Go::Go;
+    bool finish(const Job& job, bool well) const override { return finish_with_place(job.c, job.of_goal, well); }
+};
+
+// GAME 800D2170: what each order makes of it. False: it can't be done.
+bool Go::begin_to_act(const Job& job) const {
+    const Trip trip{job.c, job.of_goal};
+    const u32 AFTER_THE_WAY = 612; // an order: the goals made first are carried out last
+    const StackRoom room(trip.c, position::SIZE);
+    const u32 place = room.address();
+    position::first_half.set(place, 0);
+    position::second_half.set(place, 0);
+    const u32 of_mind = trip.of_mind;
+    switch (trip.number()) {
+    case 1: case 97: case 98: case 125: case 611: case 629: case 656:
+        return find_way_to(trip, path_next(of_mind));
+    case 59: return find_way_to(trip, place_of(mind::item(of_mind)));
+    case 81:
+        goal_started(trip.of_goal);
+        path_clear(of_mind);
+        return true;
+    case 99:
+        go_beside_pad(trip.c, trip.of_goal, trip.buddy);
+        return true;
+    case 100: return go_as_it_is(trip, path_next(of_mind));
+    case 101:
+        goal_make(trip.c, trip.of_goal, AFTER_THE_WAY);
+        return find_way_to(trip, path_next(of_mind));
+    case 102: return go_beside_friend(trip, place);
+    case 103: case 111: case 112: return go_up_to_enemy(trip, place);
+    case 104:
+        goal_started(trip.of_goal);
+        return true;
+    case 106:
+        walk_past(of_mind, mind::crate(of_mind));
+        return find_way_to(trip, path_next(of_mind));
+    case 107: return go_to_seat(trip, place, false);
+    case 108: return go_to_seat(trip, place, true);
+    case 110: return go_within_reach(trip, place);
+    case 113: return go_to_drop_zone(trip, place);
+    case 114: return go_to_zone_at_base(trip, place, trip.buddy);
+    case 115: return go_to_zone_at_base(trip, place, trip.enemy);
+    case 116: return go_to_zone_at_base(trip, place, mind::friend_unit(of_mind));
+    case 117: return go_to_pad(trip, place, trip.enemy);
+    case 118: return go_to_pad(trip, place, mind::friend_unit(of_mind));
+    case 130:
+        walk_past(of_mind, mind::vehicle(of_mind));
+        return find_way_to(trip, place_of(mind::vehicle(of_mind)));
+    case 134: case 457: case 628: return find_way_to(trip, of_mind + mind::POINT);
+    case 404:
+        unit_nearest_stop(trip.c, trip.buddy, place);
+        return go_as_it_is(trip, place);
+    case 405:
+        unit_next_stop(trip.c, trip.buddy, place);
+        return go_as_it_is(trip, place);
+    case 406: return turn_round(trip);
+    case 407:
+        unit_any_stop(trip.buddy, place);
+        return go_as_it_is(trip, place);
+    case 419: return go_as_it_is(trip, place_of(mind::thing_244(of_mind)));
+    case 420: return go_beside_thing(trip, place, mind::thing_248(of_mind));
+    case 630: return go_away_from_special_crate(trip, place);
+    case 655: return trip.enemy && find_way_to(trip, place_of(trip.enemy));
+    default: return true;
+    }
+}
+
+// GAME 800D2B4C: only order 81 does something by itself: its path becomes one step, away from its enemy, in one of two
+// directions. That is a direction, not a place.
+void turn_from_enemy(const Trip& trip) {
+    const u32 TURN_FROM_ENEMY = 81, HALF_TURN = 2048;
+    if (trip.number() != TURN_FROM_ENEMY) return;
+    path_clear(trip.of_mind);
+    const Flat here = flat_at(trip.from()), there = flat_at(place_of(trip.enemy));
+    const u32 angle = maths::angle_of(here.x - there.x, here.z - there.z) & ~(HALF_TURN - 1);
+    const Flat direction = direction_at(angle);
+    const StackRoom step(trip.c, position::SIZE);
+    position::x.set(step.address(), (s16)direction.x);
+    position::y.set(step.address(), 0);
+    position::z.set(step.address(), (s16)direction.z);
+    position::half_6.set(step.address(), (u16)angle);
+    path_add(trip.of_mind, step.address());
+}
+
+bool Go::act(const Job& job) const { return always_done(Trip{job.c, job.of_goal}, turn_from_enemy); }
+
+// ------------------------------------------------------------------ whether it is there
+bool is_off_its_pad(const Trip& trip) {
+    const u32 BESIDE_IT = 768 * 768;
+    const StackRoom middle(trip.c, position::SIZE);
+    pad_square_middle(middle.address(), trip.buddy, MIDDLE_SQUARE);
+    return !within(BESIDE_IT, middle.address(), trip.from());
+}
+
+bool has_come_to_crate(const Trip& trip) {
+    const u32 NEAR = 288 * 288;
+    if (mind::path_top(trip.of_mind) < 0 || within(NEAR, trip.from(), path_next(trip.of_mind))) return true;
+    const u32 touched = unit::touched(trip.buddy);
+    return touched && touched == mind::crate(trip.of_mind);
+}
+
+// In the zone, if there is still something to come for
+bool has_come_to_drop_zone(const Trip& trip) {
+    const u32 there = mind::zone(trip.of_mind);
+    if (!there) return false;
+    if (!crates::zone_open(there) && zone::waiting(there, 0) + zone::waiting(there, 1) == 0) return false;
+    const u32 reach = (u32)product(zone::reach(there), zone::reach(there));
+    return within(reach, there + zone::POSITION, trip.from());
+}
+
+// GAME 800D2C0C: the orders not here are done when the goals below them are
+bool Go::is_done(const Job& job) const {
+    const Trip trip{job.c, job.of_goal};
+    const u32 WHOLE_REACH = 0;
+    switch (trip.number()) {
+    case 81: return mind::path_top(trip.of_mind) != -1;
+    case 99: return is_off_its_pad(trip);
+    case 104: return !(unit::body_flags(trip.buddy) & unit::IN_AIR);
+    case 106: return has_come_to_crate(trip);
+    case 107: case 108: return unit::vehicle(trip.buddy) == mind::vehicle(trip.of_mind);
+    case 110: return can_hit(trip.of_mind, WHOLE_REACH) == 1;
+    case 113: return has_come_to_drop_zone(trip);
+    default: return false;
+    }
+}
+
+// ------------------------------------------------------------------ whether it can go there at all
+// Not into scenery it could not hop onto
+bool can_stand_on_path(const Trip& trip) {
+    const s32 HIGHEST_HOP = 511; // above the middle of the thing
+    const u32 place = path_next(trip.of_mind);
+    if (!on_the_map(place)) return false;
+    const u32 what = thing_at(trip.c, trip.buddy, place, kind_bit(KIND_SCENERY), mind::other_crate(trip.of_mind));
+    if (!what) return true;
+    if (kind_of(trip.c, what) != KIND_SCENERY) return false;
+    const u32 its_body = what + thing::BODY;
+    return top_of(its_body) - body::y(its_body) >= -HIGHEST_HOP;
+}
+
+bool friend_is_near_path(const Trip& trip) {
+    const u32 NEAR = 512 * 512;
+    const u32 whom = mind::friend_unit(trip.of_mind);
+    if (!whom) return false;
+    if (mind::path_top(trip.of_mind) == -1) return true;
+    return within(NEAR, path_next(trip.of_mind), place_of(whom));
+}
+
+// GAME 800D2E28
+bool Go::is_possible(const Job& job) const {
+    const Trip trip{job.c, job.of_goal};
+    const u32 whom = mind::friend_unit(trip.of_mind);
+    const u32 its_vehicle = mind::vehicle(trip.of_mind);
+    switch (trip.number()) {
+    case 59: return mind::item(trip.of_mind) != 0;
+    case 81: return trip.enemy != 0;
+    case 97: case 98: return can_stand_on_path(trip);
+    case 102: return friend_is_near_path(trip);
+    case 103: case 110: case 111: case 112: case 655: case 656: return enemy_in_sight(trip.c, trip.of_mind);
+    case 106: return on_the_map(path_next(trip.of_mind)) && mind::crate(trip.of_mind);
+    case 107: case 130: return its_vehicle != 0;
+    case 108: return its_vehicle && vehicle_type::seats(vehicle::type(its_vehicle)) >= 2;
+    case 114: return base_of(trip.buddy) != 0;
+    case 115: return trip.enemy && sort_of(trip.c, trip.enemy) == thing::UNIT && base_of(trip.enemy);
+    case 116: return whom && base_of(whom);
+    case 117: return trip.enemy && kind_of(trip.c, trip.enemy) == KIND_UNIT && pad_of(trip.enemy);
+    case 118: return whom && pad_of(whom);
+    case 404: case 405: case 407: return unit::route(trip.buddy) != 0;
+    case 419: return mind::thing_244(trip.of_mind) != 0;
+    case 420: return mind::thing_248(trip.of_mind) != 0;
+    default: return POSSIBLE;
+    }
+}
+
+// ------------------------------------------------------------------ made and ended
+// How many thoughts it is given: what the way takes at its pace, straight there
+s16 time_for_path(u32 of_mind, u32 least) {
+    const u32 buddy = mind::unit(of_mind), to = path_next(of_mind), from = place_of(buddy);
+    const Flat way = way_between(flat_at(from), flat_at(to));
+    const s32 up = (s16)map_sub16((u32)position::y(to), (u32)position::y(from));
+    const u32 length = maths::square_root((u32)dot(way, way) + (u32)product(up, up));
+    return (s16)(length / (top_speed_of(buddy) + 1) + least);
+}
+
+} // namespace
+
+const Goal& GO = Go{ra(0x800C4DF4u), Layout::BEHIND_A_POINTER};
+const Goal& GO_TO_PLACE = GoToPlace{ra(0x800C4D94u), Layout::BEHIND_A_POINTER};
+
+// GAME 800D2014 with 800D2124
+u32 go_make(u32 memory, u32 order, u32 of_mind) {
+    const u32 WAIT_TO_LAND = 104; // an order
+    const s16 TIME_TO_LAND = 20;
+    const u32 made = goal_make_of(memory, GO);
+    goal_begin(made, order, of_mind);
+    if (order == WAIT_TO_LAND) goal::time.set(made, TIME_TO_LAND);
+    return memory;
+}
+
+// GAME 800D490C and 800D7968: a goal that puts a place on its mind's path, and has the time to get there
+u32 make_with_place(u32 memory, const Goal& type, u32 order, u32 of_mind, u32 place, u32 least_time) {
+    const u32 made = goal_make_of(memory, type);
+    path_add(of_mind, place);
+    goal_begin(made, order, of_mind);
+    goal::time.set(made, time_for_path(of_mind, least_time));
+    return memory;
+}
+
+// GAME 800D4708
+u32 go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
+    const u32 LEAST_TIME = 30;
+    return make_with_place(memory, GO_TO_PLACE, order, of_mind, place, LEAST_TIME);
+}
+
+// GAME 800D48C4
+bool finish_with_place(CPU* c, u32 one, bool well) {
+    path_drop(goal::mind(one));
+    return goal_finish(c, one, well);
+}
+
+// Each member steps off to another side of it
+void go_beside_pad(CPU* c, u32 of_goal, u32 buddy) {
+    const s32 FROM_ITS_SQUARE = 768;
+    const StackRoom room(c, 2 * position::SIZE);
+    const u32 square = room.address(), beside = square + position::SIZE;
+    const u32 number = teams::place_of_member(unit::team(buddy), buddy);
+    pad_square_middle(square, buddy, number);
+    stand_beside(c, of_goal, beside, {buddy, square, FROM_ITS_SQUARE, NO_THING, NO_SIZE});
+    make_on_the_way(c, of_goal, ORDER_AS_IT_IS, beside);
+}
+
+} // namespace ai
+
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
+// The game gives them the address where the goal's address is.
+using namespace ai;
+
+u32 ai_go_make(CPU* c) { return go_make(c->r[4], c->r[6], c->r[7]); }              // GAME 800D2014
+u32 ai_go_begin_to_act(CPU* c) { return GO.begin_to_act({c, goal_at(c->r[4])}); }  // GAME 800D2170
+u32 ai_go_act(CPU* c) { return GO.act({c, goal_at(c->r[4])}); }                    // GAME 800D2B4C
+u32 ai_go_is_done(CPU* c) { return GO.is_done({c, goal_at(c->r[4])}); }            // GAME 800D2C0C
+u32 ai_go_is_possible(CPU* c) { return GO.is_possible({c, goal_at(c->r[4])}); }    // GAME 800D2E28
+
+// GAME 800D4708
+u32 ai_go_make_to_place(CPU* c) { return go_make_to_place(c, c->r[4], c->r[6], c->r[7], argument_on_stack(c, 4)); }
+
+// GAME 800D1F14, 800D45E8, 800D6158 and 800D7624
+void ai_go_destroy(CPU* c) { goal_destroy(goal_at(c->r[4]), lists::frees_memory(c->r[5])); }
+
+// GAME 800D48C4 and 800D7920
+u32 ai_go_finish(CPU* c) { return GO_TO_PLACE.finish({c, goal_at(c->r[4])}, c->r[5] != 0); }

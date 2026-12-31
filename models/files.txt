@@ -1,0 +1,2546 @@
+file 0
+picture SMOKE_1
+picture SMOKE_2
+picture XPLO_2
+picture PUFF
+picture SPARK
+picture STAR_2
+picture POP
+picture ARROW_ATTACK
+picture G_ARROW
+picture TEAR_LEFT
+picture SPRAY
+picture BOOTS_1
+picture BOOTS_2
+picture BOOTS_3
+picture BOOTS_4
+picture FIRE_1
+picture FIRE_2
+picture LASER_32
+picture F_THROW1
+picture F_THROW2
+picture F_THROW3
+picture CHUTE
+picture ARROW_BUILD
+picture ARROW_DEFEND
+picture FIRBAL01
+picture FIRBAL02
+picture FIRBAL03
+picture FIRBAL04
+picture FIRBAL05
+picture FIRBAL06
+picture FIRBAL07
+picture FIRBAL08
+picture LEAF
+picture FLAME01
+picture FLAME02
+picture FLAME03
+picture FLAME04
+picture FLAME05
+picture FLAME06
+picture FLAME07
+picture FLAME08
+picture BUILDANY
+picture SKEL
+picture DEMOMODE
+picture NUMBERS
+picture FONT2
+picture DEBUG
+picture SEDIMENT
+picture SPEECH02
+picture TARGET
+picture ORDERTARGET
+picture RADAR
+picture HEADSTON
+picture MULTI2
+picture JETPACK
+picture HEAVY
+picture ROC_BOOT
+picture FISHBOOT
+picture UNICRATE
+picture EMPTY
+picture DRAWX
+picture EXCLAIMX
+picture GOX
+picture YOULOSEX
+picture NO
+picture READYX
+picture STOPS
+picture YOUWINX
+picture YES
+picture YOUX
+picture TIME_UP
+picture AMMO_CA
+picture BASE_REP
+picture BUL_ROUN
+picture JET_PACK
+picture POWER_UP
+picture PUMP_UP
+picture RANDOM
+picture R_BOOTS
+picture SHIELD
+picture BUL_SPIK
+picture TELEPORT
+picture VISION
+picture WEAP_UP
+picture PU_AMMO
+picture PU_HEART
+picture BELL
+picture BUD_BIT
+picture GR_BURST
+picture SHEPWOOL
+picture SHEPCHOP
+picture RUBBISH1
+picture RUBBISH2
+picture RUBBISH3
+picture RUBBISH4
+model GRAVE1
+model CHUTE
+model JETPACK
+model RBOOTS
+model SKATES
+model GOGGLES
+model FBOOTS
+model TOY_BINOS
+picture ANKH
+picture RUBBISH
+picture PROJECT
+picture ARROW
+picture LANT_ICO
+picture SPEECH
+
+file 1
+picture SMOKE_1
+picture SMOKE_2
+picture XPLO_2
+picture PUFF
+picture SPARK
+picture STAR_2
+picture POP
+picture ARROW_ATTACK
+picture G_ARROW
+picture TEAR_LEFT
+picture SPRAY
+picture BOOTS_1
+picture BOOTS_2
+picture BOOTS_3
+picture BOOTS_4
+picture FIRE_1
+picture FIRE_2
+picture LASER_32
+picture F_THROW1
+picture F_THROW2
+picture F_THROW3
+picture CHUTE
+picture ARROW_BUILD
+picture ARROW_DEFEND
+picture FIRBAL01
+picture FIRBAL02
+picture FIRBAL03
+picture FIRBAL04
+picture FIRBAL05
+picture FIRBAL06
+picture FIRBAL07
+picture FIRBAL08
+picture LEAF
+picture FLAME01
+picture FLAME02
+picture FLAME03
+picture FLAME04
+picture FLAME05
+picture FLAME06
+picture FLAME07
+picture FLAME08
+picture BUILDANY
+picture SKEL
+picture DEMOMODE~2
+picture NUMBERS
+picture FONT2
+picture DEBUG
+picture SEDIMENT
+picture SPEECH02
+picture TARGET
+picture ORDERTARGET
+picture RADAR
+picture HEADSTON
+picture MULTI2
+picture JETPACK
+picture HEAVY
+picture ROC_BOOT
+picture FISHBOOT
+picture UNICRATE
+picture EMPTY
+picture DRAWX
+picture EXCLAIMX
+picture GOX~2
+picture YOULOSEX~2
+picture NO
+picture READYX~2
+picture STOPS
+picture YOUWINX~2
+picture YES
+picture YOUX
+picture TIME_UP
+picture AMMO_CA
+picture BASE_REP
+picture BUL_ROUN
+picture JET_PACK
+picture POWER_UP
+picture PUMP_UP
+picture RANDOM
+picture R_BOOTS
+picture SHIELD
+picture BUL_SPIK
+picture TELEPORT
+picture VISION
+picture WEAP_UP
+picture PU_AMMO
+picture PU_HEART
+picture BELL
+picture BUD_BIT
+picture GR_BURST
+picture SHEPWOOL
+picture SHEPCHOP
+picture RUBBISH1
+picture RUBBISH2
+picture RUBBISH3
+picture RUBBISH4
+model GRAVE1
+model CHUTE
+model JETPACK
+model RBOOTS
+model SKATES
+model GOGGLES
+model FBOOTS
+model TOY_BINOS
+picture ANKH
+picture RUBBISH
+picture PROJECT
+picture ARROW
+picture LANT_ICO
+picture SPEECH
+
+file 2
+picture SMOKE_1
+picture SMOKE_2
+picture XPLO_2
+picture PUFF
+picture SPARK
+picture STAR_2
+picture POP
+picture ARROW_ATTACK
+picture G_ARROW
+picture TEAR_LEFT
+picture SPRAY
+picture BOOTS_1
+picture BOOTS_2
+picture BOOTS_3
+picture BOOTS_4
+picture FIRE_1
+picture FIRE_2
+picture LASER_32
+picture F_THROW1
+picture F_THROW2
+picture F_THROW3
+picture CHUTE
+picture ARROW_BUILD
+picture ARROW_DEFEND
+picture FIRBAL01
+picture FIRBAL02
+picture FIRBAL03
+picture FIRBAL04
+picture FIRBAL05
+picture FIRBAL06
+picture FIRBAL07
+picture FIRBAL08
+picture LEAF
+picture FLAME01
+picture FLAME02
+picture FLAME03
+picture FLAME04
+picture FLAME05
+picture FLAME06
+picture FLAME07
+picture FLAME08
+picture BUILDANY
+picture SKEL
+picture DEMOMODE~3
+picture NUMBERS
+picture FONT2
+picture DEBUG
+picture SEDIMENT
+picture SPEECH02
+picture TARGET
+picture ORDERTARGET
+picture RADAR
+picture HEADSTON
+picture MULTI2
+picture JETPACK
+picture HEAVY
+picture ROC_BOOT
+picture FISHBOOT
+picture UNICRATE
+picture EMPTY
+picture DRAWX
+picture EXCLAIMX
+picture GOX~3
+picture YOULOSEX~3
+picture NO
+picture READYX~3
+picture STOPS
+picture YOUWINX~3
+picture YES
+picture YOUX
+picture TIME_UP
+picture AMMO_CA
+picture BASE_REP
+picture BUL_ROUN
+picture JET_PACK
+picture POWER_UP
+picture PUMP_UP
+picture RANDOM
+picture R_BOOTS
+picture SHIELD
+picture BUL_SPIK
+picture TELEPORT
+picture VISION
+picture WEAP_UP
+picture PU_AMMO
+picture PU_HEART
+picture BELL
+picture BUD_BIT
+picture GR_BURST
+picture SHEPWOOL
+picture SHEPCHOP
+picture RUBBISH1
+picture RUBBISH2
+picture RUBBISH3
+picture RUBBISH4
+model GRAVE1
+model CHUTE
+model JETPACK
+model RBOOTS
+model SKATES
+model GOGGLES
+model FBOOTS
+model TOY_BINOS
+picture ANKH
+picture RUBBISH
+picture PROJECT
+picture ARROW
+picture LANT_ICO
+picture SPEECH
+
+file 3
+model BOMBBALL
+
+file 1005
+icon BI_COMMA
+picture COMMANDO
+model COMMANDO
+moves AGENT19
+
+file 1006
+icon BI_INFUN
+picture BUDDIEX
+model BUDDY
+moves AGENT0
+
+file 1007
+icon BI_NINJA
+picture NINJA
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1008
+icon BI_MEDIC
+picture MEDIC
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1009
+icon BI_STEAL
+picture STEALTH
+model STEALTH
+moves AGENT23
+
+file 1010
+icon BI_SUPER
+picture SUPER
+model SUPER
+moves AGENT24
+
+file 1011
+picture ESKIMO
+model ESKIMO
+
+file 1012
+picture LEGION
+model LEGION
+
+file 1013
+picture FARMER
+model FARMER
+
+file 1014
+picture SHEPARD
+model SHEPHERD
+
+file 1015
+picture YETI
+model YETI
+
+file 1016
+picture B_BABE
+model BAYWATCH
+
+file 1017
+picture TARZAN
+model TARZAN
+
+file 1018
+picture PENGUIN
+model PENGUIN
+moves AGENT9
+
+file 1019
+picture POLARBER
+model POBEAR
+moves AGENT8
+
+file 1020
+picture LION
+model LION
+moves AGENT10
+
+file 1021
+picture HIKER
+model HIKER
+
+file 1022
+picture RAM
+model RAM
+moves AGENT11
+
+file 1023
+picture MONKEY
+model MONKEY
+moves AGENT12
+
+file 1024
+picture CAMEL
+model CAMEL
+moves AGENT6
+
+file 1025
+picture BULL
+model BULL
+moves AGENT13
+
+file 1026
+picture P_HORSE
+model HORSE
+moves AGENT17
+
+file 1027
+picture PIG
+model PIG
+moves AGENT5
+
+file 1028
+picture LIZARD
+model LIZARD
+moves AGENT16
+
+file 1029
+picture SEAL
+model SEAL
+moves AGENT18
+
+file 1030
+picture BEAR
+model GRIZZLY
+moves AGENT28
+
+file 1031
+picture DOG
+model DOG
+moves AGENT4
+
+file 1032
+picture CAT
+model CAT
+moves AGENT7
+
+file 1033
+picture TOOCAN
+model PUFFIN
+moves AGENT15
+
+file 1034
+picture ELEPHANT
+model ELEPHANT
+moves AGENT14
+
+file 1035
+picture B_BABE
+model BAYWATCH
+
+file 1036
+icon BI_CYBOR
+picture CYBORG
+model CYBORG
+moves AGENT1
+
+file 1037
+picture SHEEP2
+model SHEEP
+moves AGENT20
+
+file 1038
+icon BI_NINJA
+picture NINJA
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1039
+picture GHOST
+model GHOST
+moves AGENT21
+
+file 1040
+picture HOSTAGE
+model HOSTAGE
+
+file 1041
+picture ICE_PROF
+picture SCIENT
+model SCIENTIST
+
+file 1042
+picture CAMEL
+model CAMEL_BAGGAGE
+moves AGENT6
+
+file 1043
+picture TURRETS
+model MAD_MECH_ROBOT1
+
+file 1044
+picture GENERAL
+model MAD_MECH_BOSS
+moves AGENT27
+
+file 1045
+picture TURRETS
+model MAD_MECH_ROBOT2
+
+file 1046
+picture BARREL
+picture DOG
+model DOG_BOMB
+moves AGENT25
+
+file 1047
+picture DOG
+picture TARGET_D
+model DOG_TARGET
+moves AGENT4
+
+file 1048
+picture SCIENT
+model SCIENTIST
+
+file 1049
+picture BADINFUN
+model BADDIE
+
+file 1050
+picture ALIEN
+model ALIEN
+
+file 1051
+picture HOOLEY
+model HOOLEY
+moves AGENT26
+
+file 1052
+picture WOLF
+model WOLF
+moves AGENT10
+
+file 1053
+picture SCIENT
+model SCIENTIST
+
+file 1054
+picture GENERAL
+model EWE_FIEND_BOSS
+
+file 1055
+picture PIG_STAM
+model PIG_TEAM
+moves AGENT5
+
+file 1056
+picture PEN_STAM
+model PEN_TEAM
+moves AGENT9
+
+file 1057
+picture SHE_STAM
+model SHE_TEAM
+moves AGENT20
+
+file 1058
+picture DOG_STAM
+model DOG_TEAM
+moves AGENT4
+
+file 1205
+icon BI_COMMA
+picture COMMANDO~2
+model COMMANDO
+moves AGENT19
+
+file 1206
+icon BI_INFUN
+picture BUDDIEX~2
+model BUDDY
+moves AGENT0
+
+file 1207
+icon BI_MEDIC
+picture MEDIC~2
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1208
+icon BI_STEAL
+picture STEALTH~2
+model STEALTH
+moves AGENT23
+
+file 1209
+icon BI_SUPER
+picture SUPER~2
+model SUPER
+moves AGENT24
+
+file 1210
+icon BI_CYBOR
+picture CYBORG~2
+model CYBORG
+moves AGENT1
+
+file 1211
+icon BI_NINJA
+picture NINJA~2
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1212
+icon BI_COMMA
+picture COMMANDO~3
+model COMMANDO
+moves AGENT19
+
+file 1213
+icon BI_INFUN
+picture BUDDIEX~3
+model BUDDY
+moves AGENT0
+
+file 1214
+icon BI_MEDIC
+picture MEDIC~3
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1215
+icon BI_STEAL
+picture STEALTH~3
+model STEALTH
+moves AGENT23
+
+file 1216
+icon BI_SUPER
+picture SUPER~3
+model SUPER
+moves AGENT24
+
+file 1217
+icon BI_CYBOR
+picture CYBORG~3
+model CYBORG
+moves AGENT1
+
+file 1218
+icon BI_NINJA
+picture NINJA~3
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1219
+icon BI_COMMA
+picture COMMANDO~4
+model COMMANDO
+moves AGENT19
+
+file 1220
+icon BI_INFUN
+picture BUDDIEX~4
+model BUDDY
+moves AGENT0
+
+file 1221
+icon BI_MEDIC
+picture MEDIC~4
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1222
+icon BI_STEAL
+picture STEALTH~4
+model STEALTH
+moves AGENT23
+
+file 1223
+icon BI_SUPER
+picture SUPER~4
+model SUPER
+moves AGENT24
+
+file 1224
+icon BI_CYBOR
+picture CYBORG~4
+model CYBORG
+moves AGENT1
+
+file 1225
+icon BI_NINJA
+picture NINJA~4
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1226
+icon BI_COMMA
+picture COMMANDO~5
+model COMMANDO
+moves AGENT19
+
+file 1227
+icon BI_INFUN
+picture BUDDIEX~5
+model BUDDY
+moves AGENT0
+
+file 1228
+icon BI_MEDIC
+picture MEDIC~5
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1229
+icon BI_STEAL
+picture STEALTH~5
+model STEALTH
+moves AGENT23
+
+file 1230
+icon BI_SUPER
+picture SUPER~5
+model SUPER
+moves AGENT24
+
+file 1231
+icon BI_CYBOR
+picture CYBORG~5
+model CYBORG
+moves AGENT1
+
+file 1232
+icon BI_NINJA
+picture NINJA~5
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1233
+icon BI_COMMA
+picture COMMANDO~6
+model COMMANDO
+moves AGENT19
+
+file 1234
+icon BI_INFUN
+picture BUDDIEX~6
+model BUDDY
+moves AGENT0
+
+file 1235
+icon BI_MEDIC
+picture MEDIC~6
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1236
+icon BI_STEAL
+picture STEALTH~6
+model STEALTH
+moves AGENT23
+
+file 1237
+icon BI_SUPER
+picture SUPER~6
+model SUPER
+moves AGENT24
+
+file 1238
+icon BI_CYBOR
+picture CYBORG~6
+model CYBORG
+moves AGENT1
+
+file 1239
+icon BI_NINJA
+picture NINJA~6
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1240
+icon BI_COMMA
+picture COMMANDO~7
+model COMMANDO
+moves AGENT19
+
+file 1241
+icon BI_INFUN
+picture BUDDIEX~7
+model BUDDY
+moves AGENT0
+
+file 1242
+icon BI_MEDIC
+picture MEDIC~7
+model MEDIC
+moves AGENT3
+model TOY_PUMP
+
+file 1243
+icon BI_STEAL
+picture STEALTH~7
+model STEALTH
+moves AGENT23
+
+file 1244
+icon BI_SUPER
+picture SUPER~7
+model SUPER
+moves AGENT24
+
+file 1245
+icon BI_CYBOR
+picture CYBORG~7
+model CYBORG
+moves AGENT1
+
+file 1246
+icon BI_NINJA
+picture NINJA~7
+model NINJA
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1247
+icon BI_COMMA
+picture BADCOMMA
+model BAD_COMM
+moves AGENT19
+
+file 1248
+icon BI_INFUN
+picture BADINFUN
+model BAD_INFU
+moves AGENT0
+
+file 1249
+icon BI_MEDIC
+picture BADMEDIC
+model BAD_MEDI
+moves AGENT3
+model TOY_PUMP
+
+file 1250
+icon BI_STEAL
+picture BADSTEAL
+model BAD_STEA
+moves AGENT23
+
+file 1251
+icon BI_SUPER
+picture BADSUPER
+model BAD_SUPE
+moves AGENT24
+
+file 1252
+icon BI_CYBOR
+picture BADCYBOR
+model BAD_CYBO
+moves AGENT1
+
+file 1253
+icon BI_NINJA
+picture BADNINJA
+model BAD_NINJ
+moves AGENT22
+picture KATANA
+model TOY_KATANA
+
+file 1059
+
+file 1060
+model WEAPON_ANIMALGUN
+
+file 1061
+icon ARMAGEDD
+picture BARREL~2
+model WEAPON_ARMAGEDDON
+moves WEAP_14
+
+file 1062
+icon BAZOOKA
+model WEAPON_BAZOOKA
+moves WEAP_10
+model P_BAZOOKA_SHEL
+
+file 1063
+icon BLUNDER
+model WEAPON_BLUNDERBUSS
+moves WEAP_2
+
+file 1064
+icon BOW
+model WEAPON_BOW
+moves WEAP_11
+
+file 1065
+icon GATTLING
+model WEAPON_CHAINGUN
+moves WEAP_5
+
+file 1066
+icon DAMDUSTER
+model WEAPON_DAMBUSTER
+moves WEAP_7
+model P_BOUNCE_BOMB
+
+file 1067
+model WEAPON_DOUBLEBARREL
+
+file 1068
+icon FIREBALL
+model WEAPON_FIREBALL
+moves WEAP_13
+
+file 1069
+icon FLAME_GUN
+model WEAPON_FLAMER
+moves WEAP_7
+
+file 1070
+icon FOURPACK
+model WEAPON_FOURPACK
+moves WEAP_4
+model P_MED_ROCKET
+
+file 1071
+icon GRENADE_SHELL
+model WEAPON_GRENADE
+moves WEAP_8
+model P_GRENADE
+
+file 1072
+icon ICEGUN
+model WEAPON_ICEGUN
+moves WEAP_6
+
+file 1073
+icon LASER_RIFLE
+model WEAPON_LASERRIFLE
+moves WEAP_4
+
+file 1074
+icon LASER_GUN
+model WEAPON_LASER
+moves WEAP_6
+
+file 1075
+icon LIGHTNING_GUN
+model WEAPON_LIGHTNINGGUN
+moves WEAP_6
+
+file 1076
+icon MINE
+model WEAPON_MINE_MACHINE
+moves WEAP_12
+
+file 1077
+icon ORBGUN
+model WEAPON_ORBGUN
+moves WEAP_6
+
+file 1078
+icon POCKET
+model WEAPON_POCKETROCKET
+moves WEAP_1
+model P_SMALL_ROCKET
+
+file 1079
+icon PULSE_RIFLE
+model WEAPON_PULSERIFLE
+moves WEAP_2
+
+file 1080
+icon SHOTGUN
+model WEAPON_SHOTGUN
+moves WEAP_3
+
+file 1081
+model WEAPON_SINGLEBARREL
+
+file 1082
+icon TAZAR_GUN
+model WEAPON_TAZAR
+moves WEAP_7
+
+file 1083
+icon UZI
+model WEAPON_UZI
+moves WEAP_1
+
+file 1084
+icon TIMEBOMB
+picture T_BOMB
+model WEAPON_TIMEBOMB
+moves WEAP_8
+model P_TIME_BOMB
+
+file 1085
+icon SNOWBALL
+model WEAPON_MITTENS
+moves WEAP_8
+
+file 1086
+icon SUPERSHO
+model WEAPON_SUSHOTG
+moves WEAP_3
+
+file 1087
+icon ANKH~2
+model WEAPON_ANKH
+moves WEAP_11
+
+file 1088
+icon BAZOOKA_UP
+model W_BAZOOKA_UP
+moves WEAP_10
+model P_BAZOOKA_SHEL
+
+file 1089
+icon DAMBUSTER_UP
+model W_DAMBUSTER_UP
+moves WEAP_7
+model P_BOUNCE_BOMB
+
+file 1090
+icon FIREBALL_UP
+model W_FIREBALL_UP
+moves WEAP_13
+
+file 1091
+icon FLAME_GUN_UP
+model W_FLAMER_UP
+moves WEAP_7
+
+file 1092
+icon FOURPACK_UP
+model W_FOURPACK_UP
+moves WEAP_4
+model P_MED_ROCKET
+
+file 1093
+icon FOURPACK_HOMER
+model W_FOURPACK_H
+moves WEAP_4
+model P_MED_ROCKET
+
+file 1094
+icon FOURPACK_HOMER_UP
+model W_FOURPACK_H_UP
+moves WEAP_4
+model P_MED_ROCKET
+
+file 1095
+icon GRENADE_ICE
+model W_FREEZE_G
+moves WEAP_8
+model P_ICE_GRENADE
+
+file 1096
+icon GRENADE_ICE_UP
+model W_FREEZE_G_UP
+moves WEAP_8
+model PU_ICE_GRENADE
+
+file 1097
+icon GATTLING
+model W_CHAINGUN_UP
+moves WEAP_5
+
+file 1098
+icon GRENADE_SHELL_UP
+model W_GRENADE_UP
+moves WEAP_8
+model PU_GRENADE
+
+file 1099
+icon ICEGUN_UP
+model W_ICEGUN_UP
+moves WEAP_6
+
+file 1100
+icon LASER_RIFLE_UP
+model W_LASERRIFLE_UP
+moves WEAP_4
+
+file 1101
+icon GRENADE_LIGHTNING
+model W_LIGHTNIN_G
+moves WEAP_8
+model P_LGT_GRENADE
+
+file 1102
+icon GRENADE_LIGHTNING_UP
+model W_LIGHTNIN_G_UP
+moves WEAP_8
+model PU_LGT_GRENADE
+
+file 1103
+icon LIGHTNING_GUN_UP
+model W_LIGHTNINGGUN_UP
+moves WEAP_6
+
+file 1104
+icon LIMPET
+model W_LIMPETMINE
+moves WEAP_8
+model P_LIMPET_MINE
+model P_GRENADE
+
+file 1105
+icon LIMPET_UP
+model W_LIMPETMINE_UP
+moves WEAP_8
+model PU_LIMPET_MINE
+model PU_GRENADE
+
+file 1106
+icon GRENADE_FLAME
+model W_NAPALM_G
+moves WEAP_8
+model P_NAPALM_GREN
+
+file 1107
+icon GRENADE_FLAME_UP
+model W_NAPALM_G_UP
+moves WEAP_8
+model PU_NAPALM_GREN
+
+file 1108
+icon POCKET_UP
+model W_POCKETROCKET_UP
+moves WEAP_1
+model P_SMALL_ROCKET
+
+file 1109
+icon POCKET_HOMER
+model W_POCKETROCKET_H
+moves WEAP_1
+model P_SMALL_ROCKET
+
+file 1110
+icon POCKET_HOMER_UP
+model W_POCKETROCKET_H_UP
+moves WEAP_1
+model P_SMALL_ROCKET
+
+file 1111
+icon ORBGUN_UP
+model W_ORBGUN_UP
+moves WEAP_6
+
+file 1112
+icon PULSE_RIFLE_UP
+model W_PULSERIFLE_UP
+moves WEAP_2
+
+file 1113
+icon SCATTERBOMB
+model W_SCATTER
+moves WEAP_8
+model P_BOUNCE_BOMB
+model P_GRENADE
+
+file 1114
+icon SCATTERBOMB_UP
+model W_SCATTER_UP
+moves WEAP_8
+model P_BOUNCE_BOMB
+model P_GRENADE
+
+file 1115
+icon SHOTGUN_UP
+model W_SHOTGUN_UP
+moves WEAP_3
+
+file 1116
+icon SUPERSHO
+model W_SUSHOTG_UP
+moves WEAP_3
+
+file 1117
+icon TAZAR_GUN_UP
+model W_TAZAR_UP
+moves WEAP_7
+
+file 1118
+icon TIMEBOMB
+picture T_BOMB
+model W_TIMEBOMB_UP
+moves WEAP_8
+model P_TIME_BOMB
+
+file 1119
+icon UZI_UP
+model W_UZI_UP
+moves WEAP_1
+
+file 1120
+icon LASER_GUN_UP
+model W_LASER_UP
+moves WEAP_6
+
+file 1121
+picture TURRETS
+picture LOCO
+picture TANKBODY
+icon T_BABCAN
+model BABYTANK
+model P_SMALL_SHELL
+
+file 1122
+picture LOCO
+picture LIGHTS
+icon BICYCLE
+model PEDALBIKE
+
+file 1123
+picture LIGHTS
+picture LOCO
+icon MOTOBIKE
+model MOTORBIKE
+
+file 1124
+picture TURRETS
+picture LOCO
+picture TANKBODY
+icon T_BABGAT
+model BABYGATLINGTANK
+
+file 1125
+picture TURRETS
+picture LOCO
+picture TANKBODY
+icon T_MEDIUM
+model MEDIUMTANK
+model P_MED_SHELL
+
+file 1126
+picture TURRETS
+picture LOCO
+picture TANKBODY
+icon T_TYRANT
+model TYRANTTANK
+model P_MED_SHELL
+
+file 1127
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon T_BABCA2
+model BABYTANDEMTANK
+model P_SMALL_SHELL
+
+file 1128
+picture DOZE
+icon SAUCER
+model FLYINGSAUCER
+
+file 1129
+picture LOCO
+picture LIGHTS
+icon P_AERO
+model PLANE
+picture PROP1
+picture PROP2
+
+file 1130
+picture LOCO
+picture STEALTHC
+icon P_STEALTH
+model STEALTHBOMBER
+model P_MEAN_MISSILE
+
+file 1131
+picture DOZE
+picture LOCO
+icon P_MICRO
+model MICROLITE
+picture PROP1
+picture PROP2
+model P_MED_PL_BOMB
+
+file 1132
+picture TURRETS
+picture LOCO
+picture STEALTHC
+icon T_BABSTE
+model BABYSTEALTHTANK
+model P_SMALL_SHELL
+
+file 1133
+picture TURRETS
+picture LOCO
+icon T_KILLER
+model KILLERTANK
+model P_MED_SHELL
+model P_GRENADE
+
+file 1134
+picture LOCO
+picture TURRETS
+icon T_SUPER
+model SUPERTANK
+model P_MED_SHELL
+model P_SMALL_ROCKET
+
+file 1135
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon JEEP
+model JEEP
+
+file 1136
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon LAZABIKE
+model LASERBIKE
+
+file 1137
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon SNOWMOBI
+model SNOWMOBILE
+
+file 1138
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon T_BABFRO
+model FROSTTANK
+model P_SMALL_SHELL
+
+file 1139
+picture TURRETS
+icon T_BABHOV
+model BABYHOVERTANK
+model P_SMALL_SHELL
+
+file 1140
+picture TURRETS
+icon T_SUPHOV
+model SUPERHOVERTANK
+model P_MED_SHELL
+model P_GRENADE
+
+file 1141
+picture LOCO
+picture LIGHTS
+icon BICYCLE
+model PEDALBIKE
+
+file 1142
+picture LOCO
+icon ROCKET
+model ROCKET
+
+file 1143
+picture TURRETS
+picture LOCO
+icon T_MEDIU2
+model MD_TANDEMTANK
+model P_MED_SHELL
+
+file 1144
+picture TURRETS
+picture LOCO
+picture STEALTHC
+icon T_MEDSTE
+model MD_STEALTHTANK
+model P_MED_SHELL
+
+file 1145
+picture LOCO
+picture LIGHTS
+icon BICYCLE
+model PEDALBIKE
+
+file 1146
+picture DOZE
+icon SAUC_ICE
+model FROSTSAUCER
+
+file 1147
+picture MECH
+picture LOCO
+icon MECHWALK
+model MECHWALKER
+moves MECH
+
+file 1148
+picture LOCO
+picture LIGHTS
+icon MOON-BUG
+model MOONBUGGY
+
+file 1149
+picture GOLFCART
+picture LOCO
+model GOLF_BUG
+
+file 1150
+picture BULLDOZE
+picture LOCO
+icon TANK_BABY_ROCKET
+model DOZER
+
+file 1151
+picture TURRETS
+model TURRET_1
+model P_SMALL_SHELL
+
+file 1152
+picture TURRETS
+model TURRETA1
+model P_SMALL_SHELL
+
+file 1153
+picture TURRETS
+model TURRETG
+
+file 1154
+picture TURRETS
+model TURRETAG
+
+file 1155
+picture TURRETS
+picture LIGHTS
+model TURRETAH
+model P_SMALL_ROCKET
+
+file 1156
+picture TURRETS
+picture LIGHTS
+model TURRETF
+
+file 1157
+picture TURRETS
+picture LIGHTS
+model TURRETAF
+
+file 1158
+picture TURRETS
+picture LIGHTS
+model TURRETI
+
+file 1159
+picture TURRETS
+picture LIGHTS
+model TURRETAI
+
+file 1160
+picture TURRETS
+picture LIGHTS
+model TURRETL
+
+file 1161
+picture TURRETS
+picture LIGHTS
+model TURRETAL
+
+file 1162
+picture TURRETS
+picture LIGHTS
+model TURRET4
+model P_MED_ROCKET
+
+file 1163
+picture TURRETS
+picture LIGHTS
+model TURRETA4
+model P_MED_ROCKET
+
+file 1164
+picture TURRETS
+model TURRETE
+
+file 1165
+picture TURRETS
+model TURRETEA
+
+file 1166
+picture TURRETS
+picture LIGHTS
+model TURRETH
+model P_SMALL_ROCKET
+
+file 1167
+picture TURRETS
+picture LOCO
+picture LIGHTS
+picture TANKBODY
+icon TANK_BABY_ROCKET
+model BRT
+model P_MED_ROCKET
+
+file 1168
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_BABY_TANDEM_GATTLING
+model BTGT
+
+file 1169
+picture TURRETS
+picture LOCO
+picture STEALTHC
+icon TANK_BABY_STEALTH_SNOW_FLA
+model BSITF
+
+file 1170
+picture LOCO
+picture STEALTHC
+icon TANK_BABY_STEALTH_ROCKET
+model BSRT
+model P_SMALL_ROCKET
+
+file 1171
+picture TURRETS
+picture LOCO
+picture STEALTHC
+icon TANK_BABY_STEALTH_GATTLING
+model BSGT
+
+file 1172
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_BABY_SNOW_ROCKET
+model BITR
+model P_MED_ROCKET
+
+file 1173
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_BABY_SNOW_FLAME
+model BITF
+
+file 1174
+picture TURRETS
+picture LIGHTS
+icon TANK_BABY_HOVER_ROCKET
+model BHTR
+model P_SMALL_ROCKET
+
+file 1175
+picture TURRETS
+picture LIGHTS
+icon TANK_BABY_HOVER_FLAME
+model BHTF
+
+file 1176
+picture LOCO
+picture STEALTHC
+icon TANK_MEDIUM_STEALTH_ROCKET
+model MSRT
+model P_MED_ROCKET
+
+file 1177
+picture TURRETS
+picture LOCO
+picture STEALTHC
+icon TANK_MEDIUM_STEALTH_SNOW
+model MSIT
+model P_MED_SHELL
+
+file 1178
+picture LOCO
+picture STEALTHC
+icon TANK_MEDIUM_STEALTH_FLAME
+model MSFT
+
+file 1179
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_MEDIUM
+model MIT
+model P_MED_SHELL
+
+file 1180
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_MEDIUM_ROCKET
+model MRIT
+model P_MED_ROCKET
+
+file 1181
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_MEDIUM_TANDEM_ROCKET
+model MTRT
+model P_MED_ROCKET
+
+file 1182
+picture TURRETS
+picture LOCO
+picture LIGHTS
+picture TANKBODY
+icon TANK_MEDIUM_FLAME
+model MFT
+
+file 1183
+picture TURRETS
+picture LOCO
+picture LIGHTS
+picture TANKBODY
+icon TANK_MEDIUM_ROCKET
+model MRT
+model P_MED_ROCKET
+
+file 1184
+picture TURRETS
+picture LIGHTS
+icon TANK_SUPER_HOVER_ROCKET
+model SHRT
+model P_SMALL_ROCKET
+model P_GRENADE
+
+file 1185
+picture TURRETS
+picture LIGHTS
+icon TANK_SUPER_HOVER_FLAME
+model SHTF
+model P_GRENADE
+
+file 1186
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_SUPER_HOMER
+model SHMT
+model P_GUIDED_BOMB
+model P_SMALL_ROCKET
+
+file 1187
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_SUPER_ROCKET
+model SRT
+model P_GUIDED_BOMB
+model P_SMALL_ROCKET
+
+file 1188
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_SUPER_FLAME
+model SFT
+model P_SMALL_ROCKET
+
+file 1189
+picture TURRETS
+picture LOCO
+picture LIGHTS
+picture TANKBODY
+icon TANK_TYRANT_ROCKET
+model TTR
+model P_MED_ROCKET
+
+file 1190
+picture TURRETS
+picture LOCO
+picture LIGHTS
+picture TANKBODY
+icon TANK_TYRANT_FLAME
+model TTF
+
+file 1191
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_KILLER_ROCKET
+model KTR
+model P_MED_ROCKET
+model P_GRENADE
+
+file 1192
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_KILLER_FLAME
+model KTF
+model P_GRENADE
+
+file 1193
+picture TURRETS
+picture LOCO
+picture LIGHTS
+icon TANK_KILLER_HOMER
+model KHMT
+model P_SMALL_ROCKET
+model P_GRENADE
+
+file 1194
+picture BUS
+picture LOCO
+icon TANK_BABY_ROCKET
+model BUS
+
+file 1195
+picture LIGHTS
+picture LOCO
+picture RONGBROS
+icon TANK_BABY_ROCKET
+picture PROP1
+picture PROP2
+model BIPLANE
+
+file 1196
+picture STEALTHD
+picture LOCO
+icon PLANE_STEALTH_SUPER
+model STEALTHBOMBER2
+model P_MEAN_MISSILE
+
+file 1197
+picture LIGHTS
+icon PLANE_COPTOR
+model COPTER
+picture PROP1
+picture PROP2
+model P_MED_ROCKET
+
+file 1198
+picture LOCO
+picture LIGHTS
+icon PLANE_JUMPJET
+model JUMPJET
+model P_HAR_MISSILE
+
+file 1199
+picture LIGHTS_S
+picture LOCO
+icon PLANE_JUMPJET_STEALTH
+model STEALTHJUMPJET
+model P_HAR_MISSILE
+
+file 1200
+picture HANGAR
+model TURRETAMM
+model P_HOM_MISSILE
+
+file 1201
+picture TURRETS
+picture LOCO
+picture LIGHTS
+model SHEEP_SUCKER
+model P_MED_ROCKET
+model P_MED_SHELL
+
+file 1202
+picture BADBOSS
+model BADDIE_BOSS
+model P_MED_ROCKET
+moves BADDIE_BOSS
+
+file 1203
+picture CONSOLE
+model CONTROL_PANEL
+
+file 1204
+picture MECH_UP
+picture LOCO
+icon MECHWALK
+model MECHWALKER_UP
+moves MECH
+
+file 513
+picture CUR_TREE
+picture PARKSET1
+picture SKULL
+picture S_POST
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_TREELONG_LARGE
+model FRN_TREELONG_MEDIUM
+model FRN_TREELONG_SMALL
+model FRN_TREE_ROUNDLARGE
+model FRN_TREE_ROUNDMEDIUM
+model FRN_TREE_ROUNDSMALL
+model BAD_POST_STRAIGHT
+model BASE_FLAG
+model PARK_BENCH_YELLOW
+model POST_STRAIGHT
+
+file 514
+picture BIN_2
+picture CUR_TREE
+picture PLAQUE
+picture PARKSET5
+picture SKULL
+picture S_POST
+picture STUMP
+picture TOW01
+picture COLUMN
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_TREE_ROUNDMEDIUM
+model FRN_STATUE_1
+model BAD_POST_STRAIGHT
+model BASE_FLAG
+model BIN_OVER
+model PARK_BENCH_ORANGE
+model PLAQUE
+model POST_STRAIGHT
+model TOWER_2X3
+model TOWER_3X3
+model TOWER_3X4
+model TOWERB_2X3
+model TOWERB_2X4
+
+file 515
+picture DOGHOOS
+picture SKULL
+picture S_POST
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model DOGHOUSE
+model BAD_POST_STRAIGHT
+model BASE_FLAG
+model POST_STRAIGHT
+
+file 516
+picture INFTRE01
+picture INFTRE02
+picture INFTRE03
+picture STUMP
+picture TROFF
+picture FLAG2
+picture INFLBASE
+picture WINDMILL
+model BSE_WOODS
+model BASE_FLAG
+model WINDMILL
+model INF_TREE_APPLE2
+model INF_TREE_APPLE3
+model INF_TREE_FLOWER1
+model INF_TREE_FLOWER2
+model INF_TREE_FLOWER3
+model INF_TREE_LEMON2
+model INF_TREE_LEMON3
+model TROUGH
+
+file 517
+picture BUSSTOP
+picture CHURCH
+picture HOSBLU04
+picture HOSGRN01
+picture HOSGRN02
+picture HOSGRN03
+picture HOSGRY02
+picture HOSGRY03
+picture P_OFFICE
+picture FLAG2
+picture INFLBASE
+picture WINDMILL
+model BSE_PLAINS
+model CHURCH2
+model POST_OFFICE
+model BASE_FLAG
+model BUS_STOP
+model HOUSE1
+model HOUSE10
+model HOUSE11
+model HOUSE2
+model HOUSE3
+model HOUSE8
+model WINDMILL
+
+file 518
+picture FARM_3
+picture STUMP
+picture FLAG2
+picture INFLBASE
+picture INFTRE01
+picture INFTRE02
+picture INFTRE03
+model BSE_WOODS
+model FRN_FARMHOUSE
+model BASE_FLAG
+model INF_TREE_APPLE1
+model INF_TREE_APPLE2
+model INF_TREE_APPLE3
+model INF_TREE_LEMON1
+model INF_TREE_LEMON2
+model INF_TREE_LEMON3
+
+file 519
+picture INFTRE01
+picture INFTRE02
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model BASE_FLAG
+model INF_TREE_APPLE2
+model INF_TREE_APPLE3
+model INF_TREE_LEMON2
+model INF_TREE_LEMON3
+
+file 520
+picture ANKH_TAG
+picture STUMP
+picture TREEPALM
+picture DUSTBASE
+picture FLAG2
+picture WALL
+model BSE_PYRAMID
+model FRN_B_ROCK1
+model FRN_B_ROCK2
+model FRN_B_ROCK3
+model FRN_B_ROCK4
+model FRN_B_ROCK5
+model FRN_B_ROCK6
+model FRN_CACTUS1
+model FRN_CACTUS2
+model FRN_CACTUS4
+model FRN_TREEMEDIUM_BENTPALM
+model FRN_TREEMEDIUM_PALM
+model FRN_TREESMALL_BENTPALM
+model FRN_TREESMALL_PALM
+model FRN_TREETALL_BENTPALM
+model FRN_TREETALL_PALM
+model ANKH
+model BASE_FLAG
+model FRN_CLEO_NEEDLE
+
+file 521
+picture SPHINX
+picture STUMP
+picture TREEPALM
+picture DUSTBASE
+picture FLAG2
+picture WALL
+model BSE_PYRAMID
+model FRN_TREEMEDIUM_PALM
+model FRN_TREESMALL_BENTPALM
+model BASE_FLAG
+model FRN_CLEO_NEEDLE
+model FRN_CLEO_SPHINX
+
+file 522
+picture STUMP
+picture TENT
+picture TREEPALM
+picture AXE
+picture DUSTBASE
+picture FLAG2
+picture WALL
+model BSE_DESERT
+model FRN_CACTUS1
+model FRN_CACTUS4
+model FRN_TREEMEDIUM_BENTPALM
+model BASE_FLAG
+model FRN_CLEO_NEEDLE
+model POT_2
+model SOIL_PILE
+model TENT
+
+file 523
+picture ANKH_TAG
+picture SPHINX
+picture STUMP
+picture TREEPALM
+picture DUSTBASE
+picture FLAG2
+picture WALL
+model BSE_DESERT
+model FRN_CACTUS4
+model FRN_TREEMEDIUM_BENTPALM
+model FRN_TREETALL_PALM
+model ANKH
+model BASE_FLAG
+model FRN_CLEO_NEEDLE_FAT
+model FRN_CLEO_SPHINX
+model POT_1
+
+file 524
+picture STUMP
+picture FLAG2
+picture INFLBASE
+picture PSX_TREE
+picture CUR_TREE
+model BSE_WOODS
+model FRN_B_ROCK2
+model FRN_B_ROCK3
+model FRN_TREELONG_MEDIUM
+model FRN_TREELONG_SMALL
+model FRN_TREE_ROUNDMEDIUM
+model FRN_TRUNK2
+model BASE_FLAG
+
+file 525
+picture CUR_TREE
+picture PROTECT
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_TREELONG_LARGE
+model FRN_TREELONG_SMALL
+model BASE_FLAG
+model PROTECT_BUILDING
+
+file 526
+picture MUFFIN
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model GINGER_HOUSE
+model BASE_FLAG
+
+file 527
+picture BEACON
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model BASE_FLAG
+model BEACON
+
+file 528
+picture SNOBUD
+picture FLAG2
+picture FROZBASE
+picture SCIENT
+model BSE_FIELDS
+model FRN_SNOWBUD
+model BASE_FLAG
+model FROZEN_SCIENTIST
+
+file 529
+picture FROZEN
+picture POLE
+picture SNOBUD
+picture STUMP
+picture FLAG2
+picture FROZBASE
+model BSE_FIELDS
+model FRN_FIRTREE2
+model FRN_FIRTREE3
+model FRN_SNOWBUD
+model FRN_SNOW_ROCKMEDIUM
+model BASE_FLAG
+model NORTH_POLE
+model SOUTH_POLE
+
+file 530
+picture FROZEN
+picture SNOBUD
+picture STUMP
+picture FLAG2
+picture FROZBASE
+model BSE_FIELDS
+model FRN_FIRTREE1
+model FRN_FIRTREE2
+model FRN_FIRTREE3
+model FRN_SNOWBUD
+model FRN_SNOW_ROCKLARGE
+model FRN_SNOW_ROCKMEDIUM
+model FRN_SNOW_ROCKSMALL
+model BASE_FLAG
+
+file 531
+picture MECH_HA
+picture FLAG2
+picture FROZBASE
+model BSE_FIELDS
+model MECH_BUILD
+model BASE_FLAG
+
+file 532
+picture JAPAN1
+picture JAPAN3
+picture JAPAN4C
+picture JAPAN5
+picture JAPAN6
+picture JAPBASE
+picture LAMP_OFF
+picture LAMP_ON
+picture STUMP
+picture FLAG2
+model BSE_MOUNTAIN
+model BASE_FLAG
+model JAP_HUT
+model JAP_LANTERN1_OFF
+model JAP_TREE2
+model JAP_WILLOW2
+model PAGODA
+
+file 533
+picture JAPAN1
+picture JAPAN3
+picture JAPAN4C
+picture JAPAN5
+picture JAPAN6
+picture JAPBASE
+picture STUMP
+picture FLAG2
+model BSE_MOUNTAIN
+model BASE_FLAG
+model JAP_STATUE
+model JAP_TREE2
+model JAP_WILLOW1
+model JAP_WILLOW2
+model PAGODA
+
+file 534
+picture JAPAN1
+picture JAPAN2
+picture JAPAN4C
+picture JAPAN5
+picture JAPAN6
+picture JAPBASE
+picture STUMP
+picture FLAG2
+model BSE_MOUNTAIN
+model BASE_FLAG
+model JAP_BRIDGE
+model JAP_DOORWAY
+model JAP_HUT
+model JAP_STATUE
+model JAP_TREE1
+model JAP_TREE2
+model JAP_WILLOW1
+model JAP_WILLOW2
+
+file 535
+picture HANGAR
+picture JAPAN1
+picture JAPAN3
+picture JAPAN4C
+picture JAPAN5
+picture JAPAN6
+picture JAPBASE
+picture STUMP
+picture FLAG2
+model BSE_MOUNTAIN
+model BASE_FLAG
+model HANGAR
+model JAP_HUT
+model JAP_TREE2
+model JAP_WILLOW2
+model PAGODA
+
+file 536
+picture CAGE
+picture STUMP
+picture TREEPALM
+picture FLAG2
+picture JUNGBASE
+model BSE_RUBBER
+model FRN_TREEMEDIUM_PALM
+model FRN_TREESMALL_BENTPALM
+model FRN_TREESMALL_PALM
+model FRN_TREETALL_BENTPALM
+model FRN_TREETALL_PALM
+model BASE_FLAG
+model CAGE
+
+file 537
+picture STUMP
+picture TOTEM
+picture TREEPALM
+picture FLAG2
+picture JUNGBASE
+model BSE_RUBBER
+model FRN_TREETALL_PALM
+model BASE_FLAG
+model TOTEM_5
+
+file 538
+picture STUMP
+picture TREEPALM
+picture FLAG2
+picture JUNGBASE
+model BSE_RUBBER
+model FRN_TREEMEDIUM_PALM
+model FRN_TREESMALL_BENTPALM
+model BASE_FLAG
+
+file 539
+picture BAD_STAT
+picture STUMP
+picture TOTEM
+picture TREEPALM
+picture FLAG2
+picture JUNGBASE
+model BSE_RUBBER
+model FRN_TREETALL_PALM
+model BADDIE_STATUE
+model BASE_FLAG
+model TOTEM_1
+model TOTEM_2
+model TOTEM_3
+model TOTEM_5
+
+file 540
+picture CUR_TREE
+picture LIGHTS
+picture LOCO
+picture PARKSET1
+picture PARKSET2
+picture SKULL
+picture S_POST
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_TREELONG_LARGE
+model FRN_TREELONG_MEDIUM
+model FRN_TREELONG_SMALL
+model FRN_TREE_ROUNDLARGE
+model FRN_TREE_ROUNDMEDIUM
+model FRN_TREE_ROUNDSMALL
+model BAD_POST_STRAIGHT
+model BASE_FLAG
+model CLAMPED_BIKE
+model PARK_BENCH_YELLOW
+model PARK_BIN
+model POST_STRAIGHT
+
+file 541
+picture GENERATE
+picture MONPLAN2
+picture MONPLANT
+picture MONROCK
+picture MOONBASE
+picture FLAG2
+model BASE_FLAG
+model BSE_SPACE
+model EVAPORATER
+model GENERATOR
+model MOON_FUNGUS3
+model MOON_FUNGUS4
+model MOON_FUNGUS6
+
+file 542
+picture BEACON
+picture BEACON_R
+picture MONPLAN1
+picture MONPLANT
+picture MOONBASE
+picture FLAG2
+model BASE_FLAG
+model BEACON~2
+model BSE_SPACE
+model MOON_FUNGUS1
+model MOON_FUNGUS7
+
+file 543
+picture GENERATE
+picture MONPLAN1
+picture MONPLAN2
+picture MONPLANT
+picture MOONBASE
+picture FLAG2
+model MECH_CHARGER
+model BASE_FLAG
+model BSE_SPACE
+model MOON_FUNGUS3
+model MOON_FUNGUS7
+model MOON_FUNGUS8
+
+file 544
+picture GENERATE
+picture MOONBASE
+picture FLAG2
+model BASE_FLAG
+model BSE_SPACE
+model EVAPORATER
+
+file 545
+picture ANKH_TAG
+picture CAGE
+picture COMMANDO
+picture CUR_TREE
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_TREE_ROUNDLARGE
+model FRN_TREE_ROUNDMEDIUM
+model ANKH
+model BASE_FLAG
+model CAGE
+model STAND_SHORT
+model TARGET
+
+file 547
+picture FOOTBALL
+picture FLAG2
+model FOOTBALL_GOAL
+model FRN_B_ROCK1
+model FRN_B_ROCK2
+model FRN_B_ROCK3
+model FRN_B_ROCK4
+model BASE_FLAG
+
+file 548
+picture S_POST
+picture STUMP
+picture TREEPALM
+picture FLAG2
+picture JUNGBASE
+picture PHOENIX
+model BSE_RUBBER
+model FRN_TREEMEDIUM_BENTPALM
+model FRN_TREEMEDIUM_PALM
+model FRN_TREESMALL_BENTPALM
+model FRN_TREESMALL_PALM
+model FRN_TREETALL_BENTPALM
+model FRN_TREETALL_PALM
+model BASE_FLAG
+model PHOENIX.Q3D
+model POST_UP
+
+file 549
+picture ANKH_TAG
+picture STUMP
+picture TREEPALM
+picture DUSTBASE
+picture FLAG2
+picture WALL
+model BSE_PYRAMID
+model FRN_B_ROCK1
+model FRN_B_ROCK2
+model FRN_B_ROCK3
+model FRN_B_ROCK4
+model FRN_B_ROCK5
+model FRN_B_ROCK6
+model FRN_CACTUS1
+model FRN_CACTUS2
+model FRN_CACTUS4
+model FRN_TREEMEDIUM_BENTPALM
+model FRN_TREEMEDIUM_PALM
+model FRN_TREESMALL_BENTPALM
+model FRN_TREESMALL_PALM
+model FRN_TREETALL_BENTPALM
+model FRN_TREETALL_PALM
+model ANKH
+model BASE_FLAG
+model FRN_CLEO_NEEDLE
+
+file 550
+picture JAPAN1
+picture JAPAN3
+picture JAPAN4C
+picture JAPAN5
+picture JAPAN6
+picture JAPBASE
+picture LAMP_OFF
+picture LAMP_ON
+picture STUMP
+picture FLAG2
+model BSE_MOUNTAIN
+model BASE_FLAG
+model JAP_HUT
+model JAP_LANTERN1_OFF
+model JAP_TREE2
+model JAP_WILLOW2
+model PAGODA
+
+file 551
+picture CUR_TREE
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_B_ROCK1
+model FRN_B_ROCK2
+model FRN_B_ROCK3
+model FRN_TREELONG_LARGE
+model FRN_TREELONG_SMALL
+model BASE_FLAG
+
+file 552
+picture FROZEN
+picture STUMP
+picture FLAG2
+picture FROZBASE
+model BSE_FIELDS
+model FRN_FIRTREE1
+model FRN_FIRTREE3
+model FRN_SNOW_ROCKMEDIUM
+model FRN_SNOW_ROCKSMALL
+model BASE_FLAG
+
+file 553
+picture BEACON
+picture STUMP
+picture FLAG2
+picture INFLBASE
+picture CUR_TREE
+model BSE_WOODS
+model FRN_TREELONG_LARGE
+model FRN_TREELONG_MEDIUM
+model FRN_TREELONG_SMALL
+model FRN_TREE_ROUNDLARGE
+model FRN_TREE_ROUNDMEDIUM
+model BASE_FLAG
+model BEACON
+
+file 554
+picture BEACON
+picture INFTRE01
+picture INFTRE02
+picture STUMP
+picture FLAG2
+picture INFLBASE
+model BSE_PLAINS
+model BASE_FLAG
+model BEACON
+model INF_TREE_APPLE1
+model INF_TREE_APPLE2
+model INF_TREE_APPLE3
+model INF_TREE_LEMON1
+model INF_TREE_LEMON2
+model INF_TREE_LEMON3
+
+file 555
+picture FOOTBALL
+picture DUSTBASE
+picture FLAG2
+picture WALL
+model BSE_PYRAMID
+model FOOTBALL_GOAL
+model FRN_B_ROCK1
+model FRN_B_ROCK2
+model FRN_B_ROCK3
+model FRN_B_ROCK4
+model FRN_B_ROCK5
+model FRN_B_ROCK6
+model FRN_CACTUS1
+model FRN_CACTUS2
+model FRN_CACTUS4
+model BASE_FLAG
+model FRN_CLEO_NEEDLE
+
+file 556
+picture FOOTBALL
+picture FROZEN
+picture STUMP
+picture FLAG2
+picture FROZBASE
+model BSE_FIELDS
+model FOOTBALL_GOAL
+model FRN_FIRTREE1
+model FRN_FIRTREE2
+model FRN_FIRTREE3
+model FRN_SNOW_ROCKLARGE
+model FRN_SNOW_ROCKMEDIUM
+model FRN_SNOW_ROCKSMALL
+model BASE_FLAG
+
+file 557
+picture FOOTBALL
+picture MOONBASE
+picture FLAG2
+model FOOTBALL_GOAL
+model BASE_FLAG
+model BSE_SPACE
+
+file 558
+picture BIN_2
+picture CUR_TREE
+picture PARKSET5
+picture STUMP
+picture TOW01
+picture COLUMN
+picture FLAG2
+picture INFLBASE
+model BSE_WOODS
+model FRN_TREE_ROUNDLARGE
+model FRN_TREE_ROUNDMEDIUM
+model FRN_TREE_ROUNDSMALL
+model FRN_STATUE_1
+model BASE_FLAG
+model BIN_OVER
+model PARK_BENCH_ORANGE
+model TOWER_2X3
+model TOWER_3X3
+model TOWER_3X4
+model TOWERB_2X3
+model TOWERB_2X4

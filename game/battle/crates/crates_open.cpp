@@ -1,0 +1,364 @@
+// crates_open.cpp - a crate is put down, thrown, hit and opened.
+//
+// Who carries a crate lets it go at a place: on a pad it takes its square, on plain ground it falls. A crate that is hit
+// rocks or is thrown, by how hard it was hit. A pile on its pad breaks up into single crates when a shot hits it.
+// When a crate is opened a toy comes out: a pile gives the one its shape stands for, a black crate what the mission put
+// inside, a loose crate one of the map's two hidden toys (four when it is blue).
+//
+// The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), more
+// crates than its 45 (places_routines.h), turrets that are packed in a crate or need free ground (turret_kit.cpp),
+// and the long piles of a custom level's big pads (big_pad.cpp).
+#include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
+#include "crates.h"
+#include "game/battle/items/items.h"
+#include "game/battle/maths/calculations.h"
+#include "game/console/psx.h"
+#include "game/battle/vehicles/turret_kit.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/weapons/shot_types.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/level.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
+#include <algorithm>
+
+using namespace crates;
+
+namespace {
+const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list)
+const u32 RULES = ra(0x8004D904u);                // of this battle, a bit each
+const u32 SMALL_PILES_OF_THEIR_OWN = 0x00800000;  // one crate on a pad, and two on top of each other, give other toys
+const u32 LAYER_PUT_AT = ra(0x8011A310u);         // u16: the layer of the crate put down last
+const u32 FULL_TURN = 4096;
+const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in it is of a kind this much further on
+const u32 HIDDEN_TOY = (u32)-2;                   // for toy_of_pile: no pile
+
+const u32 SOUND_PUT_DOWN = 5;
+const u32 SOUND_OPENED = 6;
+
+void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
+
+void copy_position(u32 to, u32 from) {
+    mem_write32(to, mem_read32(from));
+    mem_write32(to + 4, mem_read32(from + 4));
+}
+
+// ------------------------------------------------------------------ put down
+
+u16 map_square(s32 along, s32 half_the_map) { return (u16)((along + half_the_map) / SQUARE); }
+
+// Something is in the way, or the place is one where no crate may stay: the crate hops away. True when it did.
+bool hop_away(CPU* c, u32 crate) {
+    const u32 kinds_in_the_way = 72;
+    const s16 speed_down_from_a_thing = -60;
+    const s16 speed_out_of_an_area = 60;
+    const s16 speed_down_out_of_an_area = -80;
+
+    const u32 square_x = map_square(crate::x(crate), (s32)MAP_HX);
+    const u32 square_z = map_square(crate::z(crate), (s32)MAP_HZ);
+    const u32 area = level::tunnel_at(square_x, square_z);
+    if (!physics::parts_touching(kinds_in_the_way, crate + crate::BODY).empty()) {
+        fly_off(c, crate, 0, 0, speed_down_from_a_thing);
+        return true;
+    }
+    if (!area) return false;
+    // the game means the direction away from the middle, but takes the way along z for both numbers
+    const u32 along_z = (u32)(level::middle_of_tunnel(area).z - crate::z(crate));
+    const u32 direction = maths::angle_of(along_z, along_z) & 0xFFFF;
+    fly_off(c, crate, (u16)direction, speed_out_of_an_area, speed_down_out_of_an_area);
+    return true;
+}
+
+// ------------------------------------------------------------------ opened
+
+struct Opening {
+    u32 crate;
+    u32 who;                                      // the unit that opened it, 0 none
+    u32 place;                                    // where the toy comes out
+    u32 box;                                      // the crate's sides in squares, three s16 for the effects
+};
+
+void count_for_team(const Opening& opening) {
+    if (!opening.who) return;
+    const bool pile = crate::on_pad(opening.crate) != crate::NO_PAD;
+    teams::count_up(unit::team(opening.who), pile ? team_count::PILES_OPENED : team_count::LOOSE_CRATES_OPENED, 1);
+}
+
+void open_loose(CPU* c, const Opening& opening, effects::Show effect, u32 toys) {
+    effects::show_at(c, effect, opening.place, 0);
+    items::hidden_toys_out(c, opening.who, opening.place, toys);
+}
+
+// A turret is packed for its player to carry, or looks for free ground; the computer's that finds none is lost, and hidden
+// toys come instead.
+void let_out_turret(CPU* c, const Opening& opening, u32 pile_kind) {
+    if (turret_kits::pack(c, opening.crate, pile_kind, opening.who)) return;
+    const std::optional<shots::Vector> place = turret_kits::free_place(opening.crate, opening.who);
+    if (!place) {
+        open_loose(c, opening, effects::RED_CRATE, 1);
+        return;
+    }
+    const StackRoom stack(c, effects::PLACE_BYTES);
+    effects::put_place(stack.address(), *place);
+    items::put(c, toy_of_pile(pile_kind, false), opening.who, stack.address());
+}
+
+// The toy of a kind of pile comes out.
+void let_out(CPU* c, const Opening& opening, u32 pile_kind) {
+    const u32 toy = toy_of_pile(pile_kind, false);
+    if (turret_kits::is_turret(toy)) let_out_turret(c, opening, pile_kind);
+    else items::put(c, toy, opening.who, opening.place);
+}
+
+u32 kind_of_red_pile(u32 pile) {
+    const u32 two_high = 1 | 2 << 2 | 1 << 4;
+    const u32 kind_of_single = 12;
+    const u32 kind_of_two_high = 13;
+    const u32 sides = crate::sides(pile);
+    if (mem_read32(RULES) & SMALL_PILES_OF_THEIR_OWN) {
+        if (sides == crate::SINGLE) return kind_of_single;
+        if (sides == two_high) return kind_of_two_high;
+    }
+    return big_pad_item(pile, pile_kind(sides));
+}
+
+// The team has built what it wanted: its pick is cleared, and what stood on the pile flies off.
+void open_pile(CPU* c, const Opening& opening, u32 kind, effects::Show effect) {
+    const u32 pile = opening.crate;
+    const u32 team = unit::team(opening.who);
+    team::captain.set(team, 0);
+    team::build_item.set(team, 0);
+    pad_scatter_above(c, pad_record(crate::on_pad(pile)), pile);
+    effects::show_at(c, effect, opening.place, opening.box);
+    let_out(c, opening, kind);
+}
+
+void open_red(CPU* c, const Opening& opening) {
+    const bool loose = crate::on_pad(opening.crate) == crate::NO_PAD;
+    sound_at(SOUND_OPENED, opening.crate);
+    if (loose) open_loose(c, opening, effects::RED_CRATE, 1);
+    else open_pile(c, opening, kind_of_red_pile(opening.crate), effects::RED_PILE);
+}
+
+void open_blue(CPU* c, const Opening& opening) {
+    const u32 toys_when_loose = 4;
+    const bool loose = crate::on_pad(opening.crate) == crate::NO_PAD;
+    sound_at(SOUND_OPENED, opening.crate);
+    if (loose) {
+        open_loose(c, opening, effects::BLUE_CRATE, toys_when_loose);
+        return;
+    }
+    const u32 red_kind = big_pad_item(opening.crate, pile_kind(crate::sides(opening.crate)));
+    open_pile(c, opening, red_kind + BLUE_KINDS, effects::BLUE_PILE);
+}
+
+// The mission's own choice is a bit among those of BLACK_GIVES, the lowest one that is set.
+u32 kind_in_black(u32 crate) {
+    u32 choices = (crate::flags(crate) & crate::BLACK_GIVES) >> crate::BLACK_GIVES_SHIFT;
+    if (!choices) return pile_kind(black_opened());
+    u32 choice = 0;
+    while (!(choices & 1)) {
+        choices >>= 1;
+        choice++;
+    }
+    return pile_of_black(choice);
+}
+
+void open_black(CPU* c, const Opening& opening) {
+    const s16 side = 2;
+    position::x.set(opening.box, side);
+    position::y.set(opening.box, side);
+    position::z.set(opening.box, side);
+    sound_at(SOUND_OPENED, opening.crate);
+    const u32 kind = turret_kits::is_kit(opening.crate) ? turret_kits::pile_of(opening.crate) : kind_in_black(opening.crate);
+    effects::show_at(c, effects::OTHER_PILE, opening.place, opening.box);
+    let_out(c, opening, kind);
+}
+
+// ------------------------------------------------------------------ hit
+
+// Only this sort of shot does anything to a pile.
+bool breaks_piles(CPU* c, u32 hitter) {
+    return kind_of(c, hitter) == KIND_SHOT && shots::type_of_shot(hitter).blow_sort() == shots::BlowSort::SECOND;
+}
+
+// When a unit of this one type breaks a pile up, no toys come out for the crates there is no room for.
+bool lets_nothing_out(CPU* c, u32 shot) {
+    const u32 type_of_unit = 37;
+    const u32 owner = shot::owner(shot);
+    return owner && kind_of(c, owner) == KIND_UNIT && unit_type::number(unit::type(owner)) == type_of_unit;
+}
+
+// How hard a crate was hit. The only crate that hits others is the ball of a Bomb Ball battle, as it bursts.
+u32 force_of(CPU* c, u32 hitter) {
+    const u32 most = 20;
+    const u32 kind = kind_of(c, hitter);
+    if (kind == KIND_CRATE) {
+        rely_on(crate::flags(hitter) & crate::BALL, "of the crates only the ball hits others");
+        return most;
+    }
+    return std::min(kind == KIND_VEHICLE ? vehicles_ours::harm_of_ramming(hitter) : shots::type_of_shot(hitter).harm(hitter), most);
+}
+
+// It rocks where it stands. The game adds the part along z to its height's number, not to z's: so does this.
+void nudge(u32 crate, u32 direction, s32 force) {
+    const s32 share = 64;
+    const Direction away = crates::direction_at(direction);
+    crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - away.sine * force / share));
+    crate::lean_speed.set(crate, 1, (s16)(crate::lean_speed(crate, 1) - away.cosine * force / share));
+}
+
+void throw_by(CPU* c, u32 crate, u32 direction, u32 force) {
+    const s16 speed = (s16)(3 * force);
+    const s16 speed_down = (s16)(-6 * (s32)force);
+    fly_off(c, crate, (u16)direction, speed, speed_down);
+    crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
+}
+
+void push_away(CPU* c, u32 crate, u32 hitter) {
+    const u32 hard = 11;
+    const u32 force = force_of(c, hitter);
+    const u32 along_x = (u32)(crate::x(crate) - thing::x(hitter));
+    const u32 along_z = (u32)(crate::z(crate) - thing::z(hitter));
+    const u32 direction = maths::angle_of(along_x, along_z) % FULL_TURN;
+    const bool by_vehicle = kind_of(c, hitter) == KIND_VEHICLE;
+    // a ray throws nothing; of a hitter that is no shot the game reads the same place, whatever it holds
+    const bool may_throw = by_vehicle || shot_type::kind(shot::type(hitter)) != shot_type::RAY;
+    if (force >= hard && may_throw) throw_by(c, crate, direction, force);
+    else nudge(crate, direction, (s32)force);
+}
+
+// ------------------------------------------------------------------ a pile breaks up
+
+void hidden_toy_out(CPU* c, u32 place) {
+    const s16 push = 40;
+    const s16 speed_down = -4800;
+    const bool second = random_number() & 1;
+    const u32 toy = items::put(c, toy_of_pile(HIDDEN_TOY, second), 0, place);
+    if (!toy) return;
+    thing::heading.set(toy, (u16)(random_number() % FULL_TURN));
+    crate::push.set(toy, push);
+    position::y.set(toy + crate::SPEED, speed_down);
+}
+
+u32 one_more_crate(CPU* c) {
+    if (game_list::used(LIST) >= CRATES_DROPPED_MOST) return 0;
+    return begin(c, take_place(c), true);
+}
+
+// A crate of the pile, or what comes in its place when the battle has too many crates.
+void piece_out(CPU* c, u32 pile, u32 piece, u32 place) {
+    const s16 speed = 30;
+    const s16 speed_down = -60;
+    if (piece) {
+        copy_position(piece + crate::POSITION, place);
+        const u32 direction = random_number() % FULL_TURN;
+        fly_off(c, piece, (u16)direction, speed, speed_down);
+        crate::state.set(piece, crate::state(pile));
+    } else if (!(crate::flags(pile) & crate::GIVES_NOTHING)) {
+        hidden_toy_out(c, place);
+    }
+}
+
+// The crates of a pile fly off, and the pile becomes the first of them. For those the battle has no room for, hidden toys
+// come out.
+void break_up(CPU* c, u32 pile) {
+    const Box box = box_of(crate::sides(pile));
+    const u32 middle = pile + crate::BODY + body::POSITION;
+    const s32 half_square = SQUARE / 2;
+    const s32 first_x = position::x(middle) - (s32)box.wide * half_square;
+    const s32 first_y = position::y(middle) - (s32)box.high * half_square;
+    const s32 first_z = position::z(middle) - (s32)box.deep * half_square;
+    const StackRoom stack(c, 80);
+    const u32 place = stack.at(32);
+    pad_leave(pile);
+    body::shape.set(pile + crate::BODY, body::BALL);
+    crate::sides.set(pile, crate::SINGLE);
+    for (u32 x = 0; x < box.wide; x++)
+        for (u32 y = 0; y < box.high; y++)
+            for (u32 z = 0; z < box.deep; z++) {
+                position::x.set(place, (s16)(first_x + (s32)x * SQUARE));
+                position::y.set(place, (s16)(first_y + (s32)y * SQUARE));
+                position::z.set(place, (s16)(first_z + (s32)z * SQUARE));
+                const bool first = !x && !y && !z;
+                piece_out(c, pile, first ? pile : one_more_crate(c), place);
+            }
+}
+} // namespace
+
+namespace crates {
+u32 put_down(CPU* c, u32 crate, u32 place) {
+    const u32 heights[] = {256, 512, 1024};       // on the ground or a pad; on another crate or hopped away; above that
+    type_of_crate(crate).set_holder(c, crate, 0);
+    copy_position(crate + crate::POSITION, place);
+    if (hop_away(c, crate)) return heights[1];
+    u32 layer = 0;
+    if (put_on_pad(c, crate, layer)) {
+        mem_write16(LAYER_PUT_AT, (u16)layer);
+        sound_at(SOUND_PUT_DOWN, crate);
+        crate::state.set(crate, crate::state(crate) & ~crate::CARRIED);
+        return heights[std::min(layer, 2u)];
+    }
+    position::y.set(crate + crate::SPEED, 0);
+    crate::state.set(crate, (crate::state(crate) | crate::LOOSE) & ~crate::CARRIED);
+    return heights[0];
+}
+
+// What is inside comes out. The crate itself is removed by whoever calls.
+void open(CPU* c, u32 crate, u32 who) {
+    const StackRoom stack(c, 48);
+    const Opening opening = {crate, who, crate + crate::POSITION, stack.at(16)};
+    const Box box = box_of(crate::sides(crate));
+    position::x.set(opening.box, (s16)box.wide);
+    position::y.set(opening.box, (s16)box.high);
+    position::z.set(opening.box, (s16)box.deep);
+    count_for_team(opening);
+    if (turret_kits::is_kit(crate)) turret_kits::open_as_black(crate);
+    const u32 colour = crate::flags(crate) & crate::COLOURS;
+    if (colour == crate::BLUE) open_blue(c, opening);
+    else if (colour) open_black(c, opening);
+    else open_red(c, opening);
+}
+
+// A crate that a vehicle has stays there.
+void fly_off(CPU* c, u32 crate, u16 direction, s16 push, s16 speed_down) {
+    const s32 steps_of_speed = 64;
+    const u32 radius = 128;
+    const u32 body = crate + crate::BODY;
+    if (crate::state(crate) & crate::IN_VEHICLE) return;
+    body::shape.set(body, body::BALL);
+    body::radius.set(body, radius);
+    body::radius_squared.set(body, radius * radius);
+    crate::flags.set(crate, crate::flags(crate) | crate::TUMBLES);
+    crate::state.set(crate, crate::state(crate) | crate::LOOSE);
+    type_of_crate(crate).set_holder(c, crate, 0);
+    crate::state.set(crate, (crate::state(crate) | crate::MOVED) & ~crate::CARRIED);
+    if (crate::on_pad(crate) != crate::NO_PAD) pad_leave(crate);
+    position::y.set(crate + crate::SPEED, (s16)(speed_down * steps_of_speed));
+    thing::heading.set(crate, direction);
+    crate::push.set(crate, push);
+}
+
+void hit(CPU* c, u32 crate, u32 hitter) {
+    if (crate::sides(crate) != crate::SINGLE && !breaks_piles(c, hitter)) return;
+    crate::flags.set(crate, crate::flags(crate) & ~crate::MEETS_ONLY_CRATES);
+    if (crate::state(crate) & crate::CARRIED) return;
+    zone_forget(crate);
+    const bool by_shot = kind_of(c, hitter) == KIND_SHOT;
+    if (by_shot && crate::on_pad(crate) != crate::NO_PAD) {
+        if (lets_nothing_out(c, hitter)) crate::flags.set(crate, crate::flags(crate) | crate::GIVES_NOTHING);
+        break_up(c, crate);
+        return;
+    }
+    push_away(c, crate, hitter);
+    if (by_shot) effects::show_hit(c, hitter);
+}
+} // namespace crates
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 crate_put_down(CPU* c) { return put_down(c, c->r[4], c->r[5]); }                        // GAME 800E69D0
+void crate_open(CPU* c) { open(c, c->r[4], c->r[5]); }                                      // GAME 800E6CB4
+void crate_throw(CPU* c) { fly_off(c, c->r[4], (u16)c->r[5], (s16)c->r[6], (s16)c->r[7]); } // GAME 800E8694
+void crate_hit(CPU* c) { hit(c, c->r[4], c->r[5]); }                                        // GAME 800E8798
+void crate_break_up(CPU* c) { break_up(c, c->r[4]); }                                       // GAME 800E8C24

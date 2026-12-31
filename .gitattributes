@@ -1,0 +1,24 @@
+* text=auto
+# Windows scripts keep CRLF (cmd misreads labels and long lines in LF batch files)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.rc text eol=crlf
+# build.bat takes the hash of the shaders as tools/build_shaders.py does, with LF
+*.hlsl text eol=lf
+values/*.txt text eol=lf
+animations/*.txt text eol=lf
+models/*.txt text eol=lf
+# shell scripts keep LF (sh stops at a CR), also in a Windows checkout built from WSL
+*.sh text eol=lf
+.githooks/* text eol=lf
+tools/appimage/* text eol=lf
+# the game takes a hash of them, which has to be the same on every system
+levels/*.txt text eol=lf
+sounds/*.txt text eol=lf
+*.png binary
+*.mp3 binary
+*.wav binary
+*.ico binary
+*.dll binary
+*.lib binary

@@ -1,0 +1,44 @@
+// present.hlsl - the last draw of a frame: a region of the picture into the window's viewport (aspect, filtering).
+// For sdl_present.cpp: SPIR-V from shaders_spirv.inc for Vulkan, DXBC from shaders_d3d12.inc for Direct3D 12;
+// run tools/build_shaders.py after editing.
+#ifdef __spirv__
+#define SLOT(n) [[vk::combinedImageSampler]] [[vk::binding(n, 2)]]
+#define CBUFFER [[vk::binding(0, 1)]] cbuffer
+#define FRAG
+#define UBO
+#else
+#define SLOT(n)
+#define CBUFFER cbuffer
+#define FRAG , space2
+#define UBO , space1
+#endif
+CBUFFER C : register(b0 UBO) { float4 uvrect; };
+struct VO { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+VO vs_main(uint id : SV_VertexID) {
+    VO o;
+    float2 p = float2(id & 1, id >> 1);
+    o.pos = float4(p.x * 2 - 1, 1 - p.y * 2, 0, 1);
+    o.uv = lerp(uvrect.xy, uvrect.zw, p);
+    return o;
+}
+SLOT(0) Texture2D tex : register(t0 FRAG);
+SLOT(0) SamplerState smp : register(s0 FRAG);
+float4 ps_main(VO i) : SV_Target {
+    float w, h;
+    tex.GetDimensions(w, h);
+    float2 size = float2(w, h);
+    float2 fp = float2(abs(ddx(i.uv.x)), abs(ddy(i.uv.y))) * size; // source texels per screen pixel
+    if (max(fp.x, fp.y) <= 1.0) return float4(tex.SampleLevel(smp, i.uv, 0).rgb, 1); // one mip level only
+    // drawn smaller than the source (an internal resolution above the window's): average the texels each pixel
+    // covers instead of picking one, so the extra resolution (and MSAA's blended edges) smooth the picture. One tap
+    // per texel of the footprint, so taps per pixel times pixels stay about the source's texel count (8x in a window
+    // smaller than 2x took 16 of 64 texels with the old cap of 4); 16 only bounds the loop
+    int2 n = (int2)min(ceil(fp), 16.0);
+    float3 acc = 0;
+    for (int y = 0; y < n.y; y++)
+        for (int x = 0; x < n.x; x++)
+            acc += tex.SampleLevel(smp, i.uv + (float2(x, y) + 0.5 - n * 0.5) * fp / n / size, 0).rgb; // no gradients in a loop
+    return float4(acc / (n.x * n.y), 1);
+}
+// the FPS counter's chip, drawn 1:1 over the picture (premultiplied alpha)
+float4 ps_overlay(VO i) : SV_Target { return tex.SampleLevel(smp, i.uv, 0); }

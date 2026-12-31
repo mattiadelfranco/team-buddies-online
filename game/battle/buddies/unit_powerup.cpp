@@ -1,0 +1,281 @@
+// unit_powerup.cpp - what a power-up does to the unit that takes it. The strength of most is in
+// the disc's table of power-ups: seconds for those that last (unit::powerup), points or rounds for the others. A weapon
+// set's own power-ups are in powerup_set.cpp.
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/memory/game_records.h"
+#include "game/battle/items/powerup_set.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/items/toys.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/rules/rules.h"
+#include "game/data/buddy_numbers.h"
+#include "units.h"
+#include "game/battle/camera/view_routines.h"
+#include <algorithm>
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines and places used here
+const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
+const u32 BATTLE_END = ra(0x800C0468u);              // (battle_end)
+
+namespace powerup_row {
+constexpr u32 SIZE = 8;
+constexpr Field<u32> strength{4};
+}
+
+// ---------------------------------------------------------------- the power-ups that toy (game_records.h) does not name
+constexpr u32 LIFE = 62, AMMUNITION = 63, ALL_LIFE = 66, ALL_AMMUNITION = 67, OTHER_FRENZY = 71, BASE_LIFE = 72, TELEPORT = 73,
+              THIRD_FRENZY = 74, BLOWN_UP = 76, FROZEN = 78;
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr u32 LIFE_SOUND = 10, AMMUNITION_SOUND = 9, POWERUP_SOUND = 11, BELL_SOUND = 38;
+constexpr u32 SHIELD_SOUND = 22, ENGINE_SOUND = 21;
+constexpr s32 SOUND_THAT_LASTS_LOUDNESS = 2048;
+constexpr u32 GLAD_VOICE = 50, SURPRISED_VOICE = 51;
+constexpr u32 STEPS_A_SECOND = 25, STEPS_OF_SIGN = 75;   // what does its work at once is still seen over the unit for so long
+constexpr u32 AS_MUCH_AS_FITS = 9999;
+constexpr s32 COLD = -300;                           // degrees; given twice, for once only goes half the way
+constexpr u16 TWICE_AS_BIG = 4096;                   // of unit::swollen
+constexpr u32 ATTITUDE_STEPS = 75, PHREAK_ATTITUDE = 2;
+constexpr u16 NO_POWERUP = 0xFFFF;
+
+bool is_players(u32 buddy) { return unit::control(buddy) == unit::BY_PLAYER; }
+
+u32 sound_at(u32 thing, u32 sound, s32 loudness = sounds::LOUDEST) { return sounds::play(sound, thing + unit::POSITION, loudness); }
+
+void set_attitude(u32 buddy, u32 attitude) {
+    ai::enter_state(buddy + unit::MIND, attitude, ATTITUDE_STEPS);
+}
+
+// ---------------------------------------------------------------- one that lasts begins and ends
+void stop_its_sound(u32 buddy) {
+    if (unit::shield_sound(buddy)) sounds::stop(unit::shield_sound(buddy));
+}
+
+}  // namespace
+
+void unit_end_powerup(u32 buddy) {
+    stop_its_sound(buddy);
+    unit::shield_sound.set(buddy, 0);
+    unit::powerup.set(buddy, (s16)NO_POWERUP);
+}
+
+namespace {
+
+// The computer's go on the attack with it
+void feel_strong(u32 buddy) {
+    if (unit::control(buddy) != unit::BY_COMPUTER) return;
+    set_attitude(buddy, mind::ON_THE_ATTACK);
+    mind::attitude_given.set(buddy + unit::MIND, mind::ON_THE_ATTACK);
+}
+
+void begin_powerup(u32 buddy, u32 its_toy, u16 steps) {
+    const s16 before = unit::powerup(buddy);
+    if (before >= 0 && (u32)before != its_toy) unit_end_powerup(buddy);
+    unit::powerup.set(buddy, (s16)its_toy);
+    unit::powerup_ticks.set(buddy, steps);
+    switch ((s16)its_toy) {
+    case toy::SHIELD:
+        stop_its_sound(buddy);
+        unit::shield_sound.set(buddy, sound_at(buddy, SHIELD_SOUND, SOUND_THAT_LASTS_LOUDNESS));
+        feel_strong(buddy);
+        break;
+    case toy::GUN_FRENZY:
+        feel_strong(buddy);
+        break;
+    case toy::JET_PACK: case toy::ROCKET_BOOTS: {    // silent until it flies
+        stop_its_sound(buddy);
+        const u32 engine = sound_at(buddy, ENGINE_SOUND, SOUND_THAT_LASTS_LOUDNESS);
+        unit::shield_sound.set(buddy, engine);
+        played_sound::loudness.set(engine, 0);
+        break;
+    }
+    }
+}
+
+// ---------------------------------------------------------------- what is seen of it
+constexpr u32 SIGN_OF_WHAT_ONE_GETS = 2, GREY = 0x0F0F0F;   // how a sign moves (show_sign), and what colour it fades to
+constexpr u32 SIGN_OF_WHAT_ONE_TOOK = 0, LIGHTER_GREY = 0x1F1F1F;
+
+// All these had a question mark for a picture, and that is what their sign shows, for whoever took them to find out
+bool was_a_surprise(u32 its_toy) { return its_toy >= FIRST_SURPRISE && its_toy <= LAST_SURPRISE; }
+
+u32 icon_of_bell(u32 lying) {
+    constexpr u32 FIRST_BELL_ICON = 91;              // of the four, one for each colour
+    constexpr u32 COLOUR_SHIFT = 8;
+    return FIRST_BELL_ICON + ((item::flags(lying) & item::BELL_COLOUR) >> COLOUR_SHIFT);
+}
+
+void show_what_it_took(CPU* c, u32 buddy, u32 its_toy, u32 lying) {
+    if (!view_blocks::holds(unit::x.at(buddy))) return;
+    const u32 pictured = was_a_surprise(its_toy) ? QUESTION_MARK : its_toy;
+    const u32 icon = its_toy == toy::BELL ? icon_of_bell(lying) : toy::icon(toys::numbered((u16)pictured));
+    show_sign(c, unit::x.at(buddy), icon, SIGN_OF_WHAT_ONE_TOOK, LIGHTER_GREY);
+}
+
+void show_three_hearts(CPU* c, u32 buddy) {
+    if (!view_blocks::holds(unit::x.at(buddy))) return;
+    for (u32 i = 0; i < 3; i++) show_sign(c, unit::x.at(buddy), toy::icon(toys::numbered(LIFE)), SIGN_OF_WHAT_ONE_GETS, GREY);
+}
+
+// ---------------------------------------------------------------- what they do
+// What stands at its team's base gets life
+void heal_base(CPU* c, u32 buddy, u32 points) {
+    const u32 its_pad = team::pad(unit::team(buddy)), base = its_pad ? pad::base_thing(its_pad) : 0;
+    if (!base) return;
+    bodies::heal(base, points);
+    sound_at(buddy, POWERUP_SOUND);
+    sound_at(base, POWERUP_SOUND);
+    say(c, buddy, GLAD_VOICE);
+}
+
+void freeze(u32 buddy) {
+    unit::speed_x.set(buddy, 0);
+    unit::speed_z.set(buddy, 0);
+    for (u32 i = 0; i < 2; i++) bodies::go_halfway_to(buddy, COLD);
+}
+
+void drop_load(CPU* c, u32 buddy) {
+    constexpr u32 PACE = 80;
+    constexpr s32 UPWARDS = -60;
+    if (!unit::carries(buddy)) return;
+    fling_carried(c, buddy, PACE, UPWARDS);
+    lists::watch_once_less(buddy, unit::carries(buddy));
+    unit::carries.set(buddy, 0);
+    unit::holds_up.set(buddy, 0);
+}
+
+void blow_up(CPU* c, u32 buddy) {
+    drop_load(c, buddy);
+    unit::speed_x.set(buddy, 0);
+    unit::speed_z.set(buddy, 0);
+    unit::thrown_x.set(buddy, 0);
+    unit::thrown_z.set(buddy, 0);
+    unit::pace.set(buddy, 0);
+    say(c, buddy, SURPRISED_VOICE);
+    unit::swollen.set(buddy, std::min((u16)(unit::swollen(buddy) + TWICE_AS_BIG), TWICE_AS_BIG));
+}
+
+// Only players fetch bells -> false: it stays where it is
+bool fetch_bell(u32 buddy) {
+    if (!is_players(buddy)) return false;
+    sound_at(buddy, BELL_SOUND);
+    const u32 state = battle_end::state(BATTLE_END);
+    battle_end::state.set(BATTLE_END, (state & ~battle_end::BELLS) | ((state + battle_end::A_BELL) & battle_end::BELLS));
+    return true;
+}
+
+// Those that last as long as the disc says; which sound and which voice go with them
+void take_lasting(CPU* c, u32 buddy, u32 its_toy, u32 seconds, u32 sound, u32 voice) {
+    if (sound) sound_at(buddy, sound);
+    if (voice) say(c, buddy, voice);
+    begin_powerup(buddy, its_toy, (u16)(seconds * STEPS_A_SECOND));
+}
+
+// -> false: it does not take it
+bool take(CPU* c, u32 buddy, u32 its_toy, u32 strength) {
+    switch (its_toy) {
+    case LIFE:
+        bodies::heal(buddy, (s32)strength);
+        sound_at(buddy, LIFE_SOUND);
+        break;
+    case AMMUNITION:
+        bodies::add_ammunition(buddy, (u16)strength);
+        sound_at(buddy, AMMUNITION_SOUND);
+        break;
+    case ALL_LIFE:
+        begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
+        bodies::heal(buddy, AS_MUCH_AS_FITS);
+        sound_at(buddy, LIFE_SOUND);
+        say(c, buddy, GLAD_VOICE);
+        break;
+    case ALL_AMMUNITION:
+        begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
+        bodies::add_ammunition(buddy, AS_MUCH_AS_FITS);
+        sound_at(buddy, AMMUNITION_SOUND);
+        say(c, buddy, GLAD_VOICE);
+        break;
+    case BASE_LIFE:
+        begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
+        heal_base(c, buddy, strength);
+        break;
+    case TELEPORT:                                   // its next steps do the rest
+        say(c, buddy, SURPRISED_VOICE);
+        begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
+        unit::leaving_steps.set(buddy, 0);
+        unit::effect_flags.set(buddy, unit::effect_flags(buddy) | unit::TELEPORTS);
+        break;
+    case BLOWN_UP:
+        begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
+        blow_up(c, buddy);
+        break;
+    case FROZEN:
+        begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
+        freeze(buddy);
+        say(c, buddy, SURPRISED_VOICE);
+        break;
+    case toy::GUN_FRENZY: case OTHER_FRENZY: case THIRD_FRENZY:
+        take_lasting(c, buddy, toy::GUN_FRENZY, strength, 0, GLAD_VOICE);
+        break;
+    case toy::FAST_FEET: case toy::SHIELD:
+        take_lasting(c, buddy, its_toy, strength, POWERUP_SOUND, 0);
+        break;
+    case toy::JET_PACK: case toy::ROCKET_BOOTS: case toy::SUPER_VISION:
+        take_lasting(c, buddy, its_toy, strength, POWERUP_SOUND, GLAD_VOICE);
+        break;
+    case toy::PHREAK:
+        take_lasting(c, buddy, its_toy, strength, POWERUP_SOUND, GLAD_VOICE);
+        if (unit::control(buddy) == unit::BY_COMPUTER) set_attitude(buddy, PHREAK_ATTITUDE);
+        break;
+    case toy::FISHY:
+        take_lasting(c, buddy, its_toy, strength, POWERUP_SOUND, SURPRISED_VOICE);
+        break;
+    case toy::HEAVY_BOOTS:
+        take_lasting(c, buddy, its_toy, strength, 0, SURPRISED_VOICE);
+        break;
+    case toy::BELL:
+        return fetch_bell(buddy);
+    }
+    return true;                                     // the others only show their sign
+}
+
+// ---------------------------------------------------------------- taking one
+// The rules of the level that count what players fetch
+void count_for_rules(u32 lying) {
+    rules::each_sensor_of(sensor::ITEMS, [&](u32 one) { rules::count_item(one, lying); });
+}
+
+u32 toy_of_surprise() {
+    return buddy_numbers().surprises[maths::random_number() & (BuddyNumbers::SURPRISES - 1)];
+}
+
+u32 strength_of(u32 number) {
+    if (number >= mem_read32(POWERUP_COUNT)) return 0;   // a weapon set's own: that has its strengths elsewhere
+    return powerup_row::strength(mem_read32(POWERUPS) + number * powerup_row::SIZE);
+}
+
+}  // namespace
+
+// lying: an item that is a power-up -> it has taken it
+bool unit_take_powerup(CPU* c, u32 buddy, u32 lying) {
+    if (is_players(buddy)) count_for_rules(lying);
+    u32 taken = item::type(lying), its_toy = toy::row(taken);
+    if (its_toy == QUESTION_MARK) {
+        its_toy = toy_of_surprise();
+        taken = toys::numbered((u16)its_toy);
+    }
+    const u32 number = toy::number(taken);
+
+    const bool has_it = powerup_take_of_set(buddy, its_toy) || take(c, buddy, its_toy, strength_of(number));
+    if (has_it && its_toy == ALL_LIFE) show_three_hearts(c, buddy);
+    else if (has_it) show_what_it_took(c, buddy, its_toy, lying);
+    return has_it;
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_take_powerup(CPU* c) { return unit_take_powerup(c, c->r[4], c->r[5]); }   // ENG 80060760
+void unit_begin_powerup(CPU* c) { begin_powerup(c->r[4], c->r[5], (u16)c->r[6]); }   // ENG 80060EF0
+void unit_end_powerup(CPU* c) { unit_end_powerup(c->r[4]); }   // ENG 80061020

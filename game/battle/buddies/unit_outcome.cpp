@@ -1,0 +1,196 @@
+// unit_outcome.cpp - the battle is over, and each unit shows what it thinks of that. First it
+// lets go of everything and its mind takes it back to where it can be seen; there the winners are glad and the others sad,
+// each in a move of its own that goes on and on.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/match/battle.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
+#include "units.h"
+#include "game/battle/camera/view_routines.h"
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines and places used here
+const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
+constexpr u32 LEVEL_PLACES = 4;                      // a part of the level: how many, then a position each
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr u32 GOES_INTO_SIGHT = 4, IS_IN_SIGHT = 1;  // of mind::attitude_given, once the battle is over
+constexpr u32 ATTITUDE_STEPS = 75;
+
+struct Outcome { u32 category; u16 kind; };          // of its move: moveset, and the same in clip::flags
+constexpr Outcome GLAD = {moveset::VICTORY, clip::VICTORY}, SAD = {moveset::DEFEAT, clip::DEFEAT};
+bool has_won(u32 a_team) { return is_shown_as_winner(mem_read32(team::number.at(a_team))); }
+
+void set_camera_mode(u32 its_camera, u32 mode) {
+    view_ours::set_mode(its_camera, mode);
+    battle::look_with_every_camera(mode);
+}
+
+// ---------------------------------------------------------------- it lets go of everything
+void empty_its_hands(CPU* c, u32 buddy) {
+    constexpr u32 PACE = 256;
+    constexpr s32 UPWARDS = -256;
+    if (unit::in_hand(buddy)) bodies::drop_weapon(c, buddy, false);
+    grab(c, buddy, 0);
+    if (!unit::carries(buddy)) return;
+    fling_carried(c, buddy, PACE, UPWARDS);
+    unit::carries.set(buddy, 0);
+}
+
+// None of its type hides any more
+void stop_sneaking(CPU* c, u32 buddy) {
+    if (!unit_type::sneaks(unit::type(buddy))) return;
+    bodies::come_in_sight(c, buddy);
+    unit_type::sneaks.set(unit::type(buddy), 0);
+}
+
+u32 place_of_the_end() {
+    const u32 places = part_of_level(LEVEL_PLACES);
+    return mem_read32(places) ? places + 4 + (u32)(s16)mem_read16(LAST_PLACE) * position::SIZE : 0;
+}
+
+void look_at_the_end(u32 its_camera) {
+    if (camera::mode(its_camera) == camera::LOOKS_AT_PLACE) return;
+    set_camera_mode(its_camera, camera::LOOKS_AT_PLACE);
+    camera::place.set(its_camera, place_of_the_end());
+}
+
+void let_player_only_watch(CPU* c, u32 a_team) {
+    const u32 number = mem_read32(team::number.at(a_team));
+    const u32 steered = teams::member_of_player(a_team);
+    const u32 its_camera = number < setup::players(MATCH_SETUP) ? view::camera(view_link::view(view_link_at(number))) : 0;
+    if (steered) unit_set_control(c, steered, unit::BY_COMPUTER);
+    if (its_camera) look_at_the_end(its_camera);
+}
+
+// Its face is not for its player to see: whatever the camera was sent to, it goes back to the level's place for the end.
+// Not on a map of the story: a battle there counts as a mission
+void keep_loser_watching(u32 a_team) {
+    if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION) || !team::steered(a_team) || !place_of_the_end()) return;
+    if (const u32 its_camera = view_link::camera(view_link_at(mem_read32(team::number.at(a_team))))) look_at_the_end(its_camera);
+}
+
+void stop_fighting(CPU* c, u32 buddy) {
+    unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SHOWN);
+    if (const u32 its_vehicle = unit::vehicle(buddy)) {
+        vehicles_ours::drop_crates(its_vehicle);
+        unit_get_out(c, buddy);
+    }
+    empty_its_hands(c, buddy);
+    stop_sneaking(c, buddy);
+    const u32 its_mind = buddy + unit::MIND;
+    ai::drop_order(c, its_mind, true);
+    ai::enter_state(its_mind, GOES_INTO_SIGHT, ATTITUDE_STEPS);
+    mind::attitude_given.set(its_mind, GOES_INTO_SIGHT);
+    let_player_only_watch(c, unit::team(buddy));
+}
+
+// ---------------------------------------------------------------- it goes where it can be seen
+// As long as nobody sees it, it goes from one place of its path to the next in no time
+void skip_to_where_it_is_seen(CPU* c, u32 buddy) {
+    const u32 its_mind = buddy + unit::MIND;
+    while (mind::path_top(its_mind) >= 0) {
+        const u32 next = its_mind + mind::PATH + (u32)mind::path_top(its_mind) * position::SIZE;
+        if (view_blocks::holds(next)) break;
+        position::first_half.set(buddy + unit::POSITION, position::first_half(next));
+        position::second_half.set(buddy + unit::POSITION, position::second_half(next));
+        unit_round(c, buddy);                        // on the way it takes that place off its path
+        if (unit::effect_flags(buddy) & unit::TELEPORTS) return;   // on its way through a tunnel: it has to come out first
+    }
+    mind::attitude_given.set(its_mind, IS_IN_SIGHT);
+}
+
+// ---------------------------------------------------------------- what it shows
+// It sobs once and then cries, over and over, with tears round its head from the second time on
+u32 sad_move(u32 buddy) {
+    constexpr u32 TEARS = 4, HOW_MUCH = 20;
+    const u32 moves = unit_type::moves(unit::type(buddy));
+    const u32 sob = find_clip(moves, 0, moveset::DEFEAT), cry = find_clip(moves, 1, moveset::DEFEAT);
+    if (cry != unit::clip(buddy, unit::UPPER) && cry != unit::clip(buddy, unit::LEGS))
+        return unit::state_flags(buddy) & unit::HELPLESS ? cry : sob;
+    for (u32 which = 0; which < TEARS; which++) {
+        marks::begin_puff(effects::take_effect(), buddy, which, HOW_MUCH);
+    }
+    return cry;
+}
+
+// -> 0: it has none
+u32 glad_move(u32 buddy) {
+    const u32 moves = unit_type::moves(unit::type(buddy)), how_many = moveset::clips(moves, moveset::VICTORY);
+    return how_many ? find_clip(moves, maths::random_number() % how_many, moveset::VICTORY) : 0;
+}
+
+// Whom the camera shows: the unit its team's player had; when the computer plays alone, whoever has a view
+bool is_the_star(u32 buddy) {
+    return setup::players(MATCH_SETUP) == 0 ? unit::view(buddy) != 0 : team::steered(unit::team(buddy)) == buddy;
+}
+
+void show_face(CPU* c, u32 buddy) {
+    const u32 its_view = unit::view(buddy);
+    if (!view::camera(its_view)) return;
+    set_camera_mode(view::camera(its_view), camera::LOOKS_AT_FACE);
+    follow_in_view(c, its_view, buddy);
+}
+
+// The move it is in goes on to its end, if that is what the end is about
+bool is_in_the_middle(u32 buddy, u16 kind) {
+    if (!(unit::state_flags(buddy) & unit::HELPLESS)) return false;
+    const u32 its_clip = unit::clip(buddy, unit::UPPER);
+    return unit::frame(buddy, unit::UPPER) != unit::frame_last(buddy, unit::UPPER) || !its_clip || !(clip::flags(its_clip) & kind);
+}
+
+void show_feelings(CPU* c, u32 buddy, const Outcome& outcome) {
+    if (is_in_the_middle(buddy, outcome.kind)) return;
+    const u32 its_move = outcome.category == moveset::DEFEAT ? sad_move(buddy) : glad_move(buddy);
+    if (!its_move) return;
+    play_whole_body(buddy, its_move);
+    if (unit::state_flags(buddy) & unit::HELPLESS) return;
+    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::HELPLESS);
+    ai::drop_order(c, buddy + unit::MIND, true);
+    if (is_the_star(buddy)) show_face(c, buddy);
+}
+
+// What stands between it and the camera in front of it is taken away
+void clear_line_of_sight(CPU* c, u32 buddy) {
+    const u32 its_view = unit::view(buddy), its_camera = its_view ? view::camera(its_view) : 0;
+    if (!its_camera || camera::mode(its_camera) != camera::LOOKS_AT_FACE) return;
+    const u32 what = 1u << KIND_SCENERY | physics::AS_HIGH_AS_IT_IS;
+    if (const u32 between = physics::first_thing_on_way(what, shots::vector_at(buddy + unit::POSITION),
+                                                        shots::vector_at(its_camera + camera::POSITION), buddy, std::nullopt))
+        type_of_thing(between).end(c, between, true);
+}
+
+// On this map the second team shows nothing. It is a mission where that team is a vehicle; the game asks for the map alone
+bool shows_nothing(u32 buddy) {
+    constexpr u32 MAP_OF_VEHICLE = 4;
+    return setup::map(MATCH_SETUP) == MAP_OF_VEHICLE && mem_read32(team::number.at(unit::team(buddy))) == 1;
+}
+
+}  // namespace
+
+// Once a step after the battle's end
+void unit_show_outcome(CPU* c, u32 buddy) {
+    const u32 attitude = mind::attitude_given(buddy + unit::MIND);
+    const bool is_glad = has_won(unit::team(buddy));
+    if (!is_glad) keep_loser_watching(unit::team(buddy));
+    if (attitude != GOES_INTO_SIGHT && attitude != IS_IN_SIGHT) {
+        unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::UNHARMED);
+        if (!shows_nothing(buddy)) stop_fighting(c, buddy);
+        return;
+    }
+    if (view_blocks::holds(buddy + unit::POSITION)) show_feelings(c, buddy, is_glad ? GLAD : SAD);
+    else skip_to_where_it_is_seen(c, buddy);
+    clear_line_of_sight(c, buddy);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_show_outcome(CPU* c) { unit_show_outcome(c, c->r[4]); }   // ENG 80063E3C

@@ -1,0 +1,218 @@
+// weapons_fire.cpp - a weapon shoots. The shots it makes, each on its way (a shot's own
+// life is another family, shots_*.cpp), the ammunition they take, the push backwards and the sound.
+//
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/buddies/units.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/vehicles/vehicle_types.h"
+#include "weapons.h"
+#include <algorithm>
+
+namespace weapons {
+using namespace shots;
+
+namespace {
+
+const u32 MATCH_IS_OVER = ra(0x80117364u);        // not 0: nothing is shot any more
+const u32 SPARED_BY_VEHICLE_79 = ra(0x800BCAD0u); // -> what the shots of vehicle 79 pass through
+constexpr u32 VEHICLE_79 = 79;
+constexpr u32 SPECIES_NOT_PUSHED = 11;            // the only vehicles that a shot of theirs does not push back
+
+constexpr u32 AMMUNITION_USED = 0;                // what
+
+// ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
+
+bool has_type_flag(u32 the_weapon, u32 flag) { return weapon_type::flags(weapon::type(the_weapon)) & flag; }
+
+// as the console divides: nothing stops at a division by 0
+s32 divided(s32 number, s32 by) {
+    if (!by) return number < 0 ? 1 : -1;
+    return (s32)((s64)number / by);
+}
+
+// The angle aside at which a shot of one that spreads leaves: more often a small one than a large one
+s32 angle_aside(u32 the_weapon) {
+    constexpr u32 ANY_SHARE = 4095;
+    constexpr s32 QUARTER = 1024;
+    const s32 spread = weapon_type::spread(weapon::type(the_weapon));
+    const s32 anywhere = (s16)(((s32)(random_number() & ANY_SHARE) * spread >> 12) - (spread >> 1));
+    return (s16)divided(anywhere * QUARTER, (s32)(random_number() & ANY_SHARE) + QUARTER);
+}
+
+// It leaves through this one, and does not hit it
+void spare(u32 the_shot, u32 one) {
+    shot::spares.set(the_shot, one);
+    lists::start_to_watch(the_shot, one);
+}
+
+// What the shot is told of who fires it and with what
+void prepare_shot(CPU* c, u32 the_weapon, u32 the_shot) {
+    const u32 owner = weapon::owner(the_weapon);
+    shot::weapon.set(the_shot, number_of(the_weapon));
+    const u32 kind = kind_of_owner(c, the_weapon);
+    if (kind == KIND_VEHICLE && vehicle::number(owner) == VEHICLE_79) spare(the_shot, mem_read32(SPARED_BY_VEHICLE_79));
+    else if (kind == KIND_UNIT && unit::vehicle(owner)) spare(the_shot, unit::vehicle(owner));
+    if (has_type_flag(the_weapon, weapon_type::BETTER)) set_flag(shot::state, the_shot, shot::BETTER_WEAPON);
+}
+
+// With the power-up Gun Frenzy a shot costs nothing, and does more
+void pay_for_shot(CPU* c, u32 the_weapon, u32 the_shot) {
+    const u32 owner = weapon::owner(the_weapon), cost = weapon_type::ammo_a_shot(weapon::type(the_weapon));
+    if (person_of_owner(c, the_weapon) == WALKS) {
+        teams::count_up(unit::team(owner), AMMUNITION_USED, cost);
+        if (has_powerup(owner, toy::GUN_FRENZY)) {
+            set_flag(shot::state, the_shot, shot::UPGRADED);
+            return;
+        }
+    }
+    type_of_armed(owner).use_ammunition(owner, cost);
+}
+
+// The Armageddon barrel goes off where its owner is, and no one lives through that
+void die_of_armageddon(CPU* c, u32 owner, u32 the_shot) {
+    constexpr u32 ENDING = 0x30000, ALL_LIFE = 999;
+    copy_place(shot::place.at(the_shot, 0), owner + unit::POSITION);
+    powerup_drop(owner);                             // the port's own power-ups
+    unit_end_powerup(owner);
+    bodies::set_ending(owner, ENDING);
+    type_of_thing(owner).lose_life(c, owner, ALL_LIFE);
+}
+
+// The speed at which a shot thrown at this tilt comes down at the target: what the way there and its height ask for, and
+// no more than the weapon can. It is the weapon's when the target lies above the line the shot leaves along.
+s32 speed_to_reach(u32 owner, u32 target, s32 tilt, s32 fastest) {
+    constexpr s32 PULL_OF_GROUND = 26;
+    const Vector from = vector_at(owner + unit::POSITION), to = vector_at(target + unit::POSITION);
+    const s32 x = apart(to.x, from.x), z = apart(to.z, from.z);
+    const s32 distance_squared = (s32)((u32)(x * x) + (u32)(z * z));
+    const s32 up_or_down = maths::square_root(distance_squared) * sine(tilt) + (to.y - from.y) * cosine(tilt);
+    const s32 under_the_line = divided(up_or_down, cosine(tilt));
+    if (under_the_line <= 0) return fastest;
+    const s32 needed = maths::square_root(divided((s32)((u32)distance_squared * PULL_OF_GROUND), under_the_line));
+    return std::min(fastest, needed);
+}
+
+s32 angle_of_shot(u32 the_shot) {
+    const Vector heading = get(shot::heading, the_shot);
+    return maths::angle_of(heading.x, heading.z);
+}
+
+void throw_at_target(u32 the_weapon, u32 the_shot) {
+    const u32 owner = weapon::owner(the_weapon), target = unit::target(owner);
+    const s32 tilt = (s32)weapon_type::tilt(weapon::type(the_weapon));
+    const s32 around = angle_of_shot(the_shot);
+    s32 speed = weapon_type::shot_speed(weapon::type(the_weapon));
+    if (target) speed = speed_to_reach(owner, target, tilt, speed);
+    set(shot::velocity, the_shot, {(sine(around) * speed >> 12) * cosine(tilt) >> 12, -speed * sine(tilt) >> 12,
+                                   (cosine(around) * speed >> 12) * cosine(tilt) >> 12});
+}
+
+// those that are thrown and come down on their target
+bool is_thrown(u32 number) {
+    constexpr u32 THROWN[] = {2, 5, 51, 54, 58, 59, 62, 63, 67, 68, 71, 72, 75, 76};
+    return std::find(std::begin(THROWN), std::end(THROWN), number) != std::end(THROWN);
+}
+
+void push_back(CPU* c, u32 the_weapon) {
+    const u32 owner = weapon::owner(the_weapon), kind = kind_of_owner(c, the_weapon);
+    if (kind == KIND_UNIT) {
+        const s32 recoil = weapon_type::recoil(weapon::type(the_weapon));
+        unit::thrown_x.set(owner, (u16)(unit::thrown_x(owner) - (unit::facing_sine(owner) * recoil >> 12)));
+        unit::thrown_z.set(owner, (u16)(unit::thrown_z(owner) - (unit::facing_cosine(owner) * recoil >> 12)));
+    } else if (kind == KIND_VEHICLE && vehicle::species(owner) != SPECIES_NOT_PUSHED) {
+        vehicles_ours::type_of_vehicle(owner).kick_back(owner);
+    }
+}
+
+// Whether one sound is heard for as long as it fires: its type says so, or the sound is one that would never end by itself
+bool has_long_sound(u32 the_weapon) {
+    return has_type_flag(the_weapon, weapon_type::LONG_SOUND) || sounds::goes_on(sounds::SHOT, number_of(the_weapon));
+}
+
+// One that sounds for as long as it fires goes on with the sound it makes, unless that was fading already
+void sound_shot(u32 the_weapon) {
+    if (number_of(the_weapon) == ARMAGEDDON_BARREL) {    // its hum is over; the explosion has a sound itself
+        stop_sound(the_weapon);
+        return;
+    }
+    if (has_long_sound(the_weapon)) {
+        if (weapon::long_sound(the_weapon) && !weapon::sound_ends(the_weapon)) return;
+        stop_sound(the_weapon);
+        weapon::long_sound.set(the_weapon, play_sound(sounds::SHOT, the_weapon));
+        weapon::sound_ends.set(the_weapon, 0);
+        return;
+    }
+    play_sound(sounds::SHOT, the_weapon);
+}
+
+// For the computer, which gives up on someone it does not hit: a shot is counted for who fired it, in a vehicle its gunner
+void count_shot(CPU* c, u32 the_weapon) {
+    const u32 person = person_of_owner(c, the_weapon);
+    u32 who = weapon::owner(the_weapon);
+    if (person == KIND_VEHICLE) who = vehicle::gunner(who);
+    else if (person != WALKS && person != KIND_SEVEN && person != KIND_EIGHT) return;
+    if (who) unit::not_hit_steps.set(who, (u16)(unit::not_hit_steps(who) + 1));
+}
+
+}
+
+// Whether it can shoot now: it has not to wait, there is ammunition or its burst is not over, and its owner
+// has its hands free.
+bool may_fire(CPU* c, u32 the_weapon) {
+    const u32 owner = weapon::owner(the_weapon), type = weapon::type(the_weapon);
+    if (number_of(the_weapon) == ARMAGEDDON_BARREL && owner) {
+        if (weapon::countdown(the_weapon) || weapon::pause(the_weapon)) return false;
+        return !unit::carries(owner);
+    }
+    bool ready = weapon::shots_of_burst(the_weapon) <= weapon_type::burst(type);
+    if (ready && unit::ammo(owner) < (s32)(weapon_type::ammo_a_shot(type) * weapon_type::shots_at_once(type)))
+        ready = person_of_owner(c, the_weapon) == WALKS && has_powerup(owner, toy::GUN_FRENZY);
+    if (!ready || weapon::waits(the_weapon)) return false;
+    const u32 kind = kind_of_owner(c, the_weapon);
+    if (kind == KIND_UNIT || kind == KIND_SEVEN || kind == KIND_EIGHT) return !unit::carries(owner);
+    return true;
+}
+
+// It shoots, if it can.
+bool fire(CPU* c, u32 the_weapon) {
+    const u32 owner = weapon::owner(the_weapon), type = weapon::type(the_weapon);
+    const bool is_armageddon = number_of(the_weapon) == ARMAGEDDON_BARREL;
+    if (!is_armageddon && !physics::sector_at(get(weapon::muzzle, the_weapon))) return true;                    // off the map
+    if (!may_fire(c, the_weapon) && !is_armageddon) return false;
+
+    weapon::shots_of_burst.set(the_weapon, (u16)(weapon::shots_of_burst(the_weapon) + 1));
+    weapon::countdown.set(the_weapon, powerup_reload(owner, weapon_type::between_shots(type)));   // the port's own power-ups
+    if (!weapon::countdown(the_weapon)) play_sound(sounds::LOADING, the_weapon);
+    weapon::last_shot.set(the_weapon, mem_read32(BATTLE_CLOCK));
+    if (mem_read32(MATCH_IS_OVER)) return true;
+
+    u32 the_shot = 0;
+    for (u32 i = 0; i < weapon_type::shots_at_once(type); i++) {
+        const s32 aside = has_type_flag(the_weapon, weapon_type::SPREADS) ? angle_aside(the_weapon) : 0;
+        the_shot = shots::make_and_launch(c, weapon_type::shot(type), owner);
+        if (!the_shot) return false;
+        prepare_shot(c, the_weapon, the_shot);
+        pay_for_shot(c, the_weapon, the_shot);
+        shots::leave_weapon(c, the_shot, aside);
+        if (i == 0) effects::show_launch(c, the_shot);
+        if (is_armageddon) die_of_armageddon(c, owner, the_shot);
+        const u16 next = (u16)(weapon::barrel(the_weapon) + 1);
+        weapon::barrel.set(the_weapon, next < weapon::barrel_count(the_weapon) ? next : 0);
+    }
+    push_back(c, the_weapon);
+    if (kind_of_owner(c, the_weapon) == KIND_UNIT && is_thrown(number_of(the_weapon))) throw_at_target(the_weapon, the_shot);
+    sound_shot(the_weapon);
+    count_shot(c, the_weapon);
+    return true;
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 may_fire(CPU* c) { return may_fire(c, c->r[4]); }  // GAME 80105A04
+u32 fire(CPU* c) { return fire(c, c->r[4]); }          // GAME 80104C8C
+
+}

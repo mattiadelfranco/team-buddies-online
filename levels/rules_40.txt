@@ -1,0 +1,69 @@
+TBRULES 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 inside of teams teams 0 zone 94 39 2 2
+1 inside of teams teams 0 zone 94 53 2 2
+2 taken of teams teams 0 1 zone 75 82 2 2
+3 taken of teams teams 0 1 zone 95 78 2 2
+4 taken of teams teams 0 1 zone 115 74 2 2
+5 clock
+6 clock
+7 clock
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 0 is 1
+  animation 0
+
+rule 1
+  when 1 is 1
+  animation 1
+
+rule 2 paint
+  when 2 just taken
+  do start 5
+  object 76 84
+  ready 2
+
+rule 3 paint
+  when 3 just taken
+  do start 6
+  object 96 80
+  ready 3
+
+rule 4 paint
+  when 4 just taken
+  do start 7
+  object 116 76
+  ready 4
+
+rule 5
+  when 5 is 5000
+  do start 5
+  ready 5
+  points 1 others 0
+
+rule 6
+  when 6 is 5000
+  do start 6
+  ready 6
+  points 1 others 0
+
+rule 7
+  when 7 is 5000
+  do start 7
+  ready 7
+  points 1 others 0
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+47 20 1 1 0 0 1 1
+47 27 1 1 0 0 1 1
+
+# What stands at a place is of a team's colour (9 nobody's) or has another life, -1 as it is: colour, life, x, z
+[scenery]
+9 -1 76 84
+9 -1 96 80
+9 -1 116 76

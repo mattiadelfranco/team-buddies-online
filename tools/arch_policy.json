@@ -1,0 +1,108 @@
+{
+  "about": "Boundaries between the repository's parts, checked by tools/check_arch.py (tools/check.sh full). Each rule says why in 'why'. 'baseline' lists the known exceptions: it may only shrink.",
+  "rules": [
+    {
+      "id": "server-alone",
+      "why": "tbmatch builds on its own (g++ tbmatch.cpp) on the server machine; the game and the launcher share only the protocol header with it",
+      "kind": "includes",
+      "sources": ["server/*"],
+      "allowed": ["server/"]
+    },
+    {
+      "id": "shared-alone",
+      "why": "shared/ is in both programs, the game and the launcher: it needs the standard library, the system and third_party/ only",
+      "kind": "includes",
+      "sources": ["shared/*"],
+      "search": ["."],
+      "allowed": ["shared/", "third_party/"]
+    },
+    {
+      "id": "battle",
+      "why": "the rules of a battle come out the same on every PC of a match: they know its memory, how its data is written (shared/measures.h) and the console it was written for, not how it is drawn, heard, sent to the others or played on this machine",
+      "kind": "includes",
+      "sources": ["game/battle/*"],
+      "search": ["."],
+      "allowed": ["game/battle/", "game/data/", "game/recompiled/", "game/console/", "shared/"]
+    },
+    {
+      "id": "tests-last",
+      "why": "game/tests compares the port with the original game and goes when that is no longer needed: nothing else is built on it",
+      "kind": "includes",
+      "sources": ["game/*"],
+      "exempt": ["game/tests/*"],
+      "search": ["."],
+      "allowed": ["game/app/", "game/audio/", "game/battle/", "game/console/", "game/data/", "game/hd/", "game/hud/", "game/menus/", "game/online/", "game/platform/",
+                  "game/recompiled/", "game/renderer/", "shared/", "server/tbmatch_proto.h", "converter/game_data.h", "third_party/"]
+    },
+    {
+      "id": "converter-alone",
+      "why": "the converter is one program built from converter/ alone, which runs before the game does; the others share only one header with it: game_data.h, the names and version of what it writes",
+      "kind": "includes",
+      "sources": ["converter/*"],
+      "allowed": ["converter/"]
+    },
+    {
+      "id": "launcher",
+      "why": "the launcher and the game are two programs: what both need is in shared/. From server/ only the protocol header, for the ONLINE page's room list (launcher/services/online.cpp)",
+      "kind": "includes",
+      "sources": ["launcher/*/*"],
+      "search": [".", "third_party/stb"],
+      "allowed": ["launcher/", "shared/", "third_party/stb/", "server/tbmatch_proto.h", "converter/game_data.h"]
+    },
+    {
+      "id": "windows-headers",
+      "why": "Linux and macOS compile everything but the folders called windows (tools/sources.sh); elsewhere Windows headers sit behind _WIN32 or _MSC_VER",
+      "kind": "guarded_headers",
+      "sources": ["game/*", "shared/*", "launcher/*/*", "server/*", "converter/*"],
+      "exempt": ["game/platform/windows/*", "launcher/windows/*", "launcher/boot/boot_win.cpp"],
+      "guards": ["_WIN32", "_MSC_VER"],
+      "headers": ["windows.h", "winsock2.h", "ws2tcpip.h", "commdlg.h", "bcrypt.h", "xaudio2.h", "winhttp.h",
+                  "wincrypt.h", "wincodec.h", "timeapi.h", "shellapi.h", "psapi.h", "objbase.h", "mmdeviceapi.h",
+                  "iphlpapi.h", "intrin.h", "gdiplus.h", "dxgi1_4.h", "dxgi1_6.h", "dwrite.h", "dwmapi.h", "dbghelp.h",
+                  "d3dcompiler.h", "d3d11.h", "d2d1.h"]
+    },
+    {
+      "id": "game-addresses",
+      "why": "the port names places by their address in the USA build and ra() (game/recompiled/region.h) gives the one of the European disc at hand; a bare literal points at other data. Below 0x80010000 are the kernel and the port's own scratch RAM",
+      "kind": "addresses",
+      "requires": "game/recompiled/region.h",
+      "sources": ["game/*.cpp"],
+      "low": "80010000",
+      "high": "80200000"
+    },
+    {
+      "id": "pages-no-mouse",
+      "why": "the launcher is one for mouse, keyboard and controller: what a page lets you press goes through ui::clicked, which also offers it to the selection, so a page that reads the pointer itself makes something only the mouse reaches. The uses left are the snapshots' harness, which plays the mouse, and three clicks beside a thing",
+      "kind": "forbidden",
+      "sources": ["launcher/pages/*"],
+      "pattern": "(?<![\\w.>])(?:ui\\s*::\\s*)?(in\\.(?:mx|my|pressed|released|down|wheel))\\b",
+      "instead": "a page does not read the mouse: use ui::clicked (or a widget made from it), ui::hovered, ui::held, ui::scroll_area"
+    }
+  ],
+  "baseline": {
+    "battle": [
+      "game/battle/buddies/buddy_rules.cpp: game/hd/buddies/buddy_pose.h",
+      "game/battle/buddies/buddy_rules.cpp: game/hd/buddies/hd_buddy.h",
+      "game/battle/buddies/buddy_rules.cpp: game/platform/platform_common.h",
+      "game/battle/buddies/buddy_rules.h: game/hd/buddies/buddy_pack.h",
+      "game/battle/camera/view_blocks.cpp: game/hud/big_word.h",
+      "game/battle/input/battle_mouse.cpp: game/platform/platform_common.h",
+      "game/battle/input/buddy_pick.cpp: game/platform/platform_common.h",
+      "game/battle/input/buddy_pick.cpp: game/online/snapshot.h",
+      "game/battle/match/battle_load.cpp: game/hud/big_word.h",
+      "game/battle/teams/six.cpp: game/platform/platform_common.h",
+      "game/battle/teams/team_end.cpp: game/hud/big_word.h"
+    ],
+    "tests-last": [
+    ],
+    "game-addresses": [
+    ],
+    "pages-no-mouse": [
+      "launcher/pages/app.cpp: in.down x2",
+      "launcher/pages/app.cpp: in.mx x2",
+      "launcher/pages/app.cpp: in.my x2",
+      "launcher/pages/app.cpp: in.pressed x3",
+      "launcher/pages/app.cpp: in.released x4"
+    ]
+  }
+}

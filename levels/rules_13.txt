@@ -1,0 +1,68 @@
+TBRULES 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 inside of teams teams 0 zone 54 109 2 2
+1 counter
+2 alive teams 0 1
+3 taken of teams teams 0 zone 21 18 4 4
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 start crates
+  when 0 is 1
+  do message 19
+  crate zone 20 117
+  animation 0
+
+rule 1
+  do add 1 to 1
+  object 76 59
+
+rule 2
+  do add 1 to 1
+  object 76 86
+
+rule 3 start crates
+  do message 19
+  when 1 is 2
+  crate zone 117 92
+
+rule 4
+  when 1 is 2
+  do message 20
+  black crate 0 at 61 72
+
+rule 5 paint
+  when 3 just taken
+  object 23 21
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 2 is 1
+  when 3 belongs to 0
+  opens 8
+
+bonus
+  when 1 is 2
+  when 2 is 1
+  when 3 belongs to 0
+  text of the prize 2
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+2 enemies 0 allies 1 3
+3 enemies 0 allies 1 2
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+27 55 1 1 0 0 1 1
+
+# What stands at a place is of a team's colour (9 nobody's) or has another life, -1 as it is: colour, life, x, z
+[scenery]
+6 -1 23 21
+
+# The vehicle nearest to a place looks another way: where to (4096 all round), x, z
+[vehicles]
+2048 96 18

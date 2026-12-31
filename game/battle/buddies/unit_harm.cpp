@@ -1,0 +1,135 @@
+// unit_harm.cpp - a unit's life, what takes from it and what gives it back, and how blows stun it.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
+#include "units.h"
+
+namespace {
+
+// ---------------------------------------------------------------- the game's routines and places used here
+const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
+const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
+
+// ---------------------------------------------------------------- the game's numbers
+constexpr u32 HURT_SHOWN_STEPS = 250;                // ten seconds
+constexpr s32 LIFE_UNIT = 64;                        // of unit::life_to_come
+constexpr u32 STARS_EVERY = 6;                       // steps
+constexpr u32 STARS_APART = 682;                     // six round its head, and a seventh just before the first again
+constexpr u32 LET_FALL_SPEED = 80;
+constexpr s32 LITTLE_LIFE = 50;                      // with less than this left it shows its pain,
+constexpr u32 PAIN_EVERY = 17;                       // so many steps apart
+constexpr u32 PAIN_MARKS = 4;
+constexpr s32 PAIN_MOST = 31;                        // of marks::begin_puff
+constexpr u32 PAIN_VOICE = 47;
+
+// Some types get better by themselves -> life in a step, in 64ths
+s32 own_recovery(u32 type) {
+    switch (type) {
+    case 3: return 3;                                // medics
+    case 41: return 6;
+    case 58: case 59: case 60: case 61: return 175;
+    }
+    return 0;
+}
+
+void let_crate_fall(CPU* c, u32 buddy) {
+    fling_carried(c, buddy, LET_FALL_SPEED, 0);
+    lists::watch_once_less(buddy, unit::carries(buddy));
+    unit::carries.set(buddy, 0);
+    unit::holds_up.set(buddy, 0);
+    clear_vector(buddy + unit::CARRIED_AT);
+}
+
+void stun(CPU* c, u32 buddy) {
+    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::STUNNED);
+    unit::stunned_steps.set(buddy, unit_type::stun_steps(unit::type(buddy)));
+    type_of_unit(buddy).no_push(buddy);
+    unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::IN_AIR | unit::JUMPED);
+    if (unit::carries(buddy) && is_teams_buddy(c, buddy)) let_crate_fall(c, buddy);
+}
+
+void come_round(CPU* c, u32 buddy) {
+    unit::state_flags.set(buddy, unit::state_flags(buddy) & ~unit::STUNNED);
+    unit::body_flags.set(buddy, unit::body_flags(buddy) & ~unit::SPUN);
+    bodies::end_launch(c, buddy);
+    unit::dizzy.set(buddy, 0);
+}
+
+void stay_stunned(CPU* c, u32 buddy) {
+    const u16 left = (u16)(unit::stunned_steps(buddy) - 1);
+    unit::stunned_steps.set(buddy, left);
+    if (!left) come_round(c, buddy);
+    else unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SPUN);
+    if (unit::stunned_steps(buddy) % STARS_EVERY) return;
+    for (u32 angle = 0; angle <= (u32)ANGLE_MASK; angle += STARS_APART) {
+        marks::begin_star_round_head(effects::take_effect(), buddy, (s16)angle);
+    }
+}
+
+void show_pain(u32 buddy, s32 life_left) {
+    const u16 how_much = (u16)(PAIN_MOST - (life_left >> 1));
+    for (u32 which = 0; which < PAIN_MARKS; which++) {
+        marks::begin_puff(effects::take_effect(), buddy, which, how_much);
+    }
+}
+
+}  // namespace
+
+// It loses this much life -> that was more than it had left. A strong team's units take less
+bool unit_take_harm(CPU* c, u32 buddy, u32 taken) {
+    u32 harm = powerup_damage(buddy, taken);
+    if (is_teams_buddy(c, buddy)) {
+        const u32 number = team::number(unit::team(buddy)), stars = team_stars(number, setup::stars(SETUP, number));
+        if (stars) harm /= stars + 1;
+        if (stars && !harm) harm = 1;
+    }
+    const s16 hurt = (s16)(unit::hurt(buddy) + harm), life = unit::life(buddy);
+    unit::hurt.set(buddy, hurt > life ? life : hurt);
+    unit::hurt_shown.set(buddy, HURT_SHOWN_STEPS);
+    return hurt > life;
+}
+
+// One step of being dizzy: too much of it stuns the unit, a little wears off
+void unit_dizzy_step(CPU* c, u32 buddy) {
+    const u32 type = unit::type(buddy);
+    if (unit::dizzy(buddy) >= unit_type::stun_limit(type) && !(unit::state_flags(buddy) & unit::STUNNED)) stun(c, buddy);
+    if (unit::state_flags(buddy) & unit::STUNNED) stay_stunned(c, buddy);
+    const u32 dizzy = unit::dizzy(buddy), recovery = unit_type::stun_recovery(type);
+    unit::dizzy.set(buddy, (u16)(dizzy < recovery ? 0 : dizzy - recovery));
+}
+
+// One step of its life: what is on its way to it or from it arrives, a whole one at a time
+void unit_life_step(CPU* c, u32 buddy) {
+    const s32 recovery = own_recovery(unit_type::number(unit::type(buddy)));
+    unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + recovery));
+    while (unit::life_to_come(buddy) > LIFE_UNIT) {
+        bodies::heal(buddy, 1);
+        unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) - LIFE_UNIT));
+    }
+    while (unit::life_to_come(buddy) < -LIFE_UNIT) {
+        type_of_unit(buddy).lose_life(c, buddy, 1);
+        unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + LIFE_UNIT));
+    }
+}
+
+// One step of having little life left: now and then it moans, and marks of pain fly from its head
+void unit_pain_step(CPU* c, u32 buddy) {
+    const s32 life_left = (s16)(unit::life(buddy) - unit::hurt(buddy));
+    if (life_left >= LITTLE_LIFE || unit::state_flags(buddy) & unit::DYING || mem_read32(RULES_ARE_DONE)) {
+        unit::hurt_shown.set(buddy, 0);
+        return;
+    }
+    unit::pain_steps.set(buddy, (u16)(unit::pain_steps(buddy) + 1));
+    if (unit::pain_steps(buddy) < PAIN_EVERY) return;
+    show_pain(buddy, life_left);
+    unit::pain_steps.set(buddy, 0);
+    say(c, buddy, PAIN_VOICE);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_take_harm(CPU* c) { return unit_take_harm(c, c->r[4], c->r[5]); }   // ENG 8005B54C
+void unit_dizzy_step(CPU* c) { unit_dizzy_step(c, c->r[4]); }   // ENG 8005D1EC
+void unit_life_step(CPU* c) { unit_life_step(c, c->r[4]); }   // ENG 8005DA30
+void unit_pain_step(CPU* c) { unit_pain_step(c, c->r[4]); }   // ENG 80056978

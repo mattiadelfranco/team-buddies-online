@@ -1,0 +1,607 @@
+// vehicles_boss.cpp - vehicle 81, the boss of a mission of the story, a walker with a
+// crew: how it begins and ends, how the crew gets in and is thrown out, its leaps, whom it catches, and its legs.
+//
+// It moves as a hovercraft and has legs that are only drawn, like the walker (vehicles_legs.cpp). While it stands empty it now
+// and then draws its crew in from wherever they are; a hard hit, or the end of its life, throws them out again. It leaps on
+// a unit to catch it and throws it away after its next leap. In a zone of the mission that heals it gets its life back, and
+// only where there is none left can it be ended. Whatever happens to it, the first of its crew says something about that.
+//
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/buddies/units.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/match/messages.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/rules/rules.h"
+#include "game/battle/maths/matrices.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/map/ground.h"
+#include "game/data/animations.h"
+#include "game/data/vehicle_numbers.h"
+#include "vehicles.h"
+#include <algorithm>
+#include <cstdlib>
+
+namespace vehicles_ours {
+using shots::apart;
+using shots::cosine;
+using shots::ONE;
+using shots::sine;
+using shots::Vector;
+using shots::vector_at;
+using shots::write_vector;
+
+namespace {
+
+const u32 UNIT_TYPES = ra(0x80119B00u);           // -> the numbers of each type of unit (unit_type)
+const u32 CLOCK = ra(0x800BDF9Cu);                // milliseconds
+const u32 SCENERY_LIST = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the first of the level's scenery; s16
+const u32 HEARD_FROM = ra(0x800BD168u);           // -> a thing where what is said is heard from, 0: from who says it
+
+// what the crew has to say of it: in the battle, not in its record
+const u32 SCENERY_LEFT = ra(0x801198CCu);         // s16: how much of the scenery it is about there was a step ago
+const u32 HAS_GREETED = ra(0x801198D0u);          // 1: the first words were said
+const u32 QUIET_STEPS = ra(0x801198D4u);          // so many steps from now nothing is said of the crew getting in
+
+constexpr u32 CREW = 52;                          // the type of unit its crew is of
+constexpr u16 CREW_WAITS = 250;                   // steps until it calls its crew again
+// It swells as it begins to draw its crew in, and gets smaller until they jump in from wherever they are: milliseconds
+constexpr u32 SWELLS_FROM = 400, ALL_JUMP_IN_AFTER = 2500;
+
+enum Leap : u32 { ON_GROUND = 0, IN_THE_AIR = 1, HAS_LANDED = 2 };   // boss::leaping
+constexpr s32 WHOLE_LEAP = 1024;
+
+// What is said, as the numbers of sounds
+enum Words : u32 { FIRST_WORDS = 61, CREW_GETS_IN = 62, CREW_IS_OUT = 63, NOTHING_MENDS_IT = 66, IT_IS_GONE = 67, SCENERY_IS_LOST = 68 };
+
+s32 life_left(u32 the_boss) { return (s16)(vehicle::life(the_boss) - thing::hurt(the_boss)); }
+u32 now() { return mem_read32(CLOCK); }
+// for how long it has drawn its crew in
+u32 drawing_for(u32 the_boss) { return now() - boss::draws_since(the_boss); }
+
+u32 body_of(u32 one) { return one + thing::BODY; }
+void set_shape(u32 the_unit, u32 shape) { body::shape.set(body_of(the_unit), shape); }
+
+s32 height_under(u32 place) {
+    const Vector there = vector_at(place);
+    return terrain::height_at(there.x, there.z);
+}
+
+// Its crew: all units but those a player steers
+template <class Do> void each_of_crew(Do&& what) {
+    const u32 first = first_of(buddy_places());
+    u32 one = first;
+    do {
+        if (unit::control(one) != unit::BY_PLAYER) what(one);
+        one = next_of(buddy_places(), one);
+    } while (one != first);
+}
+
+// The computer makes up its mind again
+void think_again(CPU* c, u32 the_unit) {
+    constexpr u32 FIRST_STATE = 0, HOW_STRONGLY = 75;
+    const u32 its_mind = the_unit + unit::MIND;
+    ai::drop_order(c, its_mind, true);
+    ai::enter_state(its_mind, FIRST_STATE, HOW_STRONGLY);
+}
+
+// The crew flies off in a circle, each a ninth of a round from the one before
+void fling(u32 the_unit, u32 which, s32 speed) {
+    constexpr u32 NINTH = 455;
+    constexpr s32 UPWARDS = -500;
+    const s32 angle = (s32)(which * NINTH);
+    unit::thrown_y.set(the_unit, (u16)UPWARDS);
+    unit::thrown_x.set(the_unit, (u16)(sine(angle) * speed >> 12));
+    unit::thrown_z.set(the_unit, (u16)(cosine(angle) * speed >> 12));
+}
+
+// ---------------------------------------------------------------- whom it has caught
+void catch_prey(u32 the_boss) {
+    const u32 prey = boss::prey(the_boss);
+    boss::caught.set(the_boss, prey);
+    shots::clear_flag(unit::body_flags, prey, unit::SHOWN);
+    shots::set_flag(unit::body_flags, prey, unit::SPUN);
+}
+
+void lose_prey(u32 the_boss) {
+    if (!boss::prey(the_boss)) return;
+    lists::watch_once_less(the_boss, boss::prey(the_boss));
+    boss::prey.set(the_boss, 0);
+}
+
+bool is_over(u32 the_boss, u32 prey) { return body::y(body_of(the_boss)) < thing::y(prey); }     // up is negative
+
+// ---------------------------------------------------------------- the parts of step_leap()
+void land(u32 the_boss) {
+    constexpr u32 FALLS_BY = 100;
+    boss::leaping.set(the_boss, HAS_LANDED);
+    if (vehicle::wheels_down(the_boss)) {
+        shots::clear_flag(vehicle::body_flags, the_boss, unit::IN_AIR);
+        const u32 prey = boss::prey(the_boss);
+        if (!prey || !is_over(the_boss, prey)) return lose_prey(the_boss);
+        catch_prey(the_boss);                    // it still hears when that one ends
+        boss::prey.set(the_boss, 0);
+        return;
+    }
+    // not yet: all the points it stands on but the first go down
+    for (u32 wheel = 1; wheel < vehicle::wheels(the_boss); wheel++) {
+        const u32 place = vehicle::wheel_place(the_boss, wheel), height = place + 2;
+        mem_write16(height, (u16)(mem_read16(height) + FALLS_BY));
+        const s32 ground = height_under(place);
+        if ((s16)mem_read16(height) >= ground) mem_write16(height, (u16)ground);
+    }
+    vehicle::moves.set(the_boss, vehicle::JUST_WOKEN);
+}
+
+// Between two places, and high above both in the middle of the leap
+Vector place_in_leap(const Vector& from, const Vector& to, s32 done, s32 height) {
+    constexpr s32 RISES_UNTIL = WHOLE_LEAP / 4, FALLS_FROM = WHOLE_LEAP - RISES_UNTIL;
+    const s32 left = WHOLE_LEAP - done;
+    const auto between = [&](s32 a, s32 b) { return (s16)((a * left + b * done) / WHOLE_LEAP); };
+    // the height takes the shares twice, so it is nearer to 0 half way
+    const s32 y = (from.y * left / WHOLE_LEAP * left + to.y * done / WHOLE_LEAP * done) / WHOLE_LEAP;
+    const s32 above = done < RISES_UNTIL ? (s32)((u32)(done * height) >> 8) : done < FALLS_FROM ? height : (s32)((u32)(left * height) >> 8);
+    return {between(from.x, to.x), (s16)(y - above), between(from.z, to.z)};
+}
+
+// Its wheels where they are under it, all as high as the highest of them has to be to stay over the ground.
+// `place` is then as high as they are
+void put_wheels(u32 the_boss, Vector& place) {
+    constexpr s32 NONE = 0x7FFFFFFF;
+    const u32 type = vehicle::type(the_boss), wheels = vehicle_type::wheels(type);
+    s32 highest = NONE;
+    for (u32 wheel = 0; wheel < wheels; wheel++) {
+        const u32 its_place = vehicle::wheel_place(the_boss, wheel);
+        write_vector(its_place, shots::turned(vehicle::turn, the_boss, vector_at(vehicle_type::wheel_at(type, wheel)), place));
+        const s32 ground = height_under(its_place);
+        if (ground >= vector_at(its_place).y) continue;
+        mem_write16(its_place + 2, (u16)ground);
+        highest = std::min(highest, ground);
+    }
+    if (highest == NONE) return;
+    for (u32 wheel = 0; wheel < wheels; wheel++) mem_write16(vehicle::wheel_place(the_boss, wheel) + 2, (u16)highest);
+    place.y = highest;
+}
+
+// Its axes, turned a little in each step, become square to each other again
+void square_up_turn(u32 the_boss) {
+    constexpr u32 ROW_BYTES = 6;
+    const u32 its_turn = vehicle::turn.at(the_boss, 0);
+    const maths::Matrix turn = {{vector_at(its_turn), vector_at(its_turn + ROW_BYTES), vector_at(its_turn + 2 * ROW_BYTES)}};
+    const maths::Matrix squared = maths::squared_up(turn);
+    for (u32 i = 0; i < 3; i++) write_vector(its_turn + i * ROW_BYTES, squared.rows[i]);
+}
+
+void fly_on(u32 the_boss) {
+    constexpr s32 LOWEST_LEAP = 4096, HIGHEST_LEAP = 8192, CEILING = -4480, OVER_GROUND = 64;
+    const s32 done = std::min<s32>((s16)(boss::leap_done(the_boss) + boss::leap_step(the_boss)), WHOLE_LEAP);
+    boss::leap_done.set(the_boss, (s16)done);
+    const Vector from = shots::get(boss::leaps_from, the_boss), to = shots::get(boss::leaps_to, the_boss);
+    const s32 height = std::clamp(std::max(std::abs(from.x - to.x), std::abs(from.z - to.z)), LOWEST_LEAP, HIGHEST_LEAP);
+    const u32 prey = boss::prey(the_boss);           // it lands where that one is by now
+    Vector place = place_in_leap(from, prey ? vector_at(prey + unit::POSITION) : to, done, height);
+    place.y = std::max(place.y, CEILING);
+    const s32 ground = terrain::height_at(place.x, place.z);
+    if (place.y >= ground) place.y = ground - OVER_GROUND;
+    square_up_turn(the_boss);
+    put_wheels(the_boss, place);
+    for (const u32 at : {the_boss + vehicle::POSITION, vehicle::middle.at(the_boss, 0)}) {
+        clear_position(at);
+        write_vector(at, place);
+    }
+    vehicle::moves.set(the_boss, vehicle::JUST_WOKEN);
+}
+
+// Its next leap begins where it is; whom it was after gets caught without one when it is close by
+void wait_on_ground(u32 the_boss) {
+    copy_place(boss::leaps_from.at(the_boss, 0), the_boss + vehicle::POSITION);
+    const u32 prey = boss::prey(the_boss), its_body = body_of(the_boss);
+    if (!prey) return;
+    const s32 x = apart(thing::x(prey), body::x(its_body)), z = apart(thing::z(prey), body::z(its_body));
+    const s32 radius = (s32)physics::radius_of(its_body);
+    if (x * x + z * z < radius * radius && is_over(the_boss, prey)) catch_prey(the_boss);
+    lose_prey(the_boss);
+}
+
+// ---------------------------------------------------------------- the parts of mend()
+// Whether the mission still has a zone that heals its crew
+bool is_there_a_healing_zone() {
+    for (u32 one = rules::first_sensor_of(sensor::HEALTH_ZONE); one; one = rules::next_sensor_of((u32)(s32)sensor::place(one), sensor::HEALTH_ZONE))
+        if (rules::looks_for_type(one, CREW)) return sensor::on(one) != 0;                   // the first one decides
+    return false;
+}
+
+// The first that it stands in, 0 none
+u32 healing_zone_here(u32 the_boss) {
+    for (const u32 one : rules::zones_at(the_boss + vehicle::POSITION))
+        if (sensor::mode(one) == sensor::HEALTH_ZONE && rules::looks_for_type(one, CREW)) return one;
+    return 0;
+}
+
+// ---------------------------------------------------------------- the parts of step_boss()
+// The chargers of the mission: a word is said about each that is lost
+void watch_scenery(CPU* c, u32 the_boss) {
+    const s32 count = (s16)mem_read16(SCENERY_COUNT);
+    s32 left = 0;
+    for (s32 i = 0; i < count; i++) {
+        const u32 one = mem_read32(SCENERY_LIST) + (u32)i * scenery::SIZE;
+        left += (scenery::flags(one) & scenery::CHARGER) && watcher::number(one) != watcher::NO_NUMBER;
+    }
+    if (left && left < (s16)mem_read16(SCENERY_LEFT)) tell_of_boss(c, SCENERY_IS_LOST);
+    mem_write16(SCENERY_LEFT, (u16)left);
+}
+
+void say_first_words(CPU* c, u32 the_boss) {
+    if (mem_read32(HAS_GREETED)) return;
+    tell_of_boss(c, FIRST_WORDS);
+    mem_write32(HAS_GREETED, 1);
+}
+
+// out of life: it blows up in a while, if nothing can mend it, and its crew is out at once
+void lose_its_life(CPU* c, u32 the_boss) {
+    constexpr u16 SMOKES_FOR = 75;
+    if (!boss::can_be_mended(the_boss) && !(vehicle::flags(the_boss) & vehicle::TIMED)) {
+        vehicle::flags.set(the_boss, vehicle::flags(the_boss) | vehicle::TIMED);
+        vehicle::time_left.set(the_boss, SMOKES_FOR);
+    }
+    if (boss::has_crew(the_boss)) throw_crew_out(c, the_boss);
+}
+
+void throw_crew_out_in_pain(CPU* c, u32 the_boss) {
+    constexpr s32 TOO_MUCH_PAIN = 51;
+    const u32 driver = vehicle::driver(the_boss);
+    if (!boss::has_crew(the_boss) || !driver) return;
+    if ((s32)ai::pain_now(driver + unit::MIND) >= TOO_MUCH_PAIN) throw_crew_out(c, the_boss);
+}
+
+// Empty, it waits; then says that it wants its crew back, and draws them in until all are there
+void call_crew(CPU* c, u32 the_boss) {
+    if (boss::has_crew(the_boss) || vehicle::flags(the_boss) & vehicle::TIMED) return;
+    const s16 waits = boss::crew_waits(the_boss);
+    if (waits < 0) {
+        if (crew_gets_in(c, the_boss)) boss::crew_waits.set(the_boss, CREW_WAITS);
+        return;
+    }
+    if (waits == 0) {
+        announce();
+        boss::draws_since.set(the_boss, now());
+    }
+    boss::crew_waits.set(the_boss, waits - 1);
+}
+
+// ---------------------------------------------------------------- the parts of steer_legs()
+bool throws(u32 the_boss) { return LEGS_OF_BOSS.moves(the_boss, walker::KICKING_LEG) == walker::KICK_3; }
+
+void begin_to_throw(u32 the_boss) {
+    if (boss::caught(the_boss) && boss::leaping(the_boss) == ON_GROUND && !boss::goes_for_prey(the_boss))
+        LEGS_OF_BOSS.begin(the_boss, walker::KICKING_LEG, walker::KICK_3, STANDS_AGAIN, FORWARDS);
+}
+
+// ---------------------------------------------------------------- the parts of step_legs_of_boss()
+u32 poses_of(u32 the_boss) { return the_boss + boss::LEG_FRAMES; }
+
+// its first part looks where its own weapons do
+void turn_to_goal(u32 the_boss) {
+    const u32 poses = poses_of(the_boss);
+    for (u32 axis = 0; axis < 3; axis++) {
+        const auto number = [&](u32 row) { return bone::turn.at(poses, 3 * row + axis); };
+        const Vector v = {(s16)mem_read16(number(0)), (s16)mem_read16(number(1)), (s16)mem_read16(number(2))};
+        const Vector turned = shots::turned_around(v, vehicle::weapon_facing(the_boss));
+        mem_write16(number(0), (u16)turned.x);
+        mem_write16(number(1), (u16)turned.y);
+        mem_write16(number(2), (u16)turned.z);
+    }
+}
+
+void swell(u32 the_boss) {
+    if (boss::has_crew(the_boss) || boss::crew_waits(the_boss) > 0) return;
+    const u32 since = drawing_for(the_boss);
+    if (since <= SWELLS_FROM) return;
+    const s32 wide = (s16)((s32)(ALL_JUMP_IN_AFTER - since) * 4 + ONE);
+    const u32 poses = poses_of(the_boss);
+    maths::write_matrix(poses, maths::stretched(maths::matrix_at(poses), {wide, ONE, wide}));
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------ how it begins and ends
+u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
+    constexpr u16 RADIUS = 356, HEIGHT = 1024, QUIET_FOR = 300;
+    const u32 its_body = body_of(the_boss);
+    make_hover(c, the_boss, number, place);
+    vehicle::routines.set(the_boss, THE_BOSS.mark);
+    for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) LEGS_OF_BOSS.moves.set(the_boss, part, walker::STANDS);
+    make_round(its_body, body::PILLAR, RADIUS);
+    body::pillar_height.set(its_body, HEIGHT);
+    physics::set_offset(its_body, vector_of(vehicle_numbers().middle_of_boss));
+    LEGS_OF_BOSS.begin(the_boss, walker::LEGS, walker::CROUCHES, GOES_ON, FORWARDS);
+    set_grip(the_boss, {ONE, ONE, NEVER_SLIDES, NEVER_SLIDES});
+    boss::flung_steps.set(the_boss, -1);
+    boss::crew_waits.set(the_boss, 1);
+    boss::can_be_mended.set(the_boss, 1);
+    for (const Field<u32>& nothing_yet : {boss::has_crew, boss::is_mended, boss::goes_for_prey, boss::caught, boss::prey, boss::leaping})
+        nothing_yet.set(the_boss, 0);
+    boss::life_store.set(the_boss, 0);
+    boss::leap_done.set(the_boss, 0);
+    for (u32 seat = 0; seat < vehicle_type::seats(vehicle::type(the_boss)); seat++) vehicle::seats.set(the_boss, seat, 0);
+    mem_write32(QUIET_STEPS, QUIET_FOR);
+    return the_boss;
+}
+
+void end_boss(CPU* c, u32 the_boss, bool free_its_place) {
+    if (const u32 teller = who_tells(c))
+        if (unit::said(teller)) sounds::stop(unit::said(teller));
+    tell_of_boss(c, IT_IS_GONE);
+    if (const u32 caught = boss::caught(the_boss)) {
+        bodies::run_over(c, the_boss, caught);
+        shots::clear_flag(unit::body_flags, caught, unit::IN_AIR | unit::SPUN);
+        bodies::end_launch(c, caught);
+        shots::set_flag(unit::body_flags, caught, unit::SHOWN);
+    }
+    lists::take_out_of_battle(c, the_boss);
+    end(c, the_boss, free_its_place);
+}
+
+void boss_forgets(CPU* c, u32 the_boss, u32 gone) {
+    if (boss::caught(the_boss) == gone) boss::caught.set(the_boss, 0);
+    if (boss::prey(the_boss) == gone) boss::prey.set(the_boss, 0);
+    forget(c, the_boss, gone);
+}
+
+// ------------------------------------------------------------------ its step
+bool step_boss(CPU* c, u32 the_boss) {
+    mem_write32(QUIET_STEPS, (u32)std::max((s32)mem_read32(QUIET_STEPS) - 1, 0));
+    watch_scenery(c, the_boss);
+    say_first_words(c, the_boss);
+    if (life_left(the_boss) <= 0) lose_its_life(c, the_boss);
+    mend(c, the_boss);
+    step_leap(the_boss);
+    throw_caught(c, the_boss);
+    throw_crew_out_in_pain(c, the_boss);
+    const bool goes_on = step_moving(c, the_boss);
+    call_crew(c, the_boss);
+    if (boss::flung_steps(the_boss) > 0) {
+        boss::flung_steps.set(the_boss, boss::flung_steps(the_boss) - 1);
+        fling_crew(the_boss);
+    }
+    return goes_on;
+}
+
+// In a zone that heals it gets its life back, a point for each 64 of the zone's strength.
+void mend(CPU* c, u32 the_boss) {
+    constexpr u32 KEPT_ALIVE_WITH = 9, FOR_A_POINT = 64;
+    if (!boss::can_be_mended(the_boss)) return;
+    if (life_left(the_boss) <= 0) bodies::heal(the_boss, KEPT_ALIVE_WITH);
+    u32 its_zone = 0;
+    if (is_there_a_healing_zone()) {
+        its_zone = healing_zone_here(the_boss);
+    } else {
+        tell_of_boss(c, NOTHING_MENDS_IT);
+        boss::can_be_mended.set(the_boss, 0);
+    }
+    boss::is_mended.set(the_boss, its_zone != 0);
+    if (!its_zone) return;
+    s32 store = (s32)(boss::life_store(the_boss) + sensor::strength(its_zone));
+    for (; store > (s32)FOR_A_POINT; store -= FOR_A_POINT) bodies::heal(the_boss, 1);
+    boss::life_store.set(the_boss, (u32)store);
+}
+
+// ------------------------------------------------------------------ its crew
+// Every unit of the computer's is drawn to a seat of it, and gets in there when it is near enough or has taken too
+// long.
+bool crew_gets_in(CPU* c, u32 the_boss) {
+    constexpr s32 NEAR = 512;
+    const u32 since = drawing_for(the_boss);
+    u32 seat = 0;
+    boss::has_crew.set(the_boss, 1);
+    each_of_crew([&](u32 one) {
+        set_shape(one, body::NONE);
+        if (unit::carries(one)) shots::set_flag(crate::flags, unit::carries(one), crate::OVER | crate::WITH_A_BANG);
+        if (unit::grabbed(one)) grab(c, one, 0);
+        const u32 its_seat = seat++, place = vehicle::seat_place(the_boss, its_seat);
+        if (unit::vehicle(one)) return;
+        unit_pull(one, place, since * 4);
+        const Vector to = vector_at(place), from = vector_at(one + unit::POSITION);
+        const s32 x = apart(to.x, from.x), y = apart(to.y, from.y), z = apart(to.z, from.z);
+        if ((u32)(x * x + y * y + z * z) < (u32)(NEAR * NEAR) || since > ALL_JUMP_IN_AFTER) {
+            unit_get_in(one, the_boss, its_seat);
+            shots::clear_flag(unit::body_flags, one, unit::SHOWN);
+            think_again(c, one);
+        }
+        boss::has_crew.set(the_boss, 0);
+    });
+    if (!mem_read32(QUIET_STEPS)) tell_of_boss(c, CREW_GETS_IN);
+    return boss::has_crew(the_boss);
+}
+
+// Its crew is thrown out, unless it has caught someone or is after someone. When nothing can mend it any more they
+// burn, with nothing to shoot.
+void throw_crew_out(CPU* c, u32 the_boss) {
+    constexpr s32 SHARES = 9, SPEED = 1000;
+    constexpr u16 FLIES_FOR = 12, GETS_BACK_IN_AFTER = 300;
+    constexpr u32 AMMUNITION = 500, ON_FIRE = 75 * 64;
+    const u32 type_of_crew = mem_read32(UNIT_TYPES + 4 * CREW);
+    const s32 share = life_left(the_boss) / SHARES;
+    const bool is_last = share <= 0 && !boss::can_be_mended(the_boss);
+    if (is_last) unit_type::warmth_kept.set(type_of_crew, 0);
+    const s16 hurt = (s16)std::max<s32>(share, unit_type::life(type_of_crew));
+    if (boss::caught(the_boss) || boss::prey(the_boss)) return;
+    if (boss::has_crew(the_boss)) {
+        boss::flung_steps.set(the_boss, FLIES_FOR);
+        boss::crew_waits.set(the_boss, GETS_BACK_IN_AFTER);
+    }
+    drop_crates(the_boss);
+    for (u32 seat = 0; seat < vehicle_type::seats(vehicle::type(the_boss)); seat++) {
+        const u32 one = vehicle::seats(the_boss, seat);
+        if (!one) continue;
+        unit::hurt.set(one, hurt);
+        bodies::add_ammunition(one, AMMUNITION);
+        if (is_last) {
+            unit::warmth.set(one, ON_FIRE);
+            type_of_unit(one).use_ammunition(one, unit::ammo(one));
+        }
+        shots::set_flag(unit::body_flags, one, unit::SHOWN);
+        think_again(c, one);
+        unit_get_out(c, one);
+        set_shape(one, body::NONE);              // nothing stops it on its way
+        fling(one, seat, SPEED);
+    }
+    tell_of_boss(c, CREW_IS_OUT);
+    boss::has_crew.set(the_boss, 0);
+}
+
+// The crew flies on, twice as fast; at the end of the way each can bump into things again.
+void fling_crew(u32 the_boss) {
+    constexpr s32 SPEED = 2000;
+    u32 which = 0;
+    each_of_crew([&](u32 one) {
+        if (!boss::flung_steps(the_boss)) set_shape(one, body::PILLAR);
+        fling(one, which++, SPEED);
+    });
+}
+
+// ------------------------------------------------------------------ its leaps
+// A leap begins, unless it is in one or too near for one.
+void leap(u32 the_boss, u32 to) {
+    constexpr s32 SHORTEST = 1024, STEP = 25, HIGHER = 768;
+    const u32 goal = boss::leaps_to.at(the_boss, 0);
+    if (boss::leaping(the_boss) == IN_THE_AIR) return;
+    copy_place(goal, to);
+    copy_place(boss::leaps_from.at(the_boss, 0), the_boss + vehicle::POSITION);
+    const s32 ground = height_under(goal);
+    if (ground < vector_at(to).y) mem_write16(goal + 2, (u16)ground);
+    const s32 x = (s16)(boss::leaps_to(the_boss, 0) - thing::x(the_boss)), z = (s16)(boss::leaps_to(the_boss, 2) - thing::z(the_boss));
+    if (maths::square_root(x * x + z * z) < SHORTEST) {
+        boss::leaping.set(the_boss, HAS_LANDED);
+        return;
+    }
+    boss::leap_done.set(the_boss, 0);
+    boss::leap_step.set(the_boss, STEP);
+    boss::leaps_to.set(the_boss, 1, (s16)(boss::leaps_to(the_boss, 1) - HIGHER));
+    boss::leaping.set(the_boss, IN_THE_AIR);
+    shots::set_flag(vehicle::body_flags, the_boss, unit::IN_AIR);
+    lose_prey(the_boss);
+    boss::goes_for_prey.set(the_boss, 0);
+}
+
+// A leap at a unit, to catch it.
+void leap_at_unit(u32 the_boss, u32 prey) {
+    if (boss::prey(the_boss) || boss::leaping(the_boss) == IN_THE_AIR) return;
+    leap(the_boss, prey + unit::POSITION);
+    lists::start_to_watch(the_boss, prey);
+    boss::prey.set(the_boss, prey);
+    boss::goes_for_prey.set(the_boss, 1);
+}
+
+// One step of its leap.
+void step_leap(u32 the_boss) {
+    if (boss::leaping(the_boss) == HAS_LANDED) {
+        boss::leaping.set(the_boss, ON_GROUND);
+        boss::leap_done.set(the_boss, 0);
+    }
+    if (boss::leaping(the_boss) != IN_THE_AIR) return wait_on_ground(the_boss);
+    const u32 prey = boss::prey(the_boss);
+    if (prey && unit::effect_flags(prey) & unit::TELEPORTS) lose_prey(the_boss);
+    if (std::abs((s32)boss::leap_done(the_boss)) >= WHOLE_LEAP) land(the_boss);
+    else fly_on(the_boss);
+}
+
+// Whom it has caught goes where it goes, and flies off at the end of the move that throws.
+void throw_caught(CPU* c, u32 the_boss) {
+    const u32 caught = boss::caught(the_boss);
+    if (!caught) return;
+    shots::set_flag(unit::body_flags, caught, unit::IN_AIR);
+    copy_place(caught + unit::POSITION, the_boss + vehicle::POSITION);
+    if (boss::leaping(the_boss) != ON_GROUND || !throws(the_boss) || !LEGS_OF_BOSS.is_at_end(the_boss, walker::KICKING_LEG)) return;
+    const auto in_world = [the_boss](const Vector& way, const Vector& from) { return shots::turned(vehicle::turn, the_boss, way, from); };
+    write_vector(caught + unit::POSITION, in_world(vector_of(vehicle_numbers().thrown_from), vector_at(the_boss + vehicle::POSITION)));
+    shots::clear_flag(unit::body_flags, caught, unit::SPUN);
+    bodies::end_launch(c, caught);
+    shots::set_flag(unit::body_flags, caught, unit::SHOWN);
+    shots::clear_flag(unit::body_flags, caught, unit::IN_AIR);
+    bodies::run_over(c, the_boss, caught);
+    write_vector(unit::thrown_x.at(caught), in_world(vector_of(vehicle_numbers().thrown_by), {0, 0, 0}));
+    unit_step(caught);
+    lists::watch_once_less(the_boss, caught);
+    boss::caught.set(the_boss, 0);
+}
+
+// ------------------------------------------------------------------ its legs
+// What its legs do, by themselves or as its driver wants.
+void move_legs_of_boss(CPU* c, u32 the_boss) {
+    LEGS_OF_BOSS.sound_of_steps(the_boss);
+    if (vehicle::driver(the_boss) && !throws(the_boss)) {
+        begin_to_throw(the_boss);
+        LEGS_OF_BOSS.move_as_driven(the_boss);
+    } else {
+        LEGS_OF_BOSS.crouch(the_boss);
+    }
+    step_legs_of_boss(c, the_boss);
+}
+
+// A frame on, and its legs as they are in it.
+void step_legs_of_boss(CPU* c, u32 the_boss) {
+    for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) {
+        const u32 move = LEGS_OF_BOSS.moves(the_boss, part);
+        LEGS_OF_BOSS.step(the_boss, part);
+        if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
+        static const u32 ANIMATION = animations::number_of("BADDIE_BOSS");
+        figures::pose_bones(ANIMATION, LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), vehicle_numbers().boss_parts[move]);
+    }
+    const u32 driver = vehicle::driver(the_boss);
+    if (driver && unit::goal_unit(driver)) turn_to_goal(the_boss);
+    swell(the_boss);
+}
+
+// ------------------------------------------------------------------ what is told of it
+// A text on the screen says that it wants its crew
+void announce() {
+    messages::tell(messages::BADDIES_REFORMING);
+}
+
+// GAME 80102EF0: the first Buddy that no player steers, 0 none
+u32 who_tells(CPU* c) {
+    const u32 first = first_of(buddy_places());
+    u32 one = first;
+    do {
+        if (unit::control(one) != unit::BY_PLAYER) return one;
+        one = next_of(buddy_places(), one);
+    } while (one != first);
+    return 0;
+}
+
+// That unit says something.
+void tell_of_boss(CPU* c, s32 words) {
+    constexpr u32 LOUDEST = 4095, FROM_THERE = 4096;
+    const u32 teller = who_tells(c), from = mem_read32(HEARD_FROM);
+    if (!teller) return;
+    if (from) type_of_unit(teller).say(c, teller, (u32)words, FROM_THERE, from + thing::POSITION);
+    else type_of_unit(teller).say(c, teller, (u32)words, LOUDEST);
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 make_boss(CPU* c) { return make_boss(c, c->r[4], c->r[5], c->r[6]); }                                   // GAME 80100E68
+void end_boss(CPU* c) { end_boss(c, c->r[4], shots::frees_place(c->r[5])); }                                // GAME 80101030
+u32 crew_gets_in(CPU* c) { return crew_gets_in(c, c->r[4]); }                                               // GAME 80101124
+void throw_crew_out(CPU* c) { throw_crew_out(c, c->r[4]); }                                                 // GAME 80101328
+void fling_crew(CPU* c) { fling_crew(c->r[4]); }                                                            // GAME 801015A8
+u32 step_boss(CPU* c) { return step_boss(c, c->r[4]); }                                                     // GAME 80101688
+void move_legs_of_boss(CPU* c) { move_legs_of_boss(c, c->r[4]); }                                           // GAME 801018E8
+void begin_move_of_boss(CPU* c) {   // GAME 80101B30
+    LEGS_OF_BOSS.begin(c->r[4], (walker::Part)(c->r[6] & 0xFFFF), c->r[5], (AtTheEnd)c->r[7], (Direction)mem_read32(c->r[29] + 16));
+}
+void step_legs_of_boss(CPU* c) { step_legs_of_boss(c, c->r[4]); }                                           // GAME 80101BC4
+void boss_forgets(CPU* c) { boss_forgets(c, c->r[4], c->r[5]); }                                            // GAME 80101F34
+void leap(CPU* c) { leap(c->r[4], c->r[5]); }                                                               // GAME 80101F7C
+void leap_at_unit(CPU* c) { leap_at_unit(c->r[4], c->r[5]); }                                               // GAME 801020FC
+void step_leap(CPU* c) { step_leap(c->r[4]); }                                                              // GAME 80102168
+void mend(CPU* c) { mend(c, c->r[4]); }                                                                     // GAME 801028B0
+void throw_caught(CPU* c) { throw_caught(c, c->r[4]); }                                                     // GAME 80102A50
+void announce(CPU*) { announce(); }                                                                         // GAME 80102ED4
+void tell_of_boss(CPU* c) { tell_of_boss(c, (s16)c->r[5]); }                                                // GAME 80102F48
+
+}  // namespace vehicles_ours

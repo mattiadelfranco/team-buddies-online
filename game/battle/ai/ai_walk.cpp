@@ -1,0 +1,421 @@
+// ai_walk.cpp - what the goals share to get somewhere: which way to press the pad, whether something is near, faced or in
+// the way, and where to stand beside it (ai.h). A place is the address of a `position`; the ground is x and z.
+#include "ai.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/items/items.h"
+
+namespace ai {
+namespace {
+
+constexpr s32 FACED_WITHIN = 340;                    // an angle, 30 degrees: a thing is faced when it is no further off than that
+
+} // namespace
+
+// ------------------------------------------------------------------ on the ground
+
+// The console keeps the low 32 bits of a product
+s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
+s32 dot(Flat a, Flat b) { return (s32)((u32)product(a.x, b.x) + (u32)product(a.z, b.z)); }
+
+Flat flat_at(u32 place) { return {position::x(place), position::z(place)}; }
+
+// From one place to another, in the 16 bits the game keeps. On a map larger than the game's own the first form stops at
+// their ends (map_sub16, map_size_routines.h); the port did not change every routine, so some have the second.
+Flat way_between(Flat from, Flat to) {
+    return {(s16)map_sub16((u32)to.x, (u32)from.x), (s16)map_sub16((u32)to.z, (u32)from.z)};
+}
+Flat way_between_on_a_small_map(Flat from, Flat to) { return {(s16)(to.x - from.x), (s16)(to.z - from.z)}; }
+
+Flat direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
+
+Flat facing_of(u32 who) { return direction_at(thing::facing(who)); }
+u32 place_of(u32 who) { return who + thing::POSITION; }
+
+s32 size_of(s32 a) { return a < 0 ? -a : a; }
+
+void copy_place(u32 to, u32 from) {
+    const u32 first_half = position::first_half(from);
+    const u32 second_half = position::second_half(from);
+    position::first_half.set(to, first_half);
+    position::second_half.set(to, second_half);
+}
+
+namespace {
+
+// The length of a way without a root, a few hundredths off
+s32 rough_length(Flat way) {
+    const s32 x = size_of(way.x);
+    const s32 z = size_of(way.z);
+    const s32 longer = x < z ? z : x;
+    const s32 shorter = x < z ? x : z;
+    const s32 half_more = shorter + shorter / 2;
+    return longer - longer / 32 - longer / 128 + half_more / 4 + half_more / 64;
+}
+
+// GAME 800D09EC: whether a unit looks along this way, more or less
+bool faces(u32 who, Flat way) {
+    const s32 ONE = 4096;
+    const s32 length = rough_length(way);
+    if (length == 0) return false;
+    const Flat direction = {(s16)(way.x * ONE / length), (s16)(way.z * ONE / length)};
+    return (dot(facing_of(who), direction) >> 12) > maths::cosine(FACED_WITHIN);
+}
+
+} // namespace
+
+// GAME 800D1784
+bool within(u32 radius_squared, u32 a, u32 b) {
+    const Flat way = way_between(flat_at(b), flat_at(a));
+    return (u32)dot(way, way) < radius_squared;
+}
+
+// GAME 800D1938: how many thoughts it is given to walk from one place to the other: one for each unit of the way, along x
+// and then along z
+s16 time_to_walk(u32 from, u32 to) {
+    const s32 LEAST = 30, MOST = 32767;
+    const Flat way = way_between(flat_at(to), flat_at(from));
+    const s32 time = size_of(way.x) + size_of(way.z) + LEAST;
+    return (s16)(time < MOST ? time : MOST);
+}
+
+// ------------------------------------------------------------------ the pad
+void push_stick(u32 buddy, Flat direction, s32 from) {
+    if (direction.x > from) unit::walk_x.set(buddy, FULL);
+    if (direction.x < -from) unit::walk_x.set(buddy, -FULL);
+    if (direction.z > from) unit::walk_z.set(buddy, FULL);
+    if (direction.z < -from) unit::walk_z.set(buddy, -FULL);
+}
+
+// GAME 800D0D88 with 800D0E6C: the stick in the one of its eight directions that is nearest to a way
+void walk_along(u32 buddy, Flat way) {
+    const u32 ANGLES = 4096, EIGHTH = ANGLES / 8;
+    static const Flat k_directions[8] = {{0, 1}, {1, 1}, {1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}};
+    const u32 angle = maths::angle_of(way.x, way.z) % ANGLES;
+    const u32 nearest = (angle + EIGHTH / 2) / EIGHTH % 8;
+    unit::word_580.set(buddy, FULL);
+    push_stick(buddy, k_directions[nearest], 0);
+}
+
+namespace {
+
+// In the air, right above where it is to be, there is nothing to press
+bool hangs_over(u32 buddy, Flat way, s32 height) {
+    const s32 NEAR_SQUARED = 32 * 32;
+    if (!(unit::body_flags(buddy) & unit::IN_AIR)) return false;
+    return (s32)((u32)dot(way, way) + (u32)product(height, height)) < NEAR_SQUARED;
+}
+
+} // namespace
+
+// GAME 800D0B50: walks to a thing, or away from it
+void walk_to(u32 buddy, u32 to, bool away) {
+    const u32 from = away ? to : buddy;
+    const u32 until = away ? buddy : to;
+    const Flat way = way_between(flat_at(place_of(from)), flat_at(place_of(until)));
+    const s32 height = (s16)map_sub16((u32)thing::y(until), (u32)thing::y(from));
+    if (!hangs_over(buddy, way, height)) walk_along(buddy, way);
+}
+
+// GAME 800D1758: the middle of a square of its team's pad
+void pad_square_middle(u32 to, u32 buddy, u32 square) {
+    crates::square_middle(team::pad(unit::team(buddy)), to, square);
+}
+
+// GAME 800D0C3C: walks to the square of the pad it has in mind
+void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
+    const StackRoom square(c, position::SIZE);
+    pad_square_middle(square.address(), buddy, mind::pad_square(goal::mind(of_goal)));
+    const Flat way = way_between_on_a_small_map(flat_at(place_of(buddy)), flat_at(square.address()));
+    const s32 height = (s16)(position::y(square.address()) - unit::y(buddy));
+    if (!hangs_over(buddy, way, height)) walk_along(buddy, way);
+}
+
+// GAME 800D188C: steps back from a thing it stands too near to
+void step_away_from(u32 of_goal, u32 other) {
+    const u32 buddy = mind::unit(goal::mind(of_goal));
+    unit::buttons_held.set(buddy, 0);
+    push_stick(buddy, way_between(flat_at(place_of(other)), flat_at(place_of(buddy))), HARDLY_ANY_WAY);
+}
+
+// ------------------------------------------------------------------ what is around
+
+// GAME 800D1558: the first thing of these kinds in the line between two places, 0 none. `ignored`: one that doesn't
+// count; when it is 0, the crate the mind keeps apart. Where the ground ends on the way the answer is 0 as well.
+u32 first_in_line(u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored) {
+    const u32 passed_over = ignored ? ignored : mind::other_crate(goal::mind(of_goal));
+    std::optional<s32> level_way;
+    if (!(kinds & physics::AS_HIGH_AS_IT_IS)) level_way = (s32)height;
+    const u32 found = physics::first_thing_on_way(kinds, shots::vector_at(from), shots::vector_at(to), passed_over, level_way);
+    if (!mem_read32(LEDGE_CROSSED)) return found;
+    physics::follow_past_ground_end(shots::vector_at(from), shots::vector_at(to));
+    return 0;
+}
+
+// GAME 800D15D8: a thing of these kinds that stands over a place, 0 none; neither the unit, nor its vehicle, nor
+// `ignored`. A kind asks for the ground instead: when that is a wall, nothing more is looked for and it is written down.
+u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored) {
+    const u32 THE_GROUND = 9;
+    const u32 WITHIN_ON_THE_GROUND = 5; // along x and along z
+    const bool EACH_PART_OF_IT = true;
+    mem_write32(GROUND_IN_THE_WAY, 0);
+    const u32 sector_there = physics::sector_at(shots::vector_at(place));
+    if (!sector_there) return 0;
+    const u32 its_vehicle = unit::vehicle(buddy);
+    const physics::Sectors around = physics::sectors_around(sector_there);
+    for (u32 i = around.count; i > 0; i--) {
+        const u32 here = around.at[i - 1];
+        for (u32 kind = 0; kinds >> kind; kind++) {
+            if (!(kinds & kind_bit(kind))) continue;
+            if (kind == THE_GROUND) {
+                if (!(kind_of_ground(place) & GROUND_IS_A_WALL)) continue;
+                mem_write32(GROUND_IN_THE_WAY, 1);
+                return 0;
+            }
+            for (u32 one = sector::first(here, kind); one; one = thing::next_in_sector(one)) {
+                if (one == ignored || one == buddy || one == its_vehicle) continue;
+                const u32 within_it = physics::what_holds(one + thing::BODY, place, EACH_PART_OF_IT, 0);
+                if ((within_it & WITHIN_ON_THE_GROUND) == WITHIN_ON_THE_GROUND) return one;
+            }
+        }
+    }
+    return 0;
+}
+
+namespace {
+
+// Whether a thing would be in something if it stood at this place
+bool would_touch(CPU* c, u32 who, u32 place) {
+    const u32 SOLID = kind_bit(KIND_CRATE) | kind_bit(KIND_SCENERY);
+    const bool EACH_PART_OF_THEM = true;
+    const u32 its_body = who + thing::BODY;
+    const u32 its_place = its_body + body::POSITION;
+    const u32 first_half = position::first_half(its_place);
+    const u32 second_half = position::second_half(its_place);
+    position::first_half.set(its_place, position::first_half(place));
+    position::second_half.set(its_place, position::second_half(place));
+    const bool would = !physics::bodies_touching(c, SOLID, its_body, EACH_PART_OF_THEM).empty();
+    position::first_half.set(its_place, first_half);
+    position::second_half.set(its_place, second_half);
+    return would;
+}
+
+// Whether that place will do: on the map, with nothing between it and the target, and room for the one to stand there
+bool can_stand_at(CPU* c, u32 of_goal, u32 place, const Beside& wanted) {
+    const u32 THE_GROUND = 9;
+    const u32 IN_THE_WAY = kind_bit(KIND_CRATE) | kind_bit(KIND_SCENERY) | kind_bit(THE_GROUND);
+    const u32 EYES = (u32)-512; // so high above the ground, up is negative
+    const u32 NONE_IGNORED = 0;
+    if (!on_the_map(place)) return false;
+    const u32 between = first_in_line(of_goal, place, wanted.target, IN_THE_WAY, EYES, wanted.ignored);
+    if (between && between != wanted.ignored) return false;
+    if (mem_read32(LEDGE_CROSSED)) return false;
+    if (kind_of_ground(place) & GROUND_IS_A_WALL) return false;
+    const u32 buddy = mind::unit(goal::mind(of_goal));
+    if (thing_at(c, buddy, place, kind_bit(KIND_SCENERY), NONE_IGNORED)) return false;
+    return !would_touch(c, wanted.who, place);
+}
+
+} // namespace
+
+// GAME 800D0F20: the best of the four places beside a target, one on each side, nearest first: writes it to `to`. When
+// none will do it is the last one tried and the answer is false. In any case it is brought onto the map.
+bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
+    const u32 SIDES = 4;
+    const u32 NONE_YET = ~0u;
+    const s32 distance_x = wanted.distance + (wanted.half_size ? position::x(wanted.half_size) : 0);
+    const s32 distance_z = wanted.distance + (wanted.half_size ? position::z(wanted.half_size) : 0);
+    const u32 stands_now = place_of(wanted.who);
+    Flat way = way_between(flat_at(stands_now), flat_at(wanted.target));
+    if (way.x == 0) way.x = 1;
+    if (way.z == 0) way.z = 1;
+
+    u32 best = NONE_YET;
+    bool found = true;
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
+    for (u32 side = 0; side < SIDES; side++) {
+        copy_place(place, wanted.target);
+        if (size_of(way.z) < size_of(way.x))
+            position::x.set(place, (s16)(position::x(place) + (way.x > 0 ? -distance_x : distance_x)));
+        else
+            position::z.set(place, (s16)(position::z(place) + (way.z > 0 ? -distance_z : distance_z)));
+
+        if (can_stand_at(c, of_goal, place, wanted)) {
+            const Flat walk = way_between_on_a_small_map(flat_at(stands_now), flat_at(place));
+            const s32 height = (s16)(position::y(place) - thing::y(wanted.who));
+            const u32 far_squared = (u32)dot(walk, walk) + (u32)product(height, height);
+            if (far_squared < best) {
+                best = far_squared;
+                copy_place(to, place);
+            }
+        }
+
+        // the opposite side, then one of the two others, then its opposite
+        const bool last = side == SIDES - 1;
+        if (last && best == NONE_YET) {
+            copy_place(to, place);
+            found = false;
+        } else if (side == 1) {
+            way = {way.z, way.x};
+        } else {
+            way = {(s16)-way.x, (s16)-way.z};
+        }
+    }
+    if (!on_the_map(to)) shots::write_vector(to, terrain::kept_on_map(shots::vector_at(to)));
+    return found;
+}
+
+// GAME 800D1434: the nearest thing of these kinds to a unit, 0 none; `first` and `second` are for the game's search.
+// The game's fault: it does not keep how far a piece of scenery is, and takes it to be as far as the last crate or toy
+// looked for, or, when it asks for scenery alone, as `distance`.
+u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 distance) {
+    const StackRoom room(c, 4);
+    const u32 found_at = room.address();
+    u32 nearest = 0;
+    u32 least = ~0u;
+    for (u32 kind = 0; kinds >> kind; kind++) {
+        if (!(kinds & kind_bit(kind))) continue;
+        mem_write32(found_at, 0);
+        if (kind == KIND_CRATE) distance = crates::nearest_crate(found_at, place_of(buddy), first, second);
+        if (kind == KIND_TOY) distance = items::nearest_between(found_at, place_of(buddy), first, second);
+        if (kind == KIND_SCENERY) mem_write32(found_at, terrain::nearest_target(shots::vector_at(place_of(buddy)), first, second).thing);
+        const u32 found = mem_read32(found_at);
+        if (!found || distance >= least) continue;
+        nearest = found;
+        least = distance;
+    }
+    return nearest;
+}
+
+namespace {
+
+// ------------------------------------------------------------------ a vehicle and its way
+// Where it goes: one with four wheels goes where its front is turned
+u32 heading_of(u32 its_vehicle) {
+    const u32 facing = thing::facing(its_vehicle);
+    return vehicle::species(its_vehicle) == vehicle::FOUR_WHEELS ? facing + vehicle::front_turned(its_vehicle) : facing;
+}
+
+s32 no_more_than_one(s32 share) {
+    const s32 ONE = 4096;
+    return share > ONE ? ONE : share < -ONE ? -ONE : share;
+}
+
+} // namespace
+
+// GAME 800D1A2C: how much of a way is to the side of where it goes, below 0 on the one and above on the other, 4096 = 1
+s32 share_aside(u32 its_vehicle, Flat way) {
+    const Flat ahead = direction_at(heading_of(its_vehicle));
+    const Flat aside = {ahead.z, (s16)-ahead.x};
+    return no_more_than_one(dot(way, aside) >> 12);
+}
+
+// GAME 800D1B08: how much of it is ahead
+s32 share_ahead(u32 its_vehicle, Flat way) {
+    return no_more_than_one(dot(way, direction_at(heading_of(its_vehicle))) >> 12);
+}
+
+// GAME 800D1BE0: whether a body would touch another if it were at this place
+bool would_touch_body(u32 moved, u32 other, u32 place) {
+    const u32 its_place = moved + body::POSITION;
+    const u32 first_half = position::first_half(its_place);
+    const u32 second_half = position::second_half(its_place);
+    copy_place(its_place, place);
+    const bool touches = physics::bodies_touch(moved, other);
+    position::first_half.set(its_place, first_half);
+    position::second_half.set(its_place, second_half);
+    return touches;
+}
+
+// GAME 800D0950: whether a unit faces a thing, or, turned about, whether it faces away from it
+bool faces_thing(u32 who, u32 other, bool away) {
+    const Flat its_place = flat_at(place_of(who));
+    const Flat other_place = flat_at(place_of(other));
+    return faces(who, away ? way_between(other_place, its_place) : way_between(its_place, other_place));
+}
+
+// GAME 800D0AFC
+bool faces_place(u32 who, u32 place) { return faces(who, way_between(flat_at(place_of(who)), flat_at(place))); }
+
+// GAME 800D180C: without a path it is where it should be
+bool next_step_within(u32 of_mind, u32 radius_squared) {
+    if (mind::path_top(of_mind) < 0) return true;
+    return within(radius_squared, place_of(mind::unit(of_mind)), path_next(of_mind));
+}
+
+// GAME 800D08D8: the stick where it looks
+void walk_ahead(u32 buddy) { push_stick(buddy, facing_of(buddy), 0); }
+
+// GAME 800D0818 (1) and 800D0878 (-1): the stick to one of its sides, looking ahead all the same
+void walk_aside(u32 buddy, s32 quarter_turn) {
+    const Flat ahead = facing_of(buddy);
+    const bool pushes_x = (ahead.z > 0) == (quarter_turn > 0);
+    const bool pushes_z = (ahead.x > 0) != (quarter_turn > 0);
+    unit::buttons_held.set(buddy, unit::buttons_held(buddy) | unit::KEEP_FACING);
+    unit::walk_x.set(buddy, pushes_x ? FULL : -FULL);
+    unit::walk_z.set(buddy, pushes_z ? FULL : -FULL);
+}
+
+namespace {
+
+// ------------------------------------------------------------------ as only the game asks for them
+// GAME 800D0EDC: where a unit looks, as a direction of length 4096
+void write_facing_of(u32 to, u32 who) {
+    const Flat facing = facing_of(who);
+    write_place(to, facing.x, 0, facing.z);
+}
+
+// GAME 800D17E0
+bool unit_within(u32 who, u32 radius_squared, u32 place) { return within(radius_squared, place, place_of(who)); }
+
+// GAME 800D19B4: the time to walk from where a goal's unit is
+s16 time_to_place(u32 of_goal, u32 place) { return time_to_walk(place_of(mind::unit(goal::mind(of_goal))), place); }
+
+// GAME 800D19E0: ... to the next place of its path
+s16 time_to_next_step(u32 of_goal) { return time_to_place(of_goal, path_next(goal::mind(of_goal))); }
+
+void walk_goals_unit_along(u32 of_goal, Flat way) { walk_along(mind::unit(goal::mind(of_goal)), way); }
+
+} // namespace
+} // namespace ai
+
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
+// The game gives all of them the goal in a0, also those that have no use for it.
+using namespace ai;
+
+void ai_walk_ahead(CPU* c) { walk_ahead(c->r[5]); }                                         // GAME 800D08D8
+u32 ai_faces_thing(CPU* c) { return faces_thing(c->r[5], c->r[6], c->r[7] != 0); }          // GAME 800D0950
+u32 ai_faces_place(CPU* c) { return faces_place(c->r[5], c->r[6]); }                        // GAME 800D0AFC
+void ai_walk_to(CPU* c) { walk_to(c->r[5], c->r[6], c->r[7] != 0); }                        // GAME 800D0B50
+void ai_walk_to_pad_square(CPU* c) { walk_to_pad_square(c, c->r[4], c->r[5]); }             // GAME 800D0C3C
+void ai_walk_along(CPU* c) { walk_goals_unit_along(c->r[4], flat_at(c->r[5])); }            // GAME 800D0D88
+void ai_facing_of(CPU* c) { write_facing_of(c->r[4], c->r[5]); }                            // GAME 800D0EDC
+void ai_pad_square_middle(CPU* c) { pad_square_middle(c->r[5], c->r[6], c->r[7]); }      // GAME 800D1758
+u32 ai_places_within(CPU* c) { return within(c->r[5], c->r[6], c->r[7]); }                  // GAME 800D1784
+u32 ai_unit_within(CPU* c) { return unit_within(c->r[5], c->r[6], c->r[7]); }               // GAME 800D17E0
+u32 ai_next_step_within(CPU* c) { return next_step_within(goal::mind(c->r[4]), c->r[6]); }  // GAME 800D180C
+void ai_step_away_from(CPU* c) { step_away_from(c->r[4], c->r[5]); }                        // GAME 800D188C
+u32 ai_time_to_place(CPU* c) { return (u32)time_to_place(c->r[4], c->r[5]); }               // GAME 800D19B4
+u32 ai_time_to_next_step(CPU* c) { return (u32)time_to_next_step(c->r[4]); }                // GAME 800D19E0
+u32 ai_share_aside(CPU* c) { return (u32)share_aside(c->r[5], flat_at(c->r[6])); }          // GAME 800D1A2C
+u32 ai_share_ahead(CPU* c) { return (u32)share_ahead(c->r[5], flat_at(c->r[6])); }          // GAME 800D1B08
+u32 ai_would_touch_body(CPU* c) { return would_touch_body(c->r[5], c->r[6], c->r[7]); }  // GAME 800D1BE0
+
+// GAME 800D0F20
+u32 ai_stand_beside(CPU* c) {
+    return stand_beside(c, c->r[4], c->r[5],
+                        {c->r[6], c->r[7], (s32)argument_on_stack(c, 4), argument_on_stack(c, 5), argument_on_stack(c, 6)});
+}
+
+// GAME 800D1434: before it looks for anything there is no distance
+u32 ai_nearest_thing(CPU* c) { return nearest_thing(c, c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), 0); }
+
+// GAME 800D1558
+u32 ai_first_in_line(CPU* c) {
+    return first_in_line(c->r[4], c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5));
+}
+
+// GAME 800D15D8
+u32 ai_thing_at(CPU* c) { return thing_at(c, c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4)); }

@@ -1,0 +1,325 @@
+// battle_load.cpp - a battle is loaded. All it needs is read from the disc, the level is laid
+// out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
+#include "battle.h"
+#include "battle_picture.h"
+#include "battle_routines.h"
+#include "game/battle/input/battle_pads.h"
+#include "loading_progress.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/crates/special_crates.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/items/items.h"
+#include "game/battle/items/toys.h"
+#include "game/battle/map/ground_load.h"
+#include "game/battle/map/level.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/models/battle_parts.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/models/models.h"
+#include "game/battle/models/types.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/pictures/thing_pictures.h"
+#include "game/battle/rules/rules.h"
+#include "next_frame.h"
+#include "game/battle/weapons/weapon_routines.h"
+#include "game/data/disc_files.h"
+#include "game/data/own_sounds.h"
+#include "game/hud/big_word.h"
+#include "game/battle/memory/game_records.h"
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/sound_steps.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/buddies/unit_routines.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/vehicles/vehicle_routines.h"
+#include <iterator>
+
+namespace {
+
+// ---------------------------------------------------------------- the screen
+const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
+const u32 SCREEN = ra(0x8004905Cu);                  // namespace screen_box
+
+// What the menus showed is over, and the battle begins to take its memory
+void leave_the_menus() {
+    mem_write32(MENUS_BAR_IS_SHOWN, 0);
+    battle_storage::mark(battle_storage::BELOW);
+    battle_storage::mark(battle_storage::ABOVE);
+    next_frame();
+}
+
+void begin_screen() {
+    constexpr s16 WIDE = 640, HIGH = 256;            // in the units that the views have their parts of it in
+    screen_box::wide.set(SCREEN, WIDE);
+    screen_box::high.set(SCREEN, HIGH);
+    begin_with_dark_screen();
+}
+
+// ---------------------------------------------------------------- what starts anew with every battle
+const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
+const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
+const u32 BATTLE_WAITS = ra(0x800C0460u);            // not 0: while its only player looks about
+const u32 TURNS = ra(0x800C0464u);                   // how many there have been
+const u32 MATCH_STATE = ra(0x800C0480u);
+constexpr u32 PLAYING = 1;
+const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
+const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
+const u32 SAME_IN_BOTH_EARS = ra(0x8004A638u);       // not 0: more than one player looks on, each from elsewhere
+const u32 NEXT_SOUND = ra(0x8004A678u);              // u16: which number the next one gets that is played (sound_steps.cpp)
+const u32 SECONDS_FOR_VOICES = ra(0x8004A65Cu);      // u16: how long the battle has lasted (battle_sounds.cpp)
+const u32 MODEL_COUNT = ra(0x800C05D4u);             // u16
+const u32 MODELS = ra(0x800BE0E4u);                  // -> the models of the battle,
+const u32 MODEL_GROUPS = ra(0x800BE56Cu);            // and for each group of them -> their numbers
+constexpr u32 MODELS_MOST = 290, MODEL_GROUP_COUNT = 9;
+const u32 BASE_SOUNDS = ra(0x800BFF64u);             // for each team: the sound its damaged base makes, 0 none
+constexpr u32 BASE_SOUND_COUNT = 8;
+
+void clear_words(u32 from, u32 count) {
+    for (u32 i = 0; i < count; i++) mem_write32(from + 4 * i, 0);
+}
+
+// Nothing is heard and no song is played, as the battle's own are still to be loaded
+void begin_sounds() {
+    music::stop();
+    sounds::clear();
+    mem_write16(NEXT_SOUND, 0);
+    mem_write16(SECONDS_FOR_VOICES, 0);
+    mem_write32(SAME_IN_BOTH_EARS, setup::views(MATCH_SETUP) > 1);
+}
+
+void nobody_has_won() {
+    battle_end::state.set(BATTLE_END, 0);
+    for (u32 i = 0; i < battle_end::winners.count; i++) battle_end::winners.set(BATTLE_END, i, battle_end::NO_TEAM);
+    for (u32 i = 0; i < battle_end::second_list.count; i++) battle_end::second_list.set(BATTLE_END, i, battle_end::NO_TEAM);
+    battle_end::turns.set(BATTLE_END, 0);
+}
+
+void begin_counting() {
+    mem_write32(BATTLE_CLOCK, 0);
+    mem_write32(MILLISECONDS, 0);
+    mem_write32(BATTLE_WAITS, 0);
+    nobody_has_won();
+    battle::look_with_every_camera(camera::FROM_AFAR);
+    thing_pictures::forget_all();
+    begin_sounds();
+    mem_write16(MODEL_COUNT, 0);
+    clear_words(MODELS, MODELS_MOST);
+    clear_words(MODEL_GROUPS, MODEL_GROUP_COUNT);
+}
+
+}  // namespace
+
+void battle::look_with_every_camera(u32 mode) {
+    for (u32 player = 0; player < options::camera_mode.count; player++) options::camera_mode.set(OPTIONS, player, (u8)mode);
+    if (g_six) six_camera_all(mode);                 // the port's fifth and sixth player
+}
+
+namespace {
+
+// ---------------------------------------------------------------- room for all a battle holds
+
+// Each kind of thing gets its list, all empty; the teams and the groups of the level too. The order counts: it is that of
+// their rows in the memory
+void make_lists(CPU* c) {
+    constexpr u32 STORE_PLACES = 12000;
+    ai::forget_states();
+    level::read_common(c, setup::map(MATCH_SETUP));
+    lists::begin_store(STORE_PLACES);
+    figures::begin_battle_of_bones();
+    figures::begin_battle_of_figures();
+    lists::begin_battle_of_watchers();
+    unit_places::begin_lists();
+    crates::list_begin();
+    models::lay_out_lists();
+    types::lay_out_weapons();
+    types::lay_out_shots();
+    ai::goals_make_list();
+    rules::list_vehicles();
+    effects::lay_out_lists();
+    special_crates::begin_battle();
+    for (u32 number = 0; number < TEAM_PLACES; number++) teams::begin(team_at(number), number);
+    items::begin_battle();
+    teams::begin_counts();
+    lists::trim_store();
+    physics::begin_sectors();
+    scenery_ours::begin_level();
+}
+
+// ---------------------------------------------------------------- the pictures every battle has
+void read_pictures() {
+    battle_files::read_pictures(options::language(OPTIONS));   // some have words in them
+}
+
+// Until the battle is made ready, which gives them those chosen in the menus
+void first_colours() {
+    constexpr u32 COLOURS[] = {0, 7, 2, 8};
+    for (u32 i = 0; i < std::size(COLOURS); i++) team::colour.set(team_at(i), COLOURS[i]);
+}
+
+void read_ground(CPU* c) {
+    constexpr u32 FIRST_GROUND_FILE = 513;
+    const battle_storage::ForAWhile memory;
+    terrain::read_level(c, (s32)(FIRST_GROUND_FILE + setup::map(MATCH_SETUP)));
+}
+
+// ---------------------------------------------------------------- the level
+constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
+
+void read_level(CPU* c) {
+    enum Part : u32 { LEVELS, UNITS, VEHICLES, WEAPONS, SHOTS };
+    const battle_storage::ForAWhile memory;
+    const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
+    level::lay_out(c, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
+    unit_types_make(c, parted_file::part(file, UNITS));
+    weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
+    placed_tanks();
+    hidden_toys();
+    weapon_set_battle_toys();
+    big_pad_fit();
+    types::list_vehicles(parted_file::part(file, VEHICLES));
+    types::list_weapons(parted_file::part(file, WEAPONS));
+    types::list_shots(parted_file::part(file, SHOTS));
+    unit_types_choose_models(c);
+    models::read_moves();
+}
+
+void read_minds() {
+    const bool ball = setup::has(MATCH_SETUP, battle_trait::BALL);
+    level::read_minds(load_disc_file(ball ? FILE_BALL_MINDS : FIRST_MINDS_FILE + setup::map(MATCH_SETUP), battle_storage::ABOVE));
+}
+
+// ---------------------------------------------------------------- models and effects
+void read_models(CPU* c) {
+    sounds::begin_battle();
+    toys::choose_icons();
+    loading::go_on(10);
+    battle_files::read_models(c);
+    loading::go_on(10);
+    models::finish_moves();
+    types::set_weapon_moves();
+    types::set_weapon_colours();
+    types::finish_vehicles();
+    level::make_worn_models();
+    loading::go_on(10);
+}
+
+// ---------------------------------------------------------------- the teams, the views and the music
+// How many teams there are as long as the level has not said it: a match has two at least
+void count_teams() {
+    constexpr u32 LEAST = 2;
+    const u32 views = setup::views(MATCH_SETUP);
+    mem_write32(TEAM_COUNT, g_six ? MOST_TEAMS : views < LEAST ? LEAST : views);
+}
+
+} // namespace
+
+void battle::bring_people(CPU* c) {
+    if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
+    view_ours::give_views();
+    teams::begin_battle(c, setup::map(MATCH_SETUP));
+    teams::place_level_units(c);
+    items::lay_down_the_levels(c);
+    battle_place_vehicles(c);
+    rules::load_script(c);                           // what the level asks for
+}
+
+namespace {
+
+const u32 SONG_OF_LEVEL = ra(0x800BE808u);           // u8
+
+struct Song { const char* file; u32 number; };
+
+Song song_of_battle() {
+    const u32 map = setup::map(MATCH_SETUP);
+    if (own_sounds::has_song_of_map(map)) return {own_sounds::SONG_OF_MAP, map};
+    return {"TEAMBUDG", mem_read8(SONG_OF_LEVEL)};
+}
+
+void play_music(CPU* c) {
+    if (options::other_music(OPTIONS)) return;       // a second file of songs, which this disc does not have
+    const Song song = song_of_battle();
+    music::play(song.file, song.number, music::AGAIN_AND_AGAIN);
+}
+
+void start_the_clock() {
+    next_frame();
+    mem_write32(MATCH_STATE, PLAYING);
+    mem_write32(TURNS, 0);
+    constexpr s16 NO_TIME_LIMIT = -1;
+    const bool for_points = setup::points_limit(MATCH_SETUP) >= 0;
+    setup::steps_left.set(MATCH_SETUP, for_points ? NO_TIME_LIMIT : setup::time_limit(MATCH_SETUP));
+}
+
+void say_ready() {
+    buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
+    for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
+}
+
+// ---------------------------------------------------------------- the scenery
+const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
+
+void set_up_scenery() {
+    constexpr u32 MAPS_IN_RUINS[] = {4, 14, 22, 29, 30};
+    for (const u32 map : MAPS_IN_RUINS)
+        if (setup::map(MATCH_SETUP) == map) scenery_ours::ruin_bases();
+    if (setup::has(MATCH_SETUP, battle_trait::BALL)) scenery_ours::set_up_goals();
+}
+
+}  // namespace
+
+void battle::load(CPU* c) {
+    if (g_six) six_humans();                         // a battle of more than four: how many play
+    const loading::Load load(setup::map(MATCH_SETUP));
+    leave_the_menus();
+    begin_counting();
+    loading::go_on(20);
+    read_pictures();
+    {
+        const battle_storage::ForAWhile memory;
+        loading::go_on(20);
+        make_lists(c);
+    }
+    first_colours();
+    loading::go_on(20);
+    read_ground(c);
+    loading::go_on(20);
+    {
+        const battle_storage::ForAWhile memory;
+        make_ready(c);
+    }
+    loading::go_on(5);
+    read_level(c);
+    {
+        const battle_storage::ForAWhile memory;
+        read_minds();
+    }
+    loading::go_on(10);
+    read_models(c);
+    battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
+    count_teams();
+    begin_screen();
+    view_ours::clear_parts_of_screen();
+    view_ours::set_cameras_back();
+    view_ours::begin_first_view();
+    bring_people(c);
+    play_music(c);
+    start_the_clock();
+    say_ready();
+    motors_off();
+    for (u32 i = 0; i < BASE_SOUND_COUNT; i++) mem_write32(BASE_SOUNDS + 4 * i, 0);
+    set_up_scenery();
+    mem_write32(SONG_IS_CHOSEN, 0);
+    read_battle_pads();
+    look_at_new_ground();
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 battle_load(CPU* c) { battle::load(c); return 0; }                                        // ENG 800A4568
+void battle_people(CPU* c) { battle::bring_people(c); }                                       // ENG 800A4CEC

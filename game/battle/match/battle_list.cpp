@@ -1,0 +1,118 @@
+// battle_list.cpp - the battles there are to choose from: the game's maps (values/battles.txt) and the custom levels. It needs the
+// texts alone, not the game running: the launcher has the list from the run that makes
+// the maps' pictures too (launcher_files.h), so that a battle can be chosen before the game is started.
+#include "battle_list.h"
+#include "battle_setup.h"
+#include "game/console/psx.h"
+#include "game/data/battle_maps.h"
+#include "game/data/table_files.h"
+#include "shared/tbmap.h"
+#include <algorithm>
+
+namespace {
+
+const std::vector<BattleOffered>& battles_of_map(size_t map) {
+    static const std::vector<BattleOffered> NONE;
+    const table_texts::Battles& of_maps = table_files::battles();
+    const auto found = of_maps.find((u32)map);
+    return found == of_maps.end() ? NONE : found->second;
+}
+
+const BattleOffered* battle_of_type(const std::vector<BattleOffered>& battles, u32 record) {
+    for (const BattleOffered& battle : battles) if (battle.record == record) return &battle;
+    return nullptr;
+}
+
+// The rules of a level's own battle: those of the game's map it takes them from, or of the first map with that type
+const BattleOffered* battle_with_rules(const tbmap::Map& level, const tbmap::Battle& own) {
+    const u32 record = tbmap::type_of_mode(own.mode).record;
+    const size_t map = (size_t)(own.rules >= 0 ? own.rules : level.base);
+    if (const BattleOffered* battle = battle_of_type(battles_of_map(map), record)) return battle;
+    for (const auto& [other, battles] : table_files::battles())
+        if (const BattleOffered* battle = battle_of_type(battles, record)) return battle;
+    return nullptr;
+}
+
+// A custom level has battles of its own, or those of the map it stands in for: the types it wants, for as many teams as
+// it has bases
+std::vector<BattleOffered> battles_of_level(const tbmap::Map& level) {
+    std::vector<BattleOffered> battles;
+    for (const tbmap::Battle& own : level.battles)
+        if (const BattleOffered* rules = battle_with_rules(level, own)) battles.push_back({(u32)own.players, rules->record, rules->mission});
+    if (!level.battles.empty()) return battles;
+    const u32 bases = (u32)std::max(level.bases, 2);
+    for (const BattleOffered& of_base : battles_of_map((size_t)level.base))
+        if (!level.modes || (level.modes & tbmap::mode_of_record(of_base.record)))
+            battles.push_back({std::min(of_base.most_teams, bases), of_base.record, of_base.mission});
+    return battles;
+}
+
+// The port's own two maps, made from one of the disc's (Four Fords, The Great Flood), have its Death Match alone
+std::vector<BattleOffered> battles_of_made(u32 made_from) {
+    std::vector<BattleOffered> battles;
+    for (const BattleOffered& of_base : battles_of_map(made_from))
+        if (of_base.record == tbmap::type_of_mode(tbmap::DEATHMATCH).record) battles.push_back(of_base);
+    return battles;
+}
+
+// The name of a level goes in a line without what separates them there
+std::string in_a_line(const std::string& words) {
+    std::string out;
+    for (const char ch : words) out += ch == ' ' || ch == '|' || ch == '/' || ch == '\n' ? '_' : ch;
+    return out;
+}
+
+std::string joined(const std::vector<std::string>& parts, const char* between) {
+    std::string all;
+    for (const std::string& part : parts) all += (&part == &parts.front() ? "" : between) + part;
+    return all;
+}
+
+std::string map_line(u32 map, const std::vector<BattleOffered>& battles) {
+    std::vector<std::string> records;
+    for (const BattleOffered& battle : battles) records.push_back(std::to_string(battle.record) + "/" + std::to_string(battle.most_teams));
+    return std::to_string(map) + ":" + joined(records, ",") + ";";
+}
+
+// How long a battle lasts and what its crates give, as the launcher's rows say them: in English, it has them in its own languages
+const std::vector<std::string> LENGTHS = {"INFINITE", "SHORT", "MEDIUM", "LONG", "POINTS"};
+const std::vector<std::string> SETS_OF_TOYS = {
+    "WORLD1", "WORLD2", "WORLD3", "WORLD4", "WORLD5", "WORLD6", "WORLD7", "WORLD8", "FLAME", "LIGHTNING", "GRENADES1", "GRENADES2",
+    "HEAVY1", "HEAVY2", "ROCKET", "MISSILE", "SPECIAL", "FLYING1", "FLYING2", "FLYING3", "FLYING4", "STEALTH1", "STEALTH2", "SPACE", "BIKES",
+};
+
+// Those words, and what the lengths stand for
+std::string words_line() {
+    std::vector<std::string> seconds, points;
+    for (u32 i = 0; i < (u32)LENGTHS.size(); i++) seconds.push_back(std::to_string(battle_length_seconds(i)));
+    for (u32 type = 0; type < (u32)tbmap::BATTLE_TYPE_COUNT; type++) points.push_back(std::to_string(battle_points_to_win(type)));
+    return "TBTEXT 1 limits=" + joined(LENGTHS, "|") + " toys=" + joined(SETS_OF_TOYS, "|") + " seconds=" + joined(seconds, "|") +
+           " points=" + joined(points, "|");
+}
+
+}  // namespace
+
+std::vector<BattleOffered> battles_offered(u32 map) {
+    if (const tbmap::Map* level = battle_maps::custom_level(map)) return battles_of_level(*level);
+    if (const int made_from = battle_maps::made_from(map); made_from != battle_maps::NONE) return battles_of_made((u32)made_from);
+    return battles_of_map(map);
+}
+
+std::string battle_list_lines() {
+    constexpr u32 MAPS_MOST = 64;   // the launcher takes as many
+    std::string maps, names, most_buddies;
+    std::vector<std::string> armed;
+    for (u32 map = 0; map < MAPS_MOST; map++) {
+        const std::vector<BattleOffered> battles = battles_offered(map);
+        if (battles.empty()) continue;
+        maps += map_line(map, battles);
+        const tbmap::Map* level = battle_maps::custom_level(map);
+        if (!level) continue;
+        const std::string number = std::to_string(map);
+        names += number + "=" + in_a_line(level->name) + "/" + level->id + "|";
+        if (level->team_max) most_buddies += number + ":" + std::to_string(level->team_max) + ";";
+        if (!level->weapons.empty()) armed.push_back(number);
+    }
+    // the custom levels first: a map that has another number now is found by their names
+    return "TBPACKS 1 " + names + "\nTBMAPS 1 " + maps + "\n" + words_line() + "\nTBBUDDIES 1 " + most_buddies + "\nTBARMED 1 " + joined(armed, ",");
+}

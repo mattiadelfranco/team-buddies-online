@@ -1,0 +1,429 @@
+// vehicles_wheels.cpp - how a vehicle that moves begins and ends, its step, and its wheels.
+//
+// Such a vehicle is as many as six wheels, or points where it stands or hovers, held together by springs. What its driver
+// asks for ends up as a drive of each wheel and an angle it points at (each species' STEERS). Then forces act on each wheel:
+// gravity, what turns the whole vehicle, the drive, and what keeps a wheel from moving aside. The wheels move, the ground
+// stops them, and the vehicle's place and turn are found again from where they are.
+//
+// Up is negative, as everywhere in the game. A wheel's velocity is in 64ths of the map's unit.
+//
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/maths/calculations.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/maths/matrices.h"
+#include "vehicles.h"
+
+namespace vehicles_ours {
+using shots::along;
+using shots::copy_place;
+using shots::cosine;
+using shots::ONE;
+using shots::scaled;
+using shots::sine;
+using shots::Vector;
+using shots::vector_at;
+using shots::write_vector;
+
+namespace {
+
+const u32 GRAVITY = ra(0x800BE800u);              // what it adds to a velocity in a step
+const u32 MILLISECONDS = ra(0x800BDF9Cu);         // the battle's clock
+
+// ---- three numbers at a time, each kept to 16 bits as the game keeps them
+Vector plus(const Vector& a, const Vector& b) { return {(s16)(a.x + b.x), (s16)(a.y + b.y), (s16)(a.z + b.z)}; }
+Vector minus(const Vector& a, const Vector& b) { return {(s16)(a.x - b.x), (s16)(a.y - b.y), (s16)(a.z - b.z)}; }
+Vector way_between(const Vector& from, const Vector& to) {
+    return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
+}
+s32 length(const Vector& v) { return maths::square_root(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+// one of the three axes of a vehicle's model, as its turn has it: across it, down through it, along it
+enum Axis : u32 { ACROSS = 0, ALONG = 2 };
+Vector axis_of(u32 the_vehicle, Axis which) {
+    return {vehicle::turn(the_vehicle, which), vehicle::turn(the_vehicle, 3 + which), vehicle::turn(the_vehicle, 6 + which)};
+}
+Vector turned(u32 the_vehicle, const Vector& v) { return shots::turned(vehicle::turn, the_vehicle, v, {0, 0, 0}); }
+
+bool has_flag(u32 the_vehicle, u32 wheel, u16 flag) { return vehicle::wheel_flags(the_vehicle, wheel) & flag; }
+void set_flag(u32 the_vehicle, u32 wheel, u16 flag, bool on) {
+    const u16 flags = vehicle::wheel_flags(the_vehicle, wheel);
+    vehicle::wheel_flags.set(the_vehicle, wheel, on ? flags | flag : flags & ~flag);
+}
+
+// ---------------------------------------------------------------- the parts of make_moving()
+// how far each wheel is from each other in its model: the springs keep them so
+void measure_gaps(u32 the_vehicle, u32 type) {
+    const auto wheel = [type](u32 which) { return vector_at(vehicle_type::wheel_at(type, which)); };
+    for (u32 i = 0; i < vehicle::MOST_WHEELS; i++)
+        for (u32 j = 0; j < vehicle::MOST_WHEELS; j++)
+            vehicle::wheel_gap.set(the_vehicle, vehicle::MOST_WHEELS * i + j, (s16)length(way_between(wheel(j), wheel(i))));
+}
+
+void place_wheels(u32 the_vehicle, u32 type, const Vector& place) {
+    for (u32 wheel = 0; wheel < vehicle::MOST_WHEELS; wheel++) {
+        clear_position(vehicle::wheel_speed(the_vehicle, wheel));
+        write_vector(vehicle::wheel_place(the_vehicle, wheel), plus(place, vector_at(vehicle_type::wheel_at(type, wheel))));
+        vehicle::wheel_drive.set(the_vehicle, wheel, 0);
+        vehicle::wheel_angle.set(the_vehicle, wheel, 0);
+        vehicle::wheel_flags.set(the_vehicle, wheel, 0);
+    }
+}
+
+void stand_straight_and_still(u32 the_vehicle) {
+    for (const u32 at : {vehicle::force.at(the_vehicle, 0), the_vehicle + vehicle::ANGLES, the_vehicle + vehicle::VELOCITY,
+                         vehicle::spare_words.at(the_vehicle, 0), vehicle::turning_force.at(the_vehicle, 0),
+                         the_vehicle + vehicle::LEANS})
+        clear_position(at);
+    for (u32 i = 0; i < 9; i++) vehicle::turn.set(the_vehicle, i, i % 4 ? 0 : ONE);
+}
+
+void make_box(u32 the_vehicle, u32 type) {
+    const u32 its_body = the_vehicle + vehicle::BODY;
+    body::shape.set(its_body, body::BOX);
+    give_box(its_body, shots::get(vehicle_type::box, type));
+    physics::set_offset(its_body, type + vehicle_type::BOX_MIDDLE);
+    body::thing.set(its_body, the_vehicle);
+    physics::body_follows_turned(the_vehicle, vector_at(the_vehicle + vehicle::ANGLES));
+}
+
+// a gun that shoots one by one pushes the vehicle back the most
+void set_kick(u32 the_vehicle) {
+    constexpr u16 ONE_SHOT = 680, FOUR_SHOTS = 520;
+    const u32 gun = vehicle::weapon(the_vehicle), burst = gun ? weapon_type::burst(weapon::type(gun)) : 0;
+    if (burst == 1) vehicle::kick.set(the_vehicle, ONE_SHOT);
+    if (burst == 4) vehicle::kick.set(the_vehicle, FOUR_SHOTS);
+}
+
+// ---------------------------------------------------------------- the parts of step_moving()
+void work_the_engine(u32 the_vehicle) {
+    const s32 going = vehicle::driving_speed(the_vehicle), fastest = vehicle_type::speed(vehicle::type(the_vehicle));
+    const s16 effort = (s16)((going < 0 ? -going : going) * 64 / fastest);
+    vehicle::engine_effort.set(the_vehicle, effort > ONE ? ONE : effort);
+}
+
+void see_if_it_stands(u32 the_vehicle) {
+    bool stands = false;
+    for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) stands |= has_flag(the_vehicle, wheel, vehicle::ON_GROUND);
+    const u16 flags = vehicle::flags(the_vehicle);
+    vehicle::flags.set(the_vehicle, stands ? flags | vehicle::STANDS : flags & ~vehicle::STANDS);
+    vehicle::grounded_steps.set(the_vehicle, stands ? vehicle::grounded_steps(the_vehicle) + 1 : 0);
+}
+
+// What its driver's buttons ask of it. The stick counts only when it is pushed all the way.
+// An aeroplane has no other way to go than its button, and a helicopter in the air none but its stick
+void read_controls(u32 the_vehicle) {
+    constexpr s32 ALL_THE_WAY = 126;
+    const u32 driver = vehicle::driver(the_vehicle);
+    vehicle::controls.set(the_vehicle, 0);
+    if (!driver) return;
+    const u16 held = unit::buttons_held(driver);
+    if (held & unit::LOOK_ABOUT) return;
+    const s32 aside = unit::pad_x(driver), ahead = unit::pad_z(driver), species = vehicle::species(the_vehicle);
+    u32 asked = 0;
+    if (held & unit::DRIVE_BUTTON) asked |= vehicle::GO;
+    if (ahead > ALL_THE_WAY) asked |= vehicle::PAD_AHEAD;
+    if (ahead < -ALL_THE_WAY) asked |= vehicle::PAD_BACK;
+    if (aside < -ALL_THE_WAY) asked |= vehicle::PAD_LEFT;
+    if (aside > ALL_THE_WAY) asked |= vehicle::PAD_RIGHT;
+    if (held & unit::KEEP_FACING) asked |= vehicle::HAND_BRAKE;
+    const bool pad_ahead = asked & vehicle::PAD_AHEAD;
+    if (species == vehicle::HELICOPTER) {
+        if (unit::buttons_pressed(driver) & unit::DRIVE_BUTTON) asked |= vehicle::TAKE_OFF;
+        if (vehicle::wheels_down(the_vehicle)) asked = pad_ahead ? asked | vehicle::GO : asked & ~vehicle::GO;
+    } else if (species != vehicle::PLANE && pad_ahead) {
+        asked |= vehicle::GO;
+    }
+    if (asked & vehicle::PAD_BACK) asked |= vehicle::GO_BACK;
+    vehicle::controls.set(the_vehicle, asked);
+}
+
+// the height of the lower side of its body
+u16 lower_side_of(u32 its_body) {
+    const u16 middle = (u16)body::y(its_body);
+    switch (body::shape(its_body)) {
+    case body::BALL: return (u16)(middle + body::radius(its_body));
+    case body::PILLAR: return (u16)(middle + (body::pillar_height(its_body) >> 1));
+    case body::BOX: return (u16)(middle + (body::box_height(its_body) >> 1));
+    case body::NONE: return middle;
+    default: return 0;
+    }
+}
+
+void remember_last_step(u32 the_vehicle) {
+    for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++)
+        copy_place(vehicle::wheel_last_place(the_vehicle, wheel), vehicle::wheel_place(the_vehicle, wheel));
+    copy_place(the_vehicle + vehicle::LAST_PLACE, the_vehicle + vehicle::POSITION);
+    vehicle::lowest.set(the_vehicle, lower_side_of(the_vehicle + vehicle::BODY));
+}
+
+void move(CPU* c, u32 the_vehicle) {
+    if (!vehicle::moves(the_vehicle)) return;
+    const MovingVehicle& its_type = type_of_moving_vehicle(the_vehicle);
+    const auto is_on_map = [the_vehicle] { return !vehicle::off_map(the_vehicle); };
+    remember_last_step(the_vehicle);
+    if (vehicle::flags(the_vehicle) & vehicle::TIMED) vehicle::controls.set(the_vehicle, 0);
+    its_type.steer(c, the_vehicle);
+    move_wheels(c, the_vehicle);
+    if (is_on_map()) its_type.stay_on_ground(the_vehicle);
+    its_type.stay_on_map(c, the_vehicle);
+    find_turn(c, the_vehicle);
+    if (is_on_map()) stay_off_things(c, the_vehicle);
+    trail_of_wheels(c, the_vehicle);
+    its_type.find_turning_radius(the_vehicle);
+    write_vector(the_vehicle + vehicle::POSITION, shots::turned(vehicle::turn, the_vehicle, shots::get(vehicle::from_middle, the_vehicle),
+                                                                shots::get(vehicle::middle, the_vehicle)));
+}
+
+void note_its_square(CPU* c, u32 the_vehicle) {
+    if (!vehicle::off_map(the_vehicle)) {
+        physics::change_sector(c, the_vehicle);
+        return;
+    }
+    physics::change_to_nearest_sector(c, the_vehicle);
+    for (u32 seat = 0; seat < vehicle::MOST_SEATS; seat++)
+        if (const u32 rider = vehicle::seats(the_vehicle, seat)) physics::change_to_nearest_sector(c, rider);
+}
+
+// ---------------------------------------------------------------- the parts of move_wheels()
+// One that leans too far is pushed back
+void straighten(u32 the_vehicle) {
+    constexpr s32 TOO_FAR = 700, BACK_BY = 200;
+    const auto against = [](s32 lean) { return lean > TOO_FAR ? -BACK_BY : lean < -TOO_FAR ? BACK_BY : 0; };
+    const Fields<s16>& turning = vehicle::turning_force;
+    turning.set(the_vehicle, 2, (s16)(turning(the_vehicle, 2) + against(vehicle::lean_aside(the_vehicle))));
+    turning.set(the_vehicle, 0, (s16)(turning(the_vehicle, 0) + against(vehicle::lean_forwards(the_vehicle))));
+}
+
+// The force that turning the whole vehicle around an axis is for one of its wheels
+Vector force_of_turn(const Vector& axis, const Vector& from_middle, s32 strength) {
+    const Vector way = square_to_both(axis, from_middle);
+    return {way.x * strength >> 6, way.y * strength >> 6, way.z * strength >> 6};
+}
+
+// all that moves a wheel wherever it is
+Vector force_everywhere(u32 the_vehicle, const Vector& place) {
+    constexpr Vector UPRIGHT = {0, ONE, 0};
+    const Vector from_middle = minus(place, shots::get(vehicle::middle, the_vehicle));
+    const s32 facing = vehicle::facing(the_vehicle);
+    Vector force = shots::get(vehicle::force, the_vehicle);
+    const auto turn_around = [&](const Vector& axis, s32 strength) {
+        if (strength) force = plus(force, force_of_turn(axis, from_middle, strength));
+    };
+    turn_around(UPRIGHT, vehicle::turning_force(the_vehicle, 1));
+    turn_around(axis_of(the_vehicle, ACROSS), vehicle::turning_force(the_vehicle, 0));
+    turn_around(axis_of(the_vehicle, ALONG), vehicle::turning_force(the_vehicle, 2));
+    turn_around({cosine(facing), 0, -sine(facing)}, vehicle::tipping_force(the_vehicle));
+    return force;
+}
+
+// Whether it slides after moving aside so fast. The back wheels do too when the driver pulls the hand brake
+bool slides_now(u32 the_vehicle, u32 wheel, s32 aside) {
+    const s32 fast = aside < 0 ? -aside : aside;
+    const u32 species = vehicle::species(the_vehicle);
+    if ((species == vehicle::FOUR_WHEELS || species == vehicle::TWO_WHEELS) && vehicle::controls(the_vehicle) & vehicle::HAND_BRAKE &&
+        vector_at(vehicle_type::wheel_at(vehicle::type(the_vehicle), wheel)).z < 0)
+        set_flag(the_vehicle, wheel, vehicle::SLIDES, true);
+    if (has_flag(the_vehicle, wheel, vehicle::SLIDES)) {
+        if (fast <= vehicle::slides_until(the_vehicle)) set_flag(the_vehicle, wheel, vehicle::SLIDES, false);
+        return true;
+    }
+    if (fast < vehicle::slides_from(the_vehicle)) return false;
+    set_flag(the_vehicle, wheel, vehicle::SLIDES, true);
+    return false;
+}
+
+// the drive along the way the wheel points; uphill the engine makes up for the slope
+s32 drive_of(u32 the_vehicle, u32 wheel, const Vector& ahead) {
+    const s32 drive = vehicle::wheel_drive(the_vehicle, wheel);
+    const bool helps = drive * ahead.y < 0 && vehicle::controls(the_vehicle) & (vehicle::GO | vehicle::GO_BACK);
+    return helps ? (s16)(drive - ((s32)mem_read32(GRAVITY) * ahead.y >> 12)) : drive;
+}
+
+void throw_up_dust(CPU* c, u32 place) {
+    constexpr u32 DUST = 16;
+    if (mem_read32(BATTLE_CLOCK) & 1) effect_over(c, DUST, place);
+}
+
+// what the ground adds to that for a wheel that is on it
+Vector force_on_ground(CPU* c, u32 the_vehicle, u32 wheel, const Vector& place, Vector force) {
+    const Vector normal = terrain::direction_at(place.x, place.z);
+    const s32 points_at = vehicle::wheel_angle(the_vehicle, wheel);
+    const Vector ahead = turned(the_vehicle, {sine(points_at), 0, cosine(points_at)}), aside = square_to_both(normal, ahead);
+    const s32 moves_aside = (s16)along(vector_at(vehicle::wheel_speed(the_vehicle, wheel)), aside);
+    const s32 grip = slides_now(the_vehicle, wheel, moves_aside) ? vehicle::grip_sliding(the_vehicle) : vehicle::grip(the_vehicle);
+    force = plus(force, scaled(aside, (s16)-(s16)(moves_aside * grip >> 12)));
+
+    const u16 lost = vehicle::species(the_vehicle) == vehicle::PLANE ? vehicle::SLIDES : vehicle::SLIDES | vehicle::ON_STEEP;
+    if (has_flag(the_vehicle, wheel, lost)) {
+        throw_up_dust(c, vehicle::wheel_place(the_vehicle, wheel));
+        return force;
+    }
+    return plus(force, scaled(ahead, drive_of(the_vehicle, wheel, ahead)));
+}
+
+// Springs between every two wheels, which also slow them down as they come closer or part
+void pull_together(u32 the_vehicle, Vector (&forces)[vehicle::MOST_WHEELS], u32 wheels) {
+    constexpr s32 STRENGTH = 16, SLOWS_BY = 25;          // of a unit of length; of 256
+    const auto place = [the_vehicle](u32 wheel) { return vector_at(vehicle::wheel_place(the_vehicle, wheel)); };
+    const auto speed = [the_vehicle](u32 wheel) { return vector_at(vehicle::wheel_speed(the_vehicle, wheel)); };
+    for (u32 i = 0; i + 1 < wheels; i++)
+        for (u32 j = i + 1; j < wheels; j++) {
+            const Vector way = minus(place(i), place(j)), direction = maths::with_length_one(way);
+            const s32 too_long = length(way) - vehicle::wheel_gap(the_vehicle, vehicle::MOST_WHEELS * i + j);
+            const s32 parting = (s16)along(minus(speed(i), speed(j)), direction);
+            const s16 pull = (s16)((s16)(-too_long * STRENGTH) - (parting * SLOWS_BY >> 8));
+            forces[i] = plus(forces[i], scaled(direction, pull));
+            forces[j] = plus(forces[j], scaled(direction, (s16)-pull));
+        }
+}
+
+// ---------------------------------------------------------------- the parts of stay_on_ground()
+// What is left of the velocity of a wheel that has come into the ground, `into` it so fast. One that walks stops dead
+// where it can stand
+Vector stopped_by_ground(u32 the_vehicle, u32 wheel, const Vector& place, const Vector& speed, const Vector& normal, s32 into) {
+    const u32 species = vehicle::species(the_vehicle);
+    const bool steep = terrain::is_too_steep(place.x, place.z), walks = species == vehicle::WALKER || species == vehicle::BOSS;
+    set_flag(the_vehicle, wheel, vehicle::ON_STEEP, steep);
+    if (steep) vehicle::last_on_slope.set(the_vehicle, mem_read32(MILLISECONDS));
+    if (walks && !steep) return {speed.x, 0, speed.z};
+    return plus(speed, scaled(normal, (s16)-into));
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------ how it begins and ends
+// Makes a vehicle that moves, on its wheels and at rest.
+u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place) {
+    constexpr s16 HOLDS = 3000, HOLDS_SLIDING = 800, SLIDES_FROM = 4000, SLIDES_UNTIL = 300;
+    make(c, the_vehicle, number, place);
+    const u32 type = vehicle::type(the_vehicle), wheels = vehicle_type::wheels(type);
+    vehicle::routines.set(the_vehicle, ANY_MOVING.mark);
+    vehicle::wheels.set(the_vehicle, (u16)wheels);
+    vehicle::share_of_wheel.set(the_vehicle, (u16)(ONE / wheels));
+    vehicle::wheels_down.set(the_vehicle, (u16)wheels);
+    measure_gaps(the_vehicle, type);
+    place_wheels(the_vehicle, type, vector_at(place));
+    stand_straight_and_still(the_vehicle);
+    copy_place(vehicle::middle.at(the_vehicle, 0), place);
+    write_vector(vehicle::from_middle.at(the_vehicle, 0), {0, 0, 0});
+    vehicle::moves.set(the_vehicle, vehicle::JUST_WOKEN);
+    vehicle::driving_speed.set(the_vehicle, 0);
+    vehicle::off_map.set(the_vehicle, 0);
+    vehicle::tipping_force.set(the_vehicle, 0);
+    make_box(the_vehicle, type);
+    vehicle::grip.set(the_vehicle, HOLDS);
+    vehicle::grip_sliding.set(the_vehicle, HOLDS_SLIDING);
+    vehicle::slides_from.set(the_vehicle, SLIDES_FROM);
+    vehicle::slides_until.set(the_vehicle, SLIDES_UNTIL);
+    set_kick(the_vehicle);
+    return the_vehicle;
+}
+
+void face(u32 the_vehicle, u16 angle) {
+    const u32 type = vehicle::type(the_vehicle);
+    thing::facing.set(the_vehicle, angle);
+    if (vehicle_type::species(type) == vehicle::TURRET) return;
+    const Vector place = vector_at(the_vehicle + vehicle::POSITION);
+    for (u32 wheel = 0; wheel < vehicle_type::wheels(type); wheel++) {
+        const Vector in_model = shots::turned_around(vector_at(vehicle_type::wheel_at(type, wheel)), angle);
+        write_vector(vehicle::wheel_place(the_vehicle, wheel), plus(place, in_model));
+    }
+}
+
+// ------------------------------------------------------------------ its step
+bool step_moving(CPU* c, u32 the_vehicle) {
+    if (!step(c, the_vehicle)) return false;
+    work_the_engine(the_vehicle);
+    see_if_it_stands(the_vehicle);
+    read_controls(the_vehicle);
+    fall_asleep(the_vehicle);
+    untangle(the_vehicle);
+    move(c, the_vehicle);
+    place_seats(the_vehicle);
+    type_of_moving_vehicle(the_vehicle).place_parts(c, the_vehicle);
+    place_riders(the_vehicle);
+    type_of_moving_vehicle(the_vehicle).turn_gun(the_vehicle);
+    step_gun(the_vehicle);
+    step_sounds(c, the_vehicle);
+    note_its_square(c, the_vehicle);
+    return true;
+}
+
+// What its gunner aims with is turned as the vehicle is, and if that weapon turns on its mount also to where
+// the gunner looks.
+void turn_gun(u32 the_vehicle) {
+    const u32 type = vehicle::type(the_vehicle), manned = vehicle::weapon_manned(the_vehicle);
+    const bool turns = (manned == vehicle::weapon(the_vehicle) && vehicle_type::weapon_turns(type)) ||
+                       (manned == vehicle::second_weapon(the_vehicle) && vehicle_type::second_weapon_turns(type));
+    const Fields<s16>& gun = vehicle::body_turn;
+    if (turns) {
+        maths::write_matrix(gun.at(the_vehicle, 0), maths::turning_y_last({0, (s16)vehicle::weapon_facing(the_vehicle), 0}));
+        for (u32 column = 0; column < 3; column++) {
+            const Vector now = turned(the_vehicle, {gun(the_vehicle, column), gun(the_vehicle, 3 + column), gun(the_vehicle, 6 + column)});
+            gun.set(the_vehicle, column, (s16)now.x);
+            gun.set(the_vehicle, 3 + column, (s16)now.y);
+            gun.set(the_vehicle, 6 + column, (s16)now.z);
+        }
+    } else {
+        for (u32 i = 0; i < 9; i++) gun.set(the_vehicle, i, vehicle::turn(the_vehicle, i));
+    }
+    for (u32 i = 0; i < 9; i++) vehicle::aim_tilt.set(the_vehicle, i, i % 4 ? 0 : ONE);
+}
+
+// ------------------------------------------------------------------ its wheels
+// What acts on each wheel, and how far that takes it.
+void move_wheels(CPU* c, u32 the_vehicle) {
+    const u32 species = vehicle::species(the_vehicle), wheels = vehicle::wheels(the_vehicle);
+    const bool flies = species == vehicle::PLANE && !vehicle::wheels_down(the_vehicle);
+    if (!flies) straighten(the_vehicle);
+    if (species != vehicle::SAUCER) vehicle::force.set(the_vehicle, 1, (s16)(vehicle::force(the_vehicle, 1) + mem_read16(GRAVITY)));
+
+    Vector forces[vehicle::MOST_WHEELS];
+    for (u32 wheel = 0; wheel < wheels; wheel++) {
+        const Vector place = vector_at(vehicle::wheel_place(the_vehicle, wheel));
+        forces[wheel] = force_everywhere(the_vehicle, place);
+        if (has_flag(the_vehicle, wheel, vehicle::ON_GROUND)) forces[wheel] = force_on_ground(c, the_vehicle, wheel, place, forces[wheel]);
+    }
+    pull_together(the_vehicle, forces, wheels);
+
+    clear_position(vehicle::force.at(the_vehicle, 0));
+    clear_position(vehicle::turning_force.at(the_vehicle, 0));
+    vehicle::tipping_force.set(the_vehicle, 0);
+    for (u32 wheel = 0; wheel < wheels; wheel++) {
+        const u32 its_speed = vehicle::wheel_speed(the_vehicle, wheel), its_place = vehicle::wheel_place(the_vehicle, wheel);
+        const Vector speed = plus(vector_at(its_speed), forces[wheel]);
+        write_vector(its_speed, speed);
+        write_vector(its_place, plus(vector_at(its_place), {speed.x >> 6, speed.y >> 6, speed.z >> 6}));
+    }
+}
+
+void before_steps(u32 the_vehicle) { vehicle::word_776.set(the_vehicle, 0); }
+
+// A wheel that is under the ground comes back up to it, and does not go deeper.
+void stay_on_ground(u32 the_vehicle) {
+    vehicle::wheels_down.set(the_vehicle, 0);
+    for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {
+        const u32 its_place = vehicle::wheel_place(the_vehicle, wheel), its_speed = vehicle::wheel_speed(the_vehicle, wheel);
+        const Vector place = vector_at(its_place), speed = vector_at(its_speed);
+        const s32 deep = place.y - terrain::height_at(place.x, place.z);
+        set_flag(the_vehicle, wheel, vehicle::ON_GROUND, deep > 0);
+        if (deep <= 0) continue;
+        vehicle::wheels_down.set(the_vehicle, vehicle::wheels_down(the_vehicle) + 1);
+        const Vector normal = terrain::direction_at(place.x, place.z);
+        const s32 into = along(speed, normal);
+        if (into < 0) write_vector(its_speed, stopped_by_ground(the_vehicle, wheel, place, speed, normal, into));
+        write_vector(its_place, plus(place, scaled(normal, (s16)-(s16)(deep * normal.y >> 12))));
+    }
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 make_moving(CPU* c) { return make_moving(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800F75DC
+void end_moving(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }         // GAME 800F77F8
+u32 step_moving(CPU* c) { return step_moving(c, c->r[4]); }                       // GAME 800F784C
+void turn_gun(CPU* c) { turn_gun(c->r[4]); }                                      // GAME 800F7E60
+void move_wheels(CPU* c) { move_wheels(c, c->r[4]); }                             // GAME 800F8190
+void stay_on_ground(CPU* c) { stay_on_ground(c->r[4]); }                          // GAME 800F8C48
+void before_steps(CPU* c) { before_steps(c->r[4]); }                              // GAME 800FB28C
+
+}  // namespace vehicles_ours
