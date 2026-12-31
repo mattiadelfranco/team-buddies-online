@@ -8,6 +8,10 @@
   button does it, the X closes the advice for that room. It is measured again when somebody comes or goes. Online: every player needs
   this version.
 
+### Fixed
+- **With a ping of about 300 ms or more, your own moves no longer come late with the referee on.** The game took the time it spends
+  putting the others' moves right for a wait, and never got far enough ahead of the match server for your moves to be there in time.
+
 ## 0.20.0-beta4 - 2026-12-31
 
 ### Added

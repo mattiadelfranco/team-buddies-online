@@ -5042,22 +5042,27 @@ static void steps_fixed_point() {
     if (!s_steps.is_on()) steps_begin();
     const u64 began = now_us();
     bool goes_on = true;
-    const WaitEnd wait = wait_for_server([&] { return !(goes_on = settle_steps()) || !s_steps.must_wait(); });
+    bool waited = false;                // for the server's word: playing steps again takes long too, and is no wait
+    const WaitEnd wait = wait_for_server([&] {
+        goes_on = settle_steps();
+        if (!goes_on || !s_steps.must_wait()) return true;
+        waited = true;
+        return false;
+    });
     if (wait == SEAT_IS_LOST) {         // the others' match first
         netplay_fixed_point(false);
         return;
     }
     if (wait == SESSION_ENDED || !goes_on) return;
-    const u64 waited = now_us() - began;
-    s_ref.wait_us += waited;
-    s_ref.wait_max_us = std::max(s_ref.wait_max_us, waited);
+    const u64 took = now_us() - began;
+    s_ref.wait_us += took;
+    s_ref.wait_max_us = std::max(s_ref.wait_max_us, took);
     test_desync();
     const NetInput own = take_own_pad();
     s_steps.play(rollback_pad(own));
     note_own_pad(own);
     ref_send(false);
-    constexpr u64 A_WAIT_US = 1000;
-    set_pace(waited > A_WAIT_US);
+    set_pace(waited);
     show_title();
     steps_log();
 }
