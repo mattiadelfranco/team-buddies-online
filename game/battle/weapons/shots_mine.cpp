@@ -69,6 +69,7 @@ bool is_trodden_on(CPU* c, u32 mine) {
 bool lie(CPU* c, u32 mine) {
     constexpr u16 MOST_STEPS = 0xFFFF;             // after 43 minutes it counts no further
     if (shot::steps_lain(mine) < MOST_STEPS) shot::steps_lain.set(mine, (u16)(shot::steps_lain(mine) + 1));
+    set_reach(mine, weapon_numbers().mine_tread);
     if (!is_armed(mine) || !is_trodden_on(c, mine)) return true;
     explode(c, mine);
     return false;
@@ -85,10 +86,7 @@ bool is_armed(u32 mine) { return shot::steps_lain(mine) > weapon_numbers().mine_
 
 // A step of a mine. What it lies on may still go, the crate under it or the ground, in a crater: then it falls again.
 bool step_mine(CPU* c, u32 mine) {
-    if (!shot::age(mine)) {
-        remember_side(c, mine);
-        set_reach(mine, weapon_numbers().mine_tread);
-    }
+    if (!shot::age(mine)) remember_side(c, mine);
     if (time_is_up(mine)) {
         effects::show_at(c, effects::SMOKE_SEEN, shot::place.at(mine, 0), 0);
         return false;
@@ -96,6 +94,7 @@ bool step_mine(CPU* c, u32 mine) {
     if (is_on_ground(mine)) {
         settle_on_ground(mine);
     } else {
+        set_reach(mine, weapon_numbers().mine_size);
         if (!step(c, mine)) return false;
         if (!came_to_rest(mine)) return true;
     }

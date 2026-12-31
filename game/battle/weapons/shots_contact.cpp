@@ -168,10 +168,18 @@ s32 top_of(u32 the_body) {
     }
 }
 
+// It walks or drives, or is carried by who does
+bool goes_about(CPU* c, u32 one) {
+    const u32 kind = kind_of_thing(c, one);
+    return kind == KIND_UNIT || kind == KIND_VEHICLE || (kind == KIND_CRATE && crate::state(one) & crate::CARRIED);
+}
+
 // What a shot goes through: for its first steps who fired it and what that had locked on, and always the vehicle its
-// owner sits in
+// owner sits in. A mine goes through what will not stay where it is: it is to lie on the ground, not on
+// somebody's head.
 bool goes_through(CPU* c, u32 the_shot, u32 one) {
     constexpr u32 JUST_FIRED = 26;                 // steps
+    if (shot_type::kind(shot::type(the_shot)) == shot_type::MINE && goes_about(c, one)) return true;
     const u32 who = shot::owner(the_shot);
     if ((one == who || one == shot::spares(the_shot)) && shot::age(the_shot) < JUST_FIRED) return true;
     return who && kind_of_thing(c, who) == KIND_UNIT && kind_of_thing(c, one) == KIND_VEHICLE && unit::vehicle(who) == one;
