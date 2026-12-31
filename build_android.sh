@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the battles as an Android app, a trial: one battle on the phone, with a controller. No launcher, no touch controls.
+# Builds the battles as an Android app, a trial: one battle on the phone, with the controller drawn on its screen or a real one. No launcher.
 #   ./build_android.sh            the package for phones (arm64-v8a)
 #   ABI=x86_64 ./build_android.sh the one for the emulator
 # Needs: ANDROID_HOME, an Android SDK with platforms;android-35, ndk;28.2.13676358 and cmake;3.22.1; SDL3_SOURCE, the sources

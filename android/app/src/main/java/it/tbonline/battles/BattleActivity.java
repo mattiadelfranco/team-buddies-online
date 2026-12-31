@@ -4,7 +4,7 @@ import android.util.Log;
 import java.io.IOException;
 import org.libsdl.app.SDLActivity;
 
-/** One battle on this phone, played with a controller; when it is over the same one begins again. */
+/** One battle on this phone, played on its screen or with a controller; when it is over the same one begins again. */
 public class BattleActivity extends SDLActivity {
     /** The rules nest calls deeply: as much as main.cpp's raise_stack_limit asks for on the other systems. */
     private static final long GAME_STACK_BYTES = 64L << 20;

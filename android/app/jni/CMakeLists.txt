@@ -16,6 +16,11 @@ if(FAILED)
 endif()
 string(REPLACE "\n" ";" SOURCES "${SOURCES}")
 list(TRANSFORM SOURCES PREPEND "${ROOT}/")
+# a file that comes or goes changes its folder: the list is asked again
+set(FOLDERS ${SOURCES})
+list(TRANSFORM FOLDERS REPLACE "/[^/]*$" "")
+list(REMOVE_DUPLICATES FOLDERS)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FOLDERS})
 
 add_library(main SHARED ${SOURCES})
 target_compile_features(main PRIVATE cxx_std_17)
