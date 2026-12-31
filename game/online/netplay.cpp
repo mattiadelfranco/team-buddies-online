@@ -103,6 +103,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "shared/battle_places.h"
 #include "chat.h"
 #include "online_battle.h"
+#include "referee_advice.h"
 #include "pack_bytes.h"
 #include "snapshot.h"
 #include "game/menus/waiting_screen.h"
@@ -405,7 +406,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 180: one red crate of a set can build anything, not only a weapon: Buddies that begin with its weapon then have the one of the
 //     battle without the set (weapon_set_first_weapon)
 //     crates that give a Buddy no team can have, the Frozen Scientist, give a plain one (species_new.cpp): the battle stopped
-const u16 PROTO = 180; // 4: the frames of a load take no input (netplay_sync);
+// 181: a player says how far the match server is from it (Ready.rtt_server), for the host's advice on the referee
+const u16 PROTO = 181; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -455,6 +457,7 @@ struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; ch
 struct Welcome { Hdr h; u16 proto; u8 widescreen; u32 t_echo; u8 slot; u8 analog; BattleOptions battle; };
 // same: tbm::SameFlags, with about when the game or the disc differs (else about is 0)
 struct Reject { Hdr h; char reason[120]; u8 same; tbm::About about; };
+// rtt_server: this client's round trip to the match server in ms, NO_RTT = not known
 // delay: the client's --delay (0 = automatic); direct: bit j = player j answered its punches;
 // rtt: best round trips in ms to the host and to each player (NO_RTT = none). rev in all three: the room's revision
 // (up by one whenever a player comes, goes or moves up): the host counts a READY, and a client takes START, only
@@ -463,7 +466,7 @@ struct Reject { Hdr h; char reason[120]; u8 same; tbm::About about; };
 // wset: the host's weapon set (Lobby) that this client has, 0 none
 // moves: the host's animations that count in the rules (Lobby) that this client has, 0 none
 struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset;
-             u64 look; u32 look_bytes; u64 looks; u64 moves; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
+             u64 look; u32 look_bytes; u64 looks; u64 moves; u16 rtt_server; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
@@ -920,6 +923,8 @@ struct Match {
     int abouts;
     u32 id;                // this game's id between the players (Hello.id), for IDENT
     u32 last_ident;
+    u32 last_ping;         // PING, in the waiting room
+    u16 rtt = NO_RTT;      // the least round trip to the server so far, ms (NO_RTT: none yet)
     u32 last_battle;       // BATTLE
     int pass_n;            // which pass the last IDENT carried (s_pass_n)
     tbm::Names names;      // who plays, as the server knows it (h.type 0: it did not say)
@@ -1077,9 +1082,24 @@ bool mm_named(u32 id, char (&name)[NAME_BYTES]) {
         }
     return false;
 }
+// How far the server is, for the advice on the referee (referee_advice.h). The token is the time, made unlike others' by the ticket
+void mm_ping() {
+    tbm::Ping p;
+    mm_hdr(p, tbm::T_PING);
+    p.token = s_mm.ticket ^ now_ms();
+    mm_raw(&p, sizeof p);
+}
+void mm_pong(const u8* buf) {
+    tbm::Ping p;
+    memcpy(&p, buf, sizeof p);
+    const u64 rtt = (u32)(now_ms() - (u32)(p.token ^ s_mm.ticket));
+    if ((p.token ^ s_mm.ticket) >> 32 == 0 && rtt < s_mm.rtt) s_mm.rtt = (u16)rtt;
+}
+
 void mm_packet(const u8* buf, int n) {
     tbm::Header h;
     memcpy(&h, buf, sizeof h);
+    if (h.type == tbm::T_PONG && n == (int)sizeof(tbm::Ping)) { mm_pong(buf); return; }
     u64 ticket = 0;
     if (n >= (int)(sizeof h + 8)) memcpy(&ticket, buf + sizeof h, 8);
     if (h.version != tbm::VERSION || ticket != s_mm.ticket) return;
@@ -1473,6 +1493,7 @@ void mm_tick(bool lobby) {
         mm_ident();
         s_mm.last_ident = now;
     }
+    if (lobby && now - s_mm.last_ping >= 1000) { mm_ping(); s_mm.last_ping = now; }
     // everyone binds at once, so any pair can fall back to the relay; then every 15 s as a keep-alive
     if ((lobby || s_mm.relayed) && now - s_mm.last_bind >= (s_mm.bound ? 15000u : 500u)) {
         mm_member(tbm::T_RELAY_BIND);
@@ -1721,6 +1742,41 @@ struct Client {
     char name[NAME_BYTES]; // its nickname, from its HELLO
 };
 
+// How two clients reach each other in a match without the referee, as their READYs say: the round trip in ms
+struct Way { bool direct; u32 rtt; };
+u32 rtt_to_host(const Client& c) { return c.r.rtt_host == NO_RTT ? 200 : c.r.rtt_host; }
+Way way_between(const Client* cl, int a, int b) {
+    const u32 through_host = rtt_to_host(cl[a]) + rtt_to_host(cl[b]);
+    if (!((cl[a].r.direct >> b) & 1) || !((cl[b].r.direct >> a) & 1))
+        return {false, through_host + (u32)(2 * FRAME_MS)}; // plus up to two frames until the host forwards
+    const u32 x = cl[a].r.rtt[b], y = cl[b].r.rtt[a];
+    const u32 rtt = x == NO_RTT ? y : y == NO_RTT ? x : std::max(x, y);
+    return {true, rtt == NO_RTT ? through_host : rtt};
+}
+u32 slowest_way(const Client* cl, int players) { // the host's own to each client too
+    u32 worst = 0;
+    for (int a = 1; a < players; a++) {
+        worst = std::max(worst, rtt_to_host(cl[a]));
+        for (int b = a + 1; b < players; b++) worst = std::max(worst, way_between(cl, a, b).rtt);
+    }
+    return worst;
+}
+// Nothing until everyone has measured everyone in the room as it is now. since: when it became so (ms)
+RefereeAdvice advice_on_referee(const Client* cl, int players, u16 rev, u32 since) {
+    if (!s_mm.on || players < 2 || s_mm.rtt == NO_RTT) return {};
+    u32 to_server = s_mm.rtt;
+    bool all_direct = true;
+    for (int a = 1; a < players; a++) {
+        const Ready& r = cl[a].r;
+        if (!cl[a].ready || r.rev != rev || r.rtt_host == NO_RTT || r.rtt_server == NO_RTT) return {};
+        to_server = std::max<u32>(to_server, r.rtt_server);
+        for (int b = a + 1; b < players; b++) all_direct = all_direct && way_between(cl, a, b).direct;
+    }
+    if (!all_direct && now_ms() - since < DIRECT_WAIT) return {}; // they may still find each other
+    const int delay = std::min(delay_for_rtt(slowest_way(cl, players)), MAX_DELAY);
+    return referee_advice::advise(to_server, (u32)(delay * FRAME_MS));
+}
+
 void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     Welcome w;
     init_hdr(w, P_WELCOME);
@@ -1855,6 +1911,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
     BuddyShare looks(g_renderer->hd());
     u64 look[MAX_PLAYERS] = {};       // those that are here, for the Lobby
     u32 look_bytes[MAX_PLAYERS] = {};
+    u32 room_since = 0;               // when the room became as it is now (ms)
+    u16 seen_rev = 0;                 // ... and its revision then
     // the host's animations that count in the rules
     const std::vector<u8>& moves_file = buddy_rules_file();
     const u64 moves = moves_file.empty() ? 0 : buddy_pack_hash_of(moves_file);
@@ -1892,6 +1950,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             can_start = can_start && computers_beside(count, b) != battle_places::TOO_MANY;
         };
         tally();
+        if (rev != seen_rev) { seen_rev = rev; room_since = now; }
         publish([&](LobbyInfo& L) { // the players are 1..count (the loop's end keeps them so)
             L.stage = start_at ? LOBBY_STARTING : LOBBY_WAITING;
             L.host = true;
@@ -1909,6 +1968,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                 L.slot[k] = k == 0 ? LOBBY_SLOT_READY : k >= count ? LOBBY_SLOT_EMPTY : cl[k].ready ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k > 0 && k < count && cl[k].ready && cl[k].r.rtt_host != NO_RTT ? cl[k].r.rtt_host : -1;
             }
+            L.referee = advice_on_referee(cl, count, rev, room_since);
         });
         char where[160];
         if (s_mm.on && s_mm.quick) snprintf(where, sizeof where, "Quick Match");
@@ -2167,26 +2227,18 @@ bool host_session(int port, int forced_delay, u64 disc) {
     for (int k = 1; k < s_players; k++) if (virt_slot(cl[k].addr) >= 0) s_mm.relayed = true;
     // pairs that cannot reach each other go through the host; the delay covers the slowest pair
     memset(s_relay, 0, sizeof s_relay);
-    u32 worst = 0;
+    const u32 worst = slowest_way(cl, s_players);
     int client_delay = 0;
     for (int a = 1; a < s_players; a++) {
-        u32 ra = cl[a].r.rtt_host == NO_RTT ? 200 : cl[a].r.rtt_host;
-        if (ra > worst) worst = ra;
         if (cl[a].r.delay > client_delay) client_delay = cl[a].r.delay;
         for (int b = a + 1; b < s_players; b++) {
-            u32 rb = cl[b].r.rtt_host == NO_RTT ? 200 : cl[b].r.rtt_host, rtt;
-            if (((cl[a].r.direct >> b) & 1) && ((cl[b].r.direct >> a) & 1)) {
-                u32 x = cl[a].r.rtt[b], y = cl[b].r.rtt[a];
-                rtt = x == NO_RTT ? y : y == NO_RTT ? x : x > y ? x : y;
-                if (rtt == NO_RTT) rtt = ra + rb;
-                plog("netplay: players %d and %d: direct (ping %u ms)\n", a + 1, b + 1, rtt);
-            } else {
+            const Way way = way_between(cl, a, b);
+            if (way.direct) plog("netplay: players %d and %d: direct (ping %u ms)\n", a + 1, b + 1, way.rtt);
+            else {
                 s_relay[a] |= (u8)(1 << b);
                 s_relay[b] |= (u8)(1 << a);
-                rtt = ra + rb + (u32)(2 * FRAME_MS); // plus up to two frames until the host forwards
-                plog("netplay: players %d and %d: relayed through the host (ping about %u ms)\n", a + 1, b + 1, rtt);
+                plog("netplay: players %d and %d: relayed through the host (ping about %u ms)\n", a + 1, b + 1, way.rtt);
             }
-            if (rtt > worst) worst = rtt;
         }
     }
     s_delay = std::min<int>(forced_delay > 0 ? forced_delay : client_delay > 0 ? client_delay : delay_for_rtt(worst), MAX_DELAY);
@@ -2434,6 +2486,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             r.delay = (u8)(forced_delay > 0 ? forced_delay : 0);
             r.rev = lobby_rev;
             r.rtt_host = (u16)(best < NO_RTT ? best : NO_RTT - 1);
+            r.rtt_server = s_mm.on ? s_mm.rtt : NO_RTT;
             for (int j = 0; j < MAX_PLAYERS; j++) {
                 r.rtt[j] = NO_RTT;
                 if (j >= 1 && j < count && j != me && rm[j].direct) { r.direct |= (u8)(1 << j); r.rtt[j] = rm[j].rtt; }

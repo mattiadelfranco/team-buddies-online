@@ -376,6 +376,12 @@ void netplay_machine_reset(); // during the soft reset: a session starting gets 
 enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_WAITING = 4, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
                   LOBBY_MAP };   // LOBBY_MAP: a client gets the host's custom level (percent)
 enum LobbySlot { LOBBY_SLOT_EMPTY, LOBBY_SLOT_JOINING, LOBBY_SLOT_IN, LOBBY_SLOT_READY };
+// What the host of a waiting room is advised about the referee (game/online/referee_advice.h), all in ms
+struct RefereeAdvice {
+    enum Better { NEITHER, ON, OFF } better = NEITHER; // NEITHER: not measured yet, or both do
+    int moves_wait = 0;     // without it: how long everyone's moves wait
+    int rivals_late = 0;    // with it: how late the others' moves are seen
+};
 struct LobbyInfo {
     LobbyStage stage = LOBBY_OFF;
     bool host = false, quick = false; // this machine hosts; Quick Match
@@ -390,6 +396,7 @@ struct LobbyInfo {
     bool can_start = false;             // the host may press START
     bool can_kick = false;              // the host may put players out of the room (netplay_kick): the match server can do it
     u32 id[6] = {};                     // the host: its players' own ids, 0 none
+    RefereeAdvice referee;              // the host, in a room of the match server
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
