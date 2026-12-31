@@ -1,4 +1,4 @@
-// platform_sdl.cpp - SDL3 platform layer (Linux; it builds on Windows too, for testing): window, keyboard
+// platform_sdl.cpp - SDL3 platform layer (Linux, macOS, Android; it builds on Windows too, for testing): window, keyboard
 // (controllers: gamepad.cpp), presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
@@ -12,7 +12,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <thread>
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef __ANDROID__
+#include <android/log.h>
+#elif defined(__linux__) || defined(__APPLE__)
+#define OWN_CRASH_REPORTS // Android writes its own, with the native stack, in its log
 #include <csignal>
 #include <execinfo.h>
 #include <pthread.h>
@@ -45,7 +48,11 @@ void plat_sleep_ms(int ms) { SDL_Delay((Uint32)ms); }
 void plat_sleep_us(long long us) { SDL_DelayNS(us > 0 ? (Uint64)us * 1000 : 0); }
 int plat_sleep_slack_us() { return 250; } // nanosleep / mach_wait_until: usually well under 0.1 ms late
 void plat_yield() { SDL_CPUPauseInstruction(); }
+#ifdef __ANDROID__
+void plat_debug_out(const char* line) { __android_log_write(ANDROID_LOG_INFO, "TeamBuddies", line); }
+#else
 void plat_debug_out(const char*) {}
+#endif
 void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Team Buddies", s, s_window); }
 void plat_exit(int code) {
     session_watch_end(code);
@@ -272,7 +279,7 @@ int platform_private_mb() {
 #endif
 }
 
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
 // opened before the handlers are installed: a signal handler must not allocate or build a path
 static int s_log_fd = -1;
 static int log_fd() { return s_log_fd >= 0 ? s_log_fd : 2; }
@@ -299,7 +306,7 @@ static void on_crash(int sig) {
 #endif
 
 void platform_log_stack_here() {
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
     write_stack(log_fd());
 #endif
 }
@@ -339,7 +346,7 @@ static void watchdog() {
         if (stuck < 3 || dumped) continue;
         dumped = true;
         plog("watchdog: no frame for 3 s, main thread stack:\n");
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
         pthread_kill(s_main_thread, SIGUSR1);
 #endif
     }
@@ -353,7 +360,7 @@ void platform_start_watchdog() {
         g_watch_len = len;
         plog("watching writes to %06X..%06X\n", g_watch_lo, g_watch_len + g_watch_lo);
     }
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
     s_main_thread = pthread_self();
     {
         const std::string p = getenv("TB_LOG") ? getenv("TB_LOG") : g_base_dir + "teambuddies.log";
@@ -373,6 +380,7 @@ bool platform_init() {
     const bool hidden = hidden_run();
     // test harness: hidden runs never open a window (the offscreen driver needs no display) and have no sound
     if (hidden) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // on a phone: never upright
     g_gamepad_events_external = true;
     gamepad_init();
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {

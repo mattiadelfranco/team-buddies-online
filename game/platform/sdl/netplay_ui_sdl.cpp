@@ -8,7 +8,8 @@
 #include <initializer_list>
 #include <string>
 #include <vector>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+#define DESKTOP_TOOLS // a phone has no dialog programs, and lets no app start others
 #include <poll.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -37,7 +38,7 @@ static int choose(const char* title, const std::string& text, std::initializer_l
 
 enum Ask { ASK_OK, ASK_CANCELLED, ASK_NO_TOOL };
 
-#ifndef _WIN32
+#ifdef DESKTOP_TOOLS
 // a line of text from the desktop's dialog tool (osascript on macOS, zenity, else kdialog); the game's window keeps answering its
 // compositor meanwhile
 static Ask ask_text(const char* title, const char* prompt, std::string& text) {

@@ -4,6 +4,10 @@
 #include <signal.h>
 #include <sys/resource.h>
 #include "shared/platform_compat.h"
+#include <SDL3/SDL_main.h> // on a phone SDL starts the program and calls main; elsewhere this changes nothing
+#endif
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
 #endif
 #include "launcher_files.h"
 #include "game/hd/buddies/hd_buddy.h"
@@ -40,6 +44,10 @@ __declspec(dllexport) DWORD NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 #else
+#ifdef __ANDROID__
+// the app's own folder, where android/'s GameFiles.java has put what comes with the game: the program is a library in the package
+static std::string exe_dir() { return std::string(SDL_GetAndroidInternalStoragePath()) + "/"; }
+#else
 static std::string exe_dir() {
     char buf[4096];
     long n = tb_exe_path(buf, sizeof buf - 1);
@@ -47,9 +55,10 @@ static std::string exe_dir() {
     std::string d(buf, (size_t)n);
     return d.substr(0, d.find_last_of('/') + 1);
 }
+#endif
 
 // the rules nest calls deeply (the Windows exe reserves a 32 MB stack); the main thread's stack
-// grows up to this limit, which is 8 MB by default
+// grows up to this limit, which is 8 MB by default (Android: BattleActivity.java gives the game a thread as large)
 static void raise_stack_limit() {
     const rlim_t want = (rlim_t)64 << 20;
     rlimit rl;

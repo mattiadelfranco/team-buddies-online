@@ -74,6 +74,36 @@ static void flight_pop() {
 
 SDL_GPUDevice* sdl_gpu() { return s_gpu; }
 
+static CardAbilities s_card;
+const CardAbilities& sdl_card_abilities() { return s_card; }
+
+static SDL_GPUDevice* vulkan_device(const CardAbilities& asked) {
+    const SDL_PropertiesID p = SDL_CreateProperties();
+    SDL_SetStringProperty(p, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, false);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, asked.anisotropy);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, asked.depth_clamp);
+    // never used here, and a card without them would be refused
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+    SDL_GPUDevice* const device = SDL_CreateGPUDeviceWithProperties(p);
+    SDL_DestroyProperties(p);
+    return device;
+}
+
+// the first card that has everything, else one that lacks the least: a slanted picture less sharp shows less than a thing cut
+static SDL_GPUDevice* best_vulkan_device() {
+    for (const CardAbilities& asked : {CardAbilities{true, true}, CardAbilities{false, true}, CardAbilities{true, false}, CardAbilities{false, false}})
+        if (SDL_GPUDevice* const device = vulkan_device(asked)) {
+            s_card = asked;
+            if (!asked.anisotropy || !asked.depth_clamp)
+                plog("gpu: the card has%s%s\n", asked.anisotropy ? "" : " no anisotropic filter", asked.depth_clamp ? "" : " no depth clamp");
+            return device;
+        }
+    return nullptr;
+}
+
 SDL_GPUCommandBuffer* sdl_cmd() {
     if (!s_cmd && s_gpu) {
         s_cmd = SDL_AcquireGPUCommandBuffer(s_gpu);
@@ -153,6 +183,7 @@ static SDL_GPUGraphicsPipeline* present_pipeline(SDL_GPUShader* vs, SDL_GPUShade
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pi.rasterizer_state.enable_depth_clip = !s_card.depth_clamp;
     pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
     pi.target_info.color_target_descriptions = &ct;
     pi.target_info.num_color_targets = 1;
@@ -266,7 +297,8 @@ void sdl_present_init(bool d3d12) {
         SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_D3D12_ALLOW_FEWER_RESOURCE_SLOTS_BOOLEAN, true);
         s_gpu = SDL_CreateGPUDeviceWithProperties(p);
         SDL_DestroyProperties(p);
-    } else s_gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
+        s_card = CardAbilities();
+    } else s_gpu = best_vulkan_device();
     if (!s_gpu) { plog("gpu: no SDL GPU device (%s)\n", SDL_GetError()); return; }
     SDL_PropertiesID props = SDL_GetGPUDeviceProperties(s_gpu);
     const char* const card = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?");
