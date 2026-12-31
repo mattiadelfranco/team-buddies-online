@@ -68,7 +68,7 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 | `lasting_sound` | 0 or 1 | 1: its sound goes on while it fires and fades when it stops (a flame thrower's); 0: one sound a shot |
 | `upgraded` | 0 or 1 | 1: its shots are marked as those of an upgraded weapon |
 | `thrown` | 0 or 1 | 1: its shots leave the way grenades do, at the weapon's own angle (`launch_elevation`) whatever the aim's height |
-| `model_folder` | 0 to 61 | the folder of the game's files it looks like: its model in hand, its Buddy's poses, its toy's files. A weapon's own is the first number of its record; the game uses no weapon for folders 1, 5 (a bow), 8, 22, 26, 57 and 61 |
+| `model_folder` | 0 to 61 | the folder of the game's files it looks like: its model in hand, its Buddy's poses, its toy's files. A weapon's own is the first number of its record; 0 is the paint gun, 1 the pistol, 5 the longbow and 26 the snowball's mittens; the game uses no weapon for folders 8, 22, 57 and 61 |
 
 ### A weapon's colours
 
