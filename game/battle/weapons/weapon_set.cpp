@@ -1030,24 +1030,33 @@ static const Crates& crates_now() {
 }
 void weapon_set_crates_picked(bool picked) { s_crates_picked = picked; }
 
+// The Buddies of some types of battle begin with the weapon that one red crate builds. When the set has it build something
+// else, they begin with the one it would build without the set: its toy, 0 when that is not needed or cannot be
+static u32 s_first_weapon;
+u32 weapon_set_first_weapon() { return s_first_weapon; }
+
 // Before anything reads the battle's toys (ENG 800A4858): what each pile builds, when the battle was picked with the
 // set's own recipes. In the list the six piles are at these places, and 7 after those with a mega crate among them.
 void weapon_set_crates() {
     static const u32 PILE_AT[PILES] = {0, 1, 2, 5, 6, 10}, MEGA = 7;
+    s_first_weapon = 0;
     const Crates& crates = crates_now();
     const u32 records = mem_read32(TOY_RECORDS), count = mem_read32(TOY_RECORDS - 4);
     if (!crates.on || !s_crates_picked || !records) return;
+    const u32 without_set = mem_read32(LIST + 4 * PILE_AT[0]);
     for (u32 pile = 0; pile < (big_pad() ? PILES + BIG_PILES : PILES); pile++)
         for (u32 mega = 0; mega < 2; mega++)
             if (const int toy = crates.toys[pile][mega]; toy >= 0 && (u32)toy < count) {
                 const u32 record = records + (u32)toy * TOY_BYTES;
-                // the teams start with what these three build, and the game does not look what it is
-                if (const u32 needs = mega ? 0 : pile == 0 ? toy::WEAPON : pile == 2 || pile == 4 ? toy::BUDDY : 0; needs && toy::kind(record) != needs) {
+                // the teams start with what these two build, and the game does not look what it is
+                if (!mega && (pile == 2 || pile == 4) && toy::kind(record) != toy::BUDDY) {
                     plog("weapons: a pile of the set's builds what no team can start with: it builds the battle's\n");
                     continue;
                 }
                 mem_write32(pile < PILES ? LIST + 4 * (PILE_AT[pile] + MEGA * mega) : BIG_PAD_TOYS + 4 * (pile - (u32)PILES + MEGA * mega), record);
             }
+    const auto is_weapon = [](u32 toy) { return toy && toy::kind(toy) == toy::WEAPON; };
+    if (!is_weapon(mem_read32(LIST + 4 * PILE_AT[0])) && is_weapon(without_set)) s_first_weapon = without_set;
 }
 
 void weapon_set_battle_toys() {
@@ -1080,7 +1089,7 @@ void weapon_set_battle_toys() {
             mem_write32(at, records + (u32)place_in_table * TOY_BYTES);
         }
     }
-    if (given < 0 && !models) return;
+    if (given < 0 && !models && !s_first_weapon) return;
     auto in_battle = [&](int weapon) {
         for (u32 i = 0; i < LIST_PLACES; i++)
             if (const u32 toy = mem_read32(LIST + 4 * i); toy && toy::kind(toy) == CLASS_WEAPON && (int)toy::number(toy) == weapon) return true;
@@ -1093,12 +1102,14 @@ void weapon_set_battle_toys() {
             if (toy::kind(toy) != CLASS_WEAPON || (int)toy::number(toy) != weapon) continue;
             for (const u32 place : FREE)
                 if (!mem_read32(LIST + 4 * place)) { mem_write32(LIST + 4 * place, toy); return true; }
+            if (battle_toys_add(toy)) return true;
             plog("weapons: no place left in the battle for weapon %d\n", weapon);
             return false;
         }
         return false;   // no toy is that weapon
     };
     if (given >= 0 && !add(given)) plog("weapons: give=%d: no toy is that weapon, so the battle does not load it\n", g_quick.give);
+    if (s_first_weapon && !add((int)toy::number(s_first_weapon))) s_first_weapon = 0;
     if (!models) return;
     // the disc's weapons: the shot each fires (word 11 of its 25) and whether it has a folder (word 0)
     static const std::vector<u8> disc = disc_table("WEAPONS.BIN");

@@ -15,6 +15,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/weapons/weapon_routines.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
 
@@ -50,6 +51,12 @@ u32 number_given(u32 pile, u32 kind) {
 u32 type_to_begin_with(u32 pile) {
     const u32 type = number_given(pile, toy::BUDDY);
     return type == GIVES_NONE ? unit_type::BUDDY : type;
+}
+
+// The weapon they begin with: the one the pile gives, or else the one it would give without the player's set
+u32 weapon_to_begin_with() {
+    const u32 weapon = number_given(FIRST_WEAPON, toy::WEAPON), without_set = weapon_set_first_weapon();
+    return weapon == GIVES_NONE && without_set ? toy::number(without_set) : weapon;
 }
 
 u32 all_groups() { return mem_read32(GROUP_COUNT); }
@@ -421,7 +428,7 @@ void fill(CPU* c, u32 a_team, u32 wanted, bool to_steer, bool to_show) {
         const u32 number = team::number(a_team) & 0xFF;
         if (to_show && number < MOST_PLAYERS) show_in_view(c, one, view_at(number));   // no team after those has a view
         to_show = false;
-        const u32 weapon = number_given(FIRST_WEAPON, toy::WEAPON);
+        const u32 weapon = weapon_to_begin_with();
         if (weapon != GIVES_NONE && !goes_unarmed(unit_type::number(unit::type(one)))) give_weapon(c, one, weapon);
     }
 }

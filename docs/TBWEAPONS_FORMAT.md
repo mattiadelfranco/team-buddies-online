@@ -257,7 +257,9 @@ in this order: 1 crate, 2 side by side, 2 stacked, 4 in a square, 4 as a wall, 8
 crates alone, the second with a mega crate among them: a toy, 0 to 183, or -1 for what the battle would build anyway.
 The six pairs after those are for the piles that only a level's pads of 3 x 3 squares hold (`pad_size`, [TBMAP_FORMAT.md](TBMAP_FORMAT.md)):
 3 side by side, 3 x 1 two high, 3 x 2, 3 x 2 two high, 3 x 3, 3 x 3 two high; on other maps they are not used. The game
-starts its teams with what the red piles 1, 3 and 5 build, so the first must be a weapon and the other two Buddies. The recipes
+starts its teams with what the red piles 1, 3 and 5 build. The third and the fifth must be Buddies. The first can be anything (from
+PROTO 180, before it a weapon only): in Bomb Ball and Capture the Buddies begin with it if it is a weapon, or else with the weapon the
+battle would have there anyway. The recipes
 are used only in a battle set to them (toys 26 on the launcher's link), and never in a level that has a set of its own.
 
 The launcher's **sets** are this on its own, a `.tbset` file in `weapons/` beside the `.tbweapons` it names:
