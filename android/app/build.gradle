@@ -1,0 +1,53 @@
+// The battles as an Android app: SDL's own Activity, the game as a library, and the folders a battle is read from as assets.
+// ../build_android.sh starts it and says where SDL's sources are (sdl3Source) and which processor it is for (abi).
+plugins {
+    id "com.android.application"
+}
+
+def repository = rootDir.parentFile
+def sdl3Source = file(property("sdl3Source"))
+
+// what the other builds put beside the game
+def gameFiles = tasks.register("gameFiles", Sync) {
+    into layout.buildDirectory.dir("gameFiles")
+    ["hd", "values", "levels", "animations", "models", "sounds"].each { folder ->
+        from(new File(repository, folder)) {
+            into "game/$folder"
+            exclude "**/*.md"
+        }
+    }
+}
+
+android {
+    namespace = "it.tbonline.battles"
+    compileSdk = 35
+    ndkVersion = "28.2.13676358"
+    defaultConfig {
+        applicationId = "it.tbonline.battles"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "prova-1"
+        ndk { abiFilters property("abi") }
+        externalNativeBuild.cmake {
+            // Release in the debug package too: that one is for its log, not for a slow game
+            arguments "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static", "-DSDL3_SOURCE=$sdl3Source"
+            targets "main", "SDL3-shared"
+        }
+    }
+    externalNativeBuild.cmake {
+        path = file("jni/CMakeLists.txt")
+        version = "3.22.1"
+    }
+    sourceSets.main {
+        java.srcDir new File(sdl3Source, "android-project/app/src/main/java")
+        assets.srcDir layout.buildDirectory.dir("gameFiles")
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint { abortOnError = false }
+}
+
+tasks.named("preBuild") { dependsOn gameFiles }

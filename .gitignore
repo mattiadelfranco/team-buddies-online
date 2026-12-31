@@ -54,3 +54,8 @@ desktop.ini
 /build-macos/
 /build-macos-*/
 __pycache__/
+/build-android/
+/android/app/build/
+/android/app/.cxx/
+/android/build/
+/android/.gradle/
