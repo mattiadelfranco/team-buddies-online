@@ -54,6 +54,8 @@
 //                        the room of a match that sends the server nothing else.
 //   BATTLES    maps server->s 54   as HISTORY: the battles that changed since the last one it had.
 //   BATTLES_PAGE s->maps server    those battles: see "history" below.
+//   PLACES     maps server->s 54   as HISTORY: from which countries people played, and how far they are from this server.
+//   PLACES_PAGE s->maps server     totals of a month, with nothing of a room or a player: see "history" below.
 //   HOST_CAN   s->c 19   answers the host's ABOUT: what this server does for a room's host (HostCan).
 //   KICK       c->s 39   host only: puts the player with this id (IDENT) out of the room, which it can't enter again: neither
 //                        its address nor, if it is registered, its account. Sent again until KICKED.
@@ -73,6 +75,7 @@
 //   REF_TIMED_INPUTS too: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
 //   SEATS, LIST_SEATS and ROOMS_SEATS too: an older server drops them, and an older game's room has no Seats (all 0).
 //   REF_OWN_TICK came later: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
+//   PLACES and PLACES_PAGE too: no game sends or gets them.
 //   HOST_CAN, KICK and KICKED came last: an older server never says HOST_CAN (don't offer it then), an older game drops it.
 //
 // TICKET, COOKIE, MEMBER KEY
@@ -168,6 +171,8 @@ enum Type : uint8_t {
     T_SEATS,
     T_ROOMS_SEATS,
     T_LIST_SEATS,
+    T_PLACES,
+    T_PLACES_PAGE,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -542,6 +547,19 @@ struct HistoryBattle {           // a later record of the same n takes its place
     uint32_t started, seen;      // by this server's clock; seen: the last word of it, its end when it no longer runs
     BattleSeen battle;           // still "runs" in a room that ended: it was cut with it
 };
+// From which countries people played, to know where a second server would help (PLACES is a HistoryReq and PLACES_PAGE a
+// HistoryPage, with places of their own too). These are totals: nothing in them says of which room, day or player they are,
+// so that a country never stands beside a name of the records above. A player who was in a match counts once for that match,
+// when they leave it or it ends.
+const uint16_t PING_NEAR_MS = 80, PING_MIDDLE_MS = 150; // up to the first, up to the second, above it
+const int PING_BANDS = 3;
+struct HistoryPlace {            // a later record of the same month and country takes its place
+    uint32_t month;              // 202612: December 2026, UTC
+    char country[2];             // ISO 3166, two zeros: not known
+    uint32_t players;
+    uint32_t pings[PING_BANDS];  // of those players, how many had each ping. The others' is not known: no referee
+    uint32_t ping_sum;           // of the pings known, ms: over their number it is the average
+};
 
 // ---------------------------------------------------------------- input referee
 // A battle may ask the server to be its input referee. The messages below are the payload of RELAY_DATA sent to, or
@@ -732,6 +750,7 @@ static_assert(sizeof(HistoryRoom) == 35, "wire size");
 static_assert(sizeof(HistoryPerson) == 30, "wire size");
 static_assert(sizeof(BattleReq) == 108, "wire size");
 static_assert(sizeof(HistoryBattle) == 85, "wire size");
+static_assert(sizeof(HistoryPlace) == 26, "wire size");
 static_assert(sizeof(HistoryPage) + sizeof(HistoryRoom) + HISTORY_PEOPLE * sizeof(HistoryPerson) + HISTORY_MAC <= MAX_DATAGRAM,
               "one record always fits");
 static_assert(sizeof(Names) <= 3 * sizeof(Ident) && sizeof(Hosts) <= 3 * sizeof(ListAll), "amplification");

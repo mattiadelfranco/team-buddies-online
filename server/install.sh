@@ -5,6 +5,8 @@
 # (the provider's too) must let the UDP port in. Everything it installs: /usr/local/bin/tbmatch,
 # /etc/systemd/system/tbmatch.service, the server's key in /var/lib/tbmatch, and in /etc/tbmatch/pass.key the key it shares
 # with the maps server (its MATCH_KEY), which tells it who is a registered player. That one is made here the first time.
+# /usr/local/share/tbmatch/countries.csv is the list of which addresses are of which country (countries.h), fetched anew every
+# time from GitHub. Without it (no curl, no way out to GitHub) the one from before stays, and with none the server works all the same.
 set -eu
 PORT=${PORT:-7847}
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +21,15 @@ trap 'rm -rf "$TMP"' EXIT
 g++ -std=c++17 -O2 -Wall -Wextra -static -o "$TMP/tbmatch" "$ROOT/tbmatch.cpp"
 install -m 755 "$TMP/tbmatch" /usr/local/bin/tbmatch.new
 mv /usr/local/bin/tbmatch.new /usr/local/bin/tbmatch
+
+LIST=user-country-ipv4-num.csv
+FROM=https://github.com/sapics/ip-location-db/releases/download
+if (cd "$TMP" && curl -fsSL --max-time 120 -O "$FROM/latest/$LIST" -O "$FROM/checksum/$LIST.sha256" && sha256sum -c --quiet "$LIST.sha256"); then
+    install -d -m 755 /usr/local/share/tbmatch
+    install -m 644 "$TMP/$LIST" /usr/local/share/tbmatch/countries.csv
+else
+    echo "the list of countries could not be fetched: the one from before stays, if there is one" >&2
+fi
 
 if [ ! -s /etc/tbmatch/pass.key ]; then
     install -d -m 700 /etc/tbmatch
@@ -36,6 +47,7 @@ Wants=network-online.target
 ExecStart=/usr/local/bin/tbmatch --port $PORT
 Environment=TBMATCH_KEY_FILE=/var/lib/tbmatch/tbmatch.key
 Environment=TBMATCH_PASS_KEY_FILE=%d/pass.key
+Environment=TBMATCH_COUNTRIES_FILE=/usr/local/share/tbmatch/countries.csv
 LoadCredential=pass.key:/etc/tbmatch/pass.key
 StateDirectory=tbmatch
 StateDirectoryMode=0700
