@@ -343,6 +343,10 @@ Enter sends what you write, Esc closes. While it is open your keys and controlle
   frame in time skips pictures to keep up, so only its own picture gets less smooth.
 - Without the referee, or in a game joined by address, the PCs send their input straight to each other: you see the others
   sooner, but a player who isn't heard stops everyone after about half a second, until it is back or 10 seconds have passed.
+- Without the referee, when a player's game **falls out of step** in a battle, it gets the battle from another player and goes on,
+  in a second or two: the others don't stop, that player sees the battle jump. The match that most players have counts; with two players,
+  or as many on each side, the host's. After the fourth time in five minutes that player is out; if it is the host, or there are
+  only two players, the match ends.
 - While you play, the top-right corner shows your ping to every other player, like `P2  34 MS`, about once a
   second. One slow connection slows everyone, so this shows whose it is. `H` after it: that player reaches you
   through the host; `S`: through the matchmaking server. A line turns orange when the game just had to wait for
@@ -357,7 +361,7 @@ Enter sends what you write, Esc closes. While it is open your keys and controlle
 - The same goes for a player whose **game closed by itself** (a crash, the PC switched off): the launcher
   asks whether to go back to the match, and the game (`--rejoin`) takes its place again and gets the match from one of the others. Who leaves the match or closes the
   window is out.
-- The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
+- With the referee, the same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
   seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is
   out.
 - In a room code or Quick Match game, two players who lose the link to each other both stay: the host passes

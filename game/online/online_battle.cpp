@@ -56,6 +56,11 @@ bool OnlineBattle::must_wait() const {
 
 void OnlineBattle::play(const RollbackPad& own) { put_match_pads(rollback_.play(*this, own)); }
 
+void OnlineBattle::play_unseen(const RollbackPad& own) {
+    const u32 step = rollback_.next();
+    play_again(step, rollback_.play(*this, own));
+}
+
 void OnlineBattle::keep(u32 step) { replay_.keep(step); }
 
 void OnlineBattle::put_back(u32 step) {

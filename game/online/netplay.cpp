@@ -18,8 +18,9 @@
 //      reach each other: their input goes through the host, which forwards it. Everyone boots at frame 0.
 //   In a battle nobody waits: each step is played at once on a guess of the others' pads, and put right when they come
 //   (online_battle.h, direct_fixed_point). The input delay is for the loads and the menus between battles.
-//   Every 120 frames each machine adds a RAM fingerprint to its input; any mismatch, a player leaving or going
-//   silent ends the session for everyone, and every game continues offline.
+//   Every 120 frames each machine adds a RAM fingerprint to its input. In a battle a player whose fingerprint differs gets the
+//   battle from another one (Realign); a mismatch elsewhere, or the host leaving or going silent, ends the session for everyone,
+//   and every game continues offline.
 //   Every machine asks its router for a UDP port forward for its own port (UPnP, PCP or NAT-PMP, port_forward.cpp)
 //   in the background, and renews it while it lasts.
 // Matchmaking: --quick (Quick Match), --room [port] (host with a room code), --listed [port] (one the room list
@@ -35,7 +36,7 @@
 // Windows: Winsock; elsewhere POSIX sockets. The F9 dialog and message boxes:
 // netplay_ui.cpp (Windows), netplay_ui_sdl.cpp (the SDL build).
 // Test harness: TB_NET_ROLLBACK=0 (the battles wait for the others' pads), TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
-// never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame, TB_NET_RELAY=1 (matchmaking:
+// never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame (after_test_desync), TB_NET_RELAY=1 (matchmaking:
 // this client reaches the host only through the server's relay).
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -99,6 +100,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/platform/platform_common.h"
 #include "shared/files.h"
 #include "match_pieces.h"
+#include "match_vote.h"
 #include "game/battle/match/loading_progress.h"
 #include "game/battle/match/match_turn.h"
 #include "game/battle/match/battle_start.h"
@@ -410,7 +412,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     crates that give a Buddy no team can have, the Frozen Scientist, give a plain one (species_new.cpp): the battle stopped
 // 181: a player says how far the match server is from it (Ready.rtt_server), for the host's advice on the referee
 // 182: the battles do not wait for the others' pads without the match server's referee either (Start.how, direct_fixed_point); an
-//     input packet begins at what the others lack of it (InputPkt.have)
+//     input packet begins at what the others lack of it (InputPkt.have). A player whose battle differs gets another one's (Realign)
 const u16 PROTO = 182; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
@@ -431,7 +433,7 @@ const u16 PROTO = 182; // 4: the frames of a load take no input (netplay_sync);
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, battle_pads.cpp)
 const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
-const int RING = 1024;          // input history per player (frames)
+const int RING = 4096;          // input history per player (frames): half of it is of what was played, 41 s (realign_put_in)
 const int HASH_EVERY = 120;     // frames between RAM fingerprints
 const u32 PEER_TIMEOUT = 10000;
 const u32 DROP_STALL = 60000;   // a player is out: how long the others may take to agree on its last frame
@@ -451,7 +453,7 @@ const u32 CHOICE_AGAIN = 500;   // ms: the host's choice between two battles goe
 const u16 NO_RTT = 0xFFFF;
 
 enum : u8 { P_HELLO = 1, P_WELCOME, P_REJECT, P_READY, P_START, P_INPUT, P_BYE, P_LOBBY, P_PUNCH,
-            P_EMOTE, P_PING, P_PACKNEED, P_PACK, P_CHAT, P_CHOICE };
+            P_EMOTE, P_PING, P_PACKNEED, P_PACK, P_CHAT, P_CHOICE, P_REALIGN, P_REALIGN_DONE, P_PIECE, P_MISSING };
 
 #pragma pack(push, 1)
 struct NetInput { u16 buttons; u8 lx, ly, rx, ry; };
@@ -514,6 +516,11 @@ struct Chat { Hdr h; u8 player; u32 number; char text[chat_text::BYTES + 1]; };
 // between the battles of a session: what the host picks for the next one, to every client when it changes and again now and
 // then. It is only shown: the battle itself comes with the host's pad (launcher_link_input)
 struct Choice { Hdr h; HostChoice choice; };
+// Without the referee: player `to` gets the battle from player `from`; the host says so to everyone, twice a second while it lasts and
+// once with on = 0. Done: `to` tells the host that it has it (ok), and up to which frame it had played its own.
+// P_PIECE and P_MISSING: a Hdr and then what PieceSender and PieceReceiver give (match_pieces.h)
+struct Realign { Hdr h; u32 id; u8 from, to, on; };
+struct RealignDone { Hdr h; u32 id, frame; u8 ok; };
 // the ping chip's echo, about once a second (display only; a build that does not know it skips it). from: who
 // asks or answers, to: for whom (the host passes it on for a pair that only reaches each other through it);
 // t: the asker's clock (0 in an answer), t_echo: the t this answers
@@ -561,6 +568,14 @@ const u32 LOAD_SEND_MS = 16;   // a load's frames go by unpaced: its packets at 
 u64 s_my_hash[64]; u32 s_my_hash_frame[64];
 u32 s_peer_hash_frame[MAX_PLAYERS]; u64 s_peer_hash[MAX_PLAYERS];
 u32 s_last_hash_frame = 0;
+struct PrintsKept {             // a player's last fingerprints, for the host to compare everyone's of one frame
+    static const int COUNT = 8;
+    u32 frame[COUNT] = {};
+    u64 print[COUNT] = {};
+    void note(u32 f, u64 value) { const u32 at = f / HASH_EVERY % COUNT; frame[at] = f; print[at] = value; }
+    const u64* of(u32 f) const { const u32 at = f / HASH_EVERY % COUNT; return frame[at] == f ? &print[at] : nullptr; }
+};
+PrintsKept s_prints[MAX_PLAYERS];
 u32 s_print_alike[MAX_PLAYERS], s_prints_alike = 0;    // each player's newest that was as this machine's, and how many were: for the log
 u32 s_last_rx[MAX_PLAYERS];
 // the ping chip (display only, never the game's state): the last round trips to each player, when this machine
@@ -1222,6 +1237,10 @@ RefSession s_ref;
 OnlineBattle s_steps;            // the battle, while it does not wait for the others' pads
 // the match from another player (below, REF_SYNC): what comes for it
 void sync_reset();
+void realign_reset();
+bool realign_awaited(int player, u32 frame);
+void realign_look();
+void realign_packet(int from, u8 type, const u8* packet, int size);
 bool returning(); // this game was closed and comes back: it has no match yet
 void return_begin();
 void forget_saved_session();
@@ -3357,6 +3376,14 @@ void note_upto(int j, const InputPkt& p) {
     }
 }
 
+// what player j's packet says of its match
+void note_print(int j, const InputPkt& p) {
+    if (!p.hash_frame || p.hash_frame <= s_peer_hash_frame[j]) return;
+    s_peer_hash_frame[j] = p.hash_frame;
+    s_peer_hash[j] = p.hash;
+    s_prints[j].note(p.hash_frame, p.hash);
+}
+
 // how long a mismatch waits for the server's vote (a strict majority stays, the others are dropped)
 const u32 VOTE_WAIT_MS = 2000;
 // ... and with kept seats, where the server always finds one: it waits until the players are level, which takes slow PCs long
@@ -3372,6 +3399,7 @@ void check_hashes() {
         int k = (f / HASH_EVERY) % 64;
         if (s_my_hash_frame[k] != f) continue; // not there yet (or too old)
         if (s_my_hash[k] != s_peer_hash[j]) {
+            if (!s_ref.on && realign_awaited(j, f)) continue;
             const bool server_decides = s_ref.keep || (s_ref.vote && in >= 3); // with kept seats, or by a majority
             if (s_ref.on && server_decides) { // its word first
                 mismatch = true;
@@ -3394,6 +3422,7 @@ void check_hashes() {
         s_peer_hash_frame[j] = 0;
         if (f > s_print_alike[j]) { s_print_alike[j] = f; s_prints_alike++; }   // it comes in many packets
     }
+    if (!s_ref.on) realign_look();
     if (!mismatch && s_ref.desync_at) {
         plog("netplay: the fingerprints agree again (the server dropped who was out of step)\n");
         s_ref.desync_at = 0;
@@ -3408,7 +3437,7 @@ void notice_player(int k, bool left) {
 
 // The host: player k is out of the session (left: it said goodbye; else its connection is gone). The others play on
 // without it and learn it from the host's input packets. With nobody else left the session ends.
-void host_drop(int k, bool left) {
+void host_drop(int k, bool left, const char* why_out = "connection to the other players lost") {
     if (k <= 0 || k >= s_players || dropped(k)) return;
     if (s_ref.on) return; // the referee says who is out, at one frame for everyone
     bool others = false;
@@ -3427,7 +3456,7 @@ void host_drop(int k, bool left) {
     s_drop_at[k] = s_bye_at[k] = now_ms();
     plog("netplay: player %d %s at frame %u: the others play on\n", k + 1, left ? "left" : "lost its connection", s_frame);
     notice_player(k, left);
-    if (!left) send_bye_to(k, "connection to the other players lost", BYE_LOST, 3); // in case it still listens
+    if (!left) send_bye_to(k, why_out, BYE_LOST, 3); // in case it still listens
 }
 
 // The host: a dropped player's last frame is settled once every client knows of the drop and the host has all the
@@ -3666,6 +3695,7 @@ void receive() {
             if (n >= (int)sizeof(Ping)) ping_got(k, read_pkt<Ping>(buf, n));
             continue;
         }
+        if (type >= P_REALIGN && type <= P_MISSING) { realign_packet(k, type, buf, n); if (!s_active) return; continue; }
         if (type != P_INPUT || n < input_bytes(0)) continue;
         InputPkt p = read_pkt<InputPkt>(buf, n);
         const int o = p.slot;
@@ -3688,7 +3718,7 @@ void receive() {
             if (!dropped(o)) {
                 s_last_rx[o] = now_ms();
                 note_upto(o, p);
-                if (p.hash_frame && p.hash_frame > s_peer_hash_frame[o]) { s_peer_hash_frame[o] = p.hash_frame; s_peer_hash[o] = p.hash; }
+                note_print(o, p);
                 // the host passes on a player this machine reaches directly: the two did not hear each other
                 // (deaf_decide, a session through the server). From here on it goes through the host both ways.
                 if (s_slot != 0 && !relayed(s_slot, o)) {
@@ -3707,7 +3737,7 @@ void receive() {
             u32 f = p.first + i;
             if (f + RING / 2 > s_frame && !have_input(k, f)) store(k, f, p.in[i]);
         }
-        if (p.hash_frame && p.hash_frame > s_peer_hash_frame[k]) { s_peer_hash_frame[k] = p.hash_frame; s_peer_hash[k] = p.hash; }
+        note_print(k, p);
         if (s_slot == 0) {
             // what this client knows of the dropped players
             const u8 ack = p.drop & s_drop;
@@ -3916,6 +3946,8 @@ static void activate() {
     s_warp = true;
     ref_reset(s_ref_want && s_mm.on && s_mm.joined);
     sync_reset();
+    realign_reset();
+    for (PrintsKept& kept : s_prints) kept = PrintsKept();
     if (s_returned) return_begin();
     if (s_ref.on) s_mm.relayed = true; // the binding is kept alive (mm_tick)
     memset(s_ping_n, 0, sizeof s_ping_n);
@@ -4564,7 +4596,29 @@ void with_settled_match(const std::function<void()>& use) {
     });
 }
 
-// ... at the fixed point: the snapshot
+// ... at the fixed point: a snapshot of it, with its head, which `packing` makes small. False: it cannot be taken now
+bool take_snapshot(std::future<std::vector<u8>>& packing) {
+    std::vector<u8> match;
+    MatchHead head = {battle_bytes(session_battle()), {}, s_sync.battle, 0};
+    bool whole = false;
+    const auto take = [&] {
+        whole = snapshot_save(match);
+        head.ram = ram_hash();
+    };
+    if (s_steps.is_on()) with_settled_match(take);
+    else take();
+    if (!whole) return false;
+    packing = std::async(std::launch::async, [head, plain = std::move(match)] {
+        std::vector<u8> block(sizeof head);
+        memcpy(block.data(), &head, sizeof head);
+        const std::vector<u8> packed = pack_bytes(plain);
+        block.insert(block.end(), packed.begin(), packed.end());
+        return block;
+    });
+    return true;
+}
+
+// ... for the player the server names
 void give_match() {
     const bool late_enough = (s32)(s_ref.need - s_sync.after) > 0;
     if (!s_sync.gives || s_sync.given || !late_enough) return;
@@ -4574,25 +4628,8 @@ void give_match() {
         s_sync.sender.start(s_sync.id, std::vector<u8>(setup.begin(), setup.end()), s_sync.bytes_per_second, now_ms());
         return;
     }
-    std::vector<u8> match;
-    MatchHead head = {setup, {}, s_sync.battle, 0};
-    bool whole = false;
-    const auto take = [&] {
-        whole = snapshot_save(match);
-        head.ram = ram_hash();
-    };
-    if (s_steps.is_on()) with_settled_match(take);
-    else take();
-    if (!whole) return;
-    plog("netplay: sync %u: the match as it is before decided frame %u\n", s_sync.id, s_ref.need);
-    s_sync.given = true;
-    s_sync.packing = std::async(std::launch::async, [head, plain = std::move(match)] {
-        std::vector<u8> block(sizeof head);
-        memcpy(block.data(), &head, sizeof head);
-        const std::vector<u8> packed = pack_bytes(plain);
-        block.insert(block.end(), packed.begin(), packed.end());
-        return block;
-    });
+    s_sync.given = take_snapshot(s_sync.packing);
+    if (s_sync.given) plog("netplay: sync %u: the match as it is before decided frame %u\n", s_sync.id, s_ref.need);
 }
 
 // What this machine knew of its own match no longer holds once another one's is in.
@@ -4604,21 +4641,30 @@ void forget_own_match() {
     s_ref.rush = s_ref.carrying = s_ref.was_load = false;
 }
 
-// The match that came goes in. False: it cannot, and this machine's battle may be spoilt.
+bool head_of(const std::vector<u8>& block, MatchHead& head) {
+    if (block.size() < sizeof head) return false;
+    memcpy(&head, block.data(), sizeof head);
+    return true;
+}
+
+// The snapshot after its head goes in. False: it cannot, and this machine's battle may be spoilt.
+bool load_snapshot(const std::vector<u8>& block, const MatchHead& head) {
+    const std::vector<u8> packed(block.begin() + sizeof head, block.end());
+    std::vector<u8> match;
+    return unpack_bytes(packed, match, MATCH_BYTES_MOST) && snapshot_load(match) && ram_hash() == head.ram;
+}
+
+// The match that came goes in. False: as above.
 bool put_match_in() {
     const std::vector<u8>& block = s_sync.receiver.block();
     MatchHead head;
-    if (block.size() < sizeof head) return false;
-    memcpy(&head, block.data(), sizeof head);
+    if (!head_of(block, head)) return false;
     const bool same_battle = s_sync.returns ? head.setup == battle_bytes(s_battle) : head.battle == s_sync.battle;
     if (!same_battle) {
         plog("netplay: sync %u: the others are in another battle\n", s_sync.id);
         return false;
     }
-    const std::vector<u8> packed(block.begin() + sizeof head, block.end());
-    std::vector<u8> match;
-    if (!unpack_bytes(packed, match, MATCH_BYTES_MOST)) return false;
-    if (!snapshot_load(match) || ram_hash() != head.ram) return false;
+    if (!load_snapshot(block, head)) return false;
     forget_own_match();
     s_sync.battle = head.battle;
     s_sync.returns = false;
@@ -4730,17 +4776,15 @@ static void direct_fixed_point();
 namespace { void direct_end(); }
 void netplay_fixed_point(bool first_step) {
     if (!s_active) return;
+    if (first_step) s_sync.battle = ram_hash(); // the level is loaded in it, and with it what the port keeps of a battle outside a snapshot
     if (!s_ref.on) {
-        if (first_step || !s_by_steps) return;  // the level is loaded in the first
+        if (first_step || !s_by_steps) return;
         if (!match_is_left()) direct_fixed_point();
         else if (s_steps.is_on()) direct_end();
         return;
     }
     touch_saved_session();
-    if (first_step) { // the level is loaded in it, and with it what the port keeps of a battle outside a snapshot
-        s_sync.battle = ram_hash();
-        return;
-    }
+    if (first_step) return;
     if (s_steps.is_on() && match_is_left()) steps_end();
     give_match();
     if (s_ref.own_seat_lost) {
@@ -5046,11 +5090,17 @@ NetInput take_own_pad() {
 // Nobody's START reaches a battle online: it would stop the battle for everyone (online_pause.cpp)
 RollbackPad rollback_pad(const NetInput& in) { return {(u16)(in.buttons & ~PAD_START), in.lx, in.ly, in.rx, in.ry}; }
 
-// TB_NET_DESYNC=frame (test harness): for a second player 2's machine takes player 1's directions for other ones. What it knows
-// is wrong then, and stays: a wrong guess, or memory spoilt between two steps, would be put right
+// TB_NET_DESYNC=frame[,players] (test harness): for a second the machines of those players ("13": the host's and player 3's; player
+// 2's when none is said) take everyone's directions for other ones; each for different ones when a "d" follows, and every 12 s when
+// an "r" does. What they know is wrong then, and stays: a wrong guess, or memory spoilt between two steps, would be put right
 RollbackPad after_test_desync(u32 frame, int player, RollbackPad pad) {
     static const u32 at = getenv("TB_NET_DESYNC") ? (u32)atoi(getenv("TB_NET_DESYNC")) : 0;
-    if (at && s_slot == 1 && player == 0 && frame >= at && frame < at + 50) pad.buttons ^= PAD_UP | PAD_LEFT;
+    static const char* const comma = at ? strchr(getenv("TB_NET_DESYNC"), ',') : nullptr;
+    static const std::string who = comma ? comma + 1 : "2";
+    static const bool misreads = who.find((char)('1' + s_slot)) != std::string::npos;
+    static const bool each_another = who.find('d') != std::string::npos, again = who.find('r') != std::string::npos;
+    if (!at || !misreads || frame < at || (again ? (frame - at) % 600 : frame - at) >= 50) return pad;
+    if (!each_another || player % 3 == s_slot % 3) pad.buttons ^= PAD_UP | PAD_LEFT;
     return pad;
 }
 
@@ -5271,12 +5321,325 @@ void direct_end() {
 }
 } // namespace
 
+// ---- ... and a battle that differs from the others'
+// Each player's own pads are its own word, so what is wrong on a machine that differs is only what it made of them. The host sees it
+// from everyone's fingerprints and says who gets the battle from whom (match_vote.h). The giver takes a snapshot of its settled
+// battle and sends it while it plays on. So does the one that gets it, in a battle that is wrong, for the pads its player gives
+// meanwhile count for everyone. Once it is there it goes in, and is played on from there with the pads of all the frames since,
+// unseen: nobody stops, and one player sees the battle jump.
+// Only while the battle runs: between battles there is no fixed point, and the session ends as it does without steps.
+namespace {
+const u32 REALIGN_SAY_MS = 500;
+const u32 REALIGN_FORGET_MS = 3000;         // the host's word, or its first one, does not come: it is over
+const u32 REALIGN_MOST_MS = 35000;          // the pads of the frames since are kept for a little longer (RING)
+const u32 APART_MOST_MS = 60000;            // several can be out of step, one is helped after the other
+const u32 REALIGN_RATE = 512 * 1024, REALIGN_RATE_RELAYED = 160 * 1024;     // bytes a second; the match server relays 256 KB/s a player
+const int REALIGN_TIMES = 3;                // ... within this long: the next time that player is out
+const u32 REALIGN_TIMES_MS = 5 * 60000;
+
+struct RealignSession {
+    u32 id = 0, newest_id = 0;              // the one this machine takes part in or hears of (0: none), and the newest there was
+    int from = NOBODY, to = NOBODY;
+    u32 began_at = 0, heard_at = 0, said_at = 0;
+    bool given = false, taken = false;
+    u32 own_upto = 0;                       // taken: how far its own battle had been played
+    std::future<std::vector<u8>> packing;
+    PieceSender sender;
+    PieceReceiver receiver;
+
+    bool gives() const { return id && from == s_slot; }
+    bool gets() const { return id && to == s_slot; }
+    int other() const { return gives() ? to : from; }
+};
+struct Apart {
+    u32 since = 0;                          // the players' fingerprints differ since (ms), 0: they don't
+    u32 frame = 0;                          // the newest that did
+    u32 held_from = 0;                      // realign_holds: the last news of it, 0: nothing to hold for
+    bool held = false;                      // ... it did, and the log says so
+    u32 count_from = 0;                     // the host: fingerprints up to this frame may be of a battle that was given up
+    u32 times[MAX_PLAYERS][REALIGN_TIMES] = {};     // the host: when each player last got another's battle, newest first
+};
+RealignSession s_realign;
+Apart s_apart;
+
+void realign_reset() { s_realign = RealignSession(); s_apart = Apart(); }
+void realign_over() {
+    if (s_realign.gets()) ref_chip(nullptr);
+    const u32 newest = s_realign.newest_id;
+    s_realign = RealignSession();
+    s_realign.newest_id = newest;
+}
+
+void realign_begin(u32 id, int from, int to) {
+    realign_over();
+    s_realign.id = s_realign.newest_id = id;
+    s_realign.from = from;
+    s_realign.to = to;
+    s_realign.began_at = s_realign.heard_at = now_ms();
+    s_realign.receiver.start(id, now_ms());
+    plog("netplay: realign %u: player %d gets the battle from player %d\n", id, to + 1, from + 1);
+}
+
+// The host's word, to everyone
+void realign_say(u32 id, int from, int to, bool on) {
+    Realign word;
+    init_hdr(word, P_REALIGN);
+    word.id = id;
+    word.from = (u8)from;
+    word.to = (u8)to;
+    word.on = on;
+    for (int j = 1; j < s_players; j++) if (!dropped(j)) send_to(word, s_to[j]);
+    s_realign.said_at = now_ms();
+}
+
+// The host: it is over
+void realign_close() {
+    realign_say(s_realign.id, s_realign.from, s_realign.to, false);
+    realign_over();
+    s_apart.held_from = 0;
+}
+
+void realign_failed() {
+    const char* const why = "the players fell out of step";
+    end_session(why, why, BYE_FATAL);
+}
+
+void realign_say_done(bool ok) {
+    RealignDone word;
+    init_hdr(word, P_REALIGN_DONE);
+    word.id = s_realign.id;
+    word.frame = s_realign.own_upto;
+    word.ok = ok;
+    send_to(word, s_to[match_vote::HOST]);
+    s_realign.said_at = now_ms();
+}
+
+// Do the fingerprints of this machine and that player, which differ, wait for a battle to be passed on? False: the session ends
+bool realign_awaited(int player, u32 frame) {
+    const u32 now = now_ms();
+    if (!s_apart.since) {
+        if (!s_steps.is_on()) return false;
+        s_apart.since = s_apart.held_from = now | 1;
+        session_watch_apart();
+        plog("netplay: fingerprints of players %d and %d differ at frame %u: the host counts\n", s_slot + 1, player + 1, frame);
+    }
+    s_apart.frame = std::max(s_apart.frame, frame);
+    return (s32)(now - s_apart.since) < (s32)APART_MOST_MS;     // (since may be now + 1)
+}
+
+// The host: the newest frame that everyone still in has told the fingerprint of, 0: none
+u32 frame_to_compare() {
+    for (int back = 0; back < PrintsKept::COUNT; back++) {
+        const u32 frame = s_last_hash_frame - back * HASH_EVERY;
+        if ((s32)(frame - s_apart.count_from) <= 0 || s_my_hash_frame[frame / HASH_EVERY % 64] != frame) return 0;
+        bool all = true;
+        for (int j = 1; j < s_players; j++) all = all && (dropped(j) || s_prints[j].of(frame));
+        if (all) return frame;
+    }
+    return 0;
+}
+
+// The host: is that player out of step once too often?
+bool realigned_too_often(int player) {
+    u32* const times = s_apart.times[player];
+    const u32 now = now_ms();
+    if (times[REALIGN_TIMES - 1] && now - times[REALIGN_TIMES - 1] < REALIGN_TIMES_MS) return true;
+    std::copy_backward(times, times + REALIGN_TIMES - 1, times + REALIGN_TIMES);
+    times[0] = now | 1;
+    return false;
+}
+
+// The host: who gets the battle from whom?
+void realign_count() {
+    const u32 frame = frame_to_compare();
+    if (!frame) return;
+    u64 prints[MAX_PLAYERS] = {};
+    u8 in = 0;
+    std::string all;
+    for (int j = 0; j < s_players; j++) {
+        if (dropped(j)) continue;
+        in |= (u8)(1 << j);
+        prints[j] = j == s_slot ? s_my_hash[frame / HASH_EVERY % 64] : *s_prints[j].of(frame);
+    }
+    const u8 right = match_vote::who_is_right(prints, in);
+    const match_vote::Passing next = match_vote::next_passing(right, in);
+    if (next.to < 0) return;
+    plog("netplay: frame %u: the battle of %s counts\n", frame, who(right).c_str());
+    if (realigned_too_often(next.to)) {
+        if (next.to == match_vote::HOST) realign_failed();
+        else host_drop(next.to, false, "the players fell out of step");
+        return;
+    }
+    realign_begin(s_realign.newest_id + 1, next.from, next.to);
+    realign_say(s_realign.id, next.from, next.to, true);
+}
+
+// After every round of comparing (check_hashes)
+void realign_look() {
+    if (!s_active || !s_apart.since) return;
+    bool alike = true;
+    for (int j = 0; j < s_players; j++) alike = alike && (j == s_slot || dropped(j) || s_print_alike[j] > s_apart.frame);
+    if (alike && !s_realign.id) {
+        plog("netplay: the fingerprints agree again\n");
+        s_apart.since = s_apart.held_from = 0;
+        return;
+    }
+    if (s_slot == match_vote::HOST && !s_realign.id && s_steps.is_on()) realign_count();
+}
+
+// The end of a battle waits for the battle that is passed on: it has to be left at the same step by everyone
+bool realign_holds() {
+    const bool is_news = s_apart.held_from && (s32)(now_ms() - s_apart.held_from) < (s32)REALIGN_FORGET_MS;     // (it may be now + 1)
+    const bool holds = is_news && match_is_decided();
+    if (holds != s_apart.held) plog("netplay: frame %u: the end of the battle %s\n", s_frame, holds ? "waits for the realigning" : "goes on");
+    return s_apart.held = holds;
+}
+
+void realign_told(const Realign& word) {
+    if (word.id == s_realign.newest_id && !word.on) {
+        realign_over();
+        s_apart.held_from = 0;
+        return;
+    }
+    if (!word.on || word.id < s_realign.newest_id || word.from >= s_players || word.to >= s_players) return;
+    if (word.id == s_realign.newest_id && !s_realign.id) return;    // forgotten
+    if (word.id > s_realign.newest_id) realign_begin(word.id, word.from, word.to);
+    s_realign.heard_at = now_ms();
+    s_apart.held_from = now_ms() | 1;
+}
+
+void realign_done(int player, const RealignDone& word) {
+    if (word.id != s_realign.id || player != s_realign.to) {        // it did not hear that it is over
+        realign_say(word.id, match_vote::HOST, player, false);
+        return;
+    }
+    if (!word.ok) { realign_failed(); return; }
+    s_apart.count_from = word.frame;
+    realign_close();
+}
+
+void realign_packet(int from, u8 type, const u8* packet, int size) {
+    const u8* const body = packet + sizeof(Hdr);
+    const int body_size = size - (int)sizeof(Hdr);
+    if (type == P_REALIGN) {
+        if (from == match_vote::HOST && size >= (int)sizeof(Realign)) realign_told(read_pkt<Realign>(packet, size));
+    } else if (type == P_REALIGN_DONE) {
+        if (s_slot == match_vote::HOST && size >= (int)sizeof(RealignDone)) realign_done(from, read_pkt<RealignDone>(packet, size));
+    } else if (type == P_PIECE) {
+        if (s_realign.gets() && from == s_realign.from) s_realign.receiver.piece(body, (size_t)body_size, now_ms());
+    } else if (s_realign.gives() && from == s_realign.to && body_size == (int)sizeof(MissingPacket)) {
+        MissingPacket report;
+        memcpy(&report, body, sizeof report);
+        s_realign.sender.missing(report, now_ms());
+    }
+}
+
+void realign_send(u8 type, const void* body, size_t size) {
+    struct { Hdr h; u8 body[std::max(PIECE_PACKET_MOST, sizeof(MissingPacket))]; } packet;
+    init_hdr(packet, type);
+    memcpy(packet.body, body, size);
+    send_raw(&packet, (int)(sizeof(Hdr) + size), s_to[s_realign.other()]);
+}
+
+void realign_give() {
+    const u32 now = now_ms();
+    if (s_realign.packing.valid()) {
+        if (s_realign.packing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        std::vector<u8> block = s_realign.packing.get();
+        plog("netplay: realign %u: %u KB to send\n", s_realign.id, (u32)(block.size() / 1024));
+        const bool is_relayed = virt_slot(s_to[s_realign.to]) >= 0;
+        s_realign.sender.start(s_realign.id, std::move(block), is_relayed ? REALIGN_RATE_RELAYED : REALIGN_RATE, now);
+    }
+    u8 piece[PIECE_PACKET_MOST];
+    while (const size_t size = s_realign.sender.next_packet(piece, now)) realign_send(P_PIECE, piece, size);
+}
+
+// Its share of a passing, once a frame and while it waits
+void realign_work() {
+    if (!s_active || !s_realign.id) return;
+    const u32 now = now_ms();
+    const bool say = now - s_realign.said_at >= REALIGN_SAY_MS;
+    if (s_slot == match_vote::HOST) {
+        const int client = s_realign.from == match_vote::HOST ? s_realign.to : s_realign.from;
+        if (dropped(client)) { realign_close(); return; }           // whoever is still apart is counted again
+        if (now - s_realign.began_at > REALIGN_MOST_MS) { realign_failed(); return; }
+        if (say) realign_say(s_realign.id, s_realign.from, s_realign.to, true);
+    } else if (now - s_realign.heard_at > REALIGN_FORGET_MS) {
+        realign_over();
+        return;
+    }
+    if (s_realign.gives()) realign_give();
+    if (!s_realign.gets()) return;
+    if (s_realign.taken) {
+        if (say) realign_say_done(true);
+        return;
+    }
+    MissingPacket report;
+    if (s_realign.receiver.report_due(report, now)) realign_send(P_MISSING, &report, sizeof report);
+    char text[96];
+    snprintf(text, sizeof text, "Getting the match from another player\n%d%%", s_realign.receiver.percent());
+    ref_chip(text);
+}
+
+// Plays the battle that has just come in up to that frame, unseen, with the pads that everyone gave meanwhile. The end of a battle
+// is not passed over: it is shown
+void play_on_to(u32 frame) {
+    while ((s32)(frame - s_steps.next_frame()) > 0 && !match_is_decided()) {
+        settle_direct_steps();
+        if (s_steps.must_wait()) break;
+        s_steps.play_unseen(rollback_pad(s_in[s_slot][(s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP - 1) % RING]));
+    }
+    settle_direct_steps();
+}
+
+// The battle that came takes the place of this machine's. False: it cannot, and this machine's may be spoilt.
+bool realign_put_in() {
+    const u64 began = now_us();
+    const std::vector<u8>& block = s_realign.receiver.block();
+    MatchHead head;
+    if (!head_of(block, head) || head.battle != s_sync.battle) return false;
+    const u32 own_upto = s_steps.next_frame(), own_settled = s_frame;
+    s_steps.remember_sounds();
+    std::vector<u8> session = session_now();
+    if (!load_snapshot(block, head)) return false;
+    const u32 frame = s_frame;          // the giver's. Who is out since then this machine knows itself
+    session_back(session);
+    s_frame = frame;
+    if ((s32)(own_settled - frame) >= RING / 2) return false;   // the pads since are no longer kept
+    forget_own_match();
+    direct_begin();
+    play_on_to(own_upto);
+    s_steps.put_sounds_right();
+    s_realign.own_upto = own_upto;
+    plog("netplay: realign %u: the battle is in, from frame %u on to %u, in %.0f ms\n", s_realign.id, frame, s_steps.next_frame(),
+         (now_us() - began) / 1000.0);
+    return true;
+}
+
+// ... and what of it needs the fixed point
+void realign_at_fixed_point() {
+    if (s_realign.gives() && !s_realign.given) s_realign.given = take_snapshot(s_realign.packing);
+    if (!s_realign.gets() || s_realign.taken || !s_realign.receiver.complete()) return;
+    s_realign.taken = realign_put_in();
+    ref_chip(nullptr);
+    if (s_slot != match_vote::HOST) {
+        realign_say_done(s_realign.taken);
+        return;
+    }
+    if (!s_realign.taken) { realign_failed(); return; }
+    s_apart.count_from = s_realign.own_upto;
+    realign_close();
+}
+} // namespace
+
 // The match is about to play a turn (netplay_fixed_point). Once the battle is decided nothing is guessed any more
 // (OnlineBattle::must_wait): the pads are said as far ahead as in lockstep then, so that nobody waits for them at every step.
 static void direct_fixed_point() {
     if (!s_steps.is_on()) direct_begin();
     const u64 began = now_us();
     const u32 ahead = match_is_decided() ? (u32)s_delay : 0;
+    realign_at_fixed_point();
+    if (!s_active) return;
     own_pads_until(s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP + ahead);
     s_deaf = s_slot ? deaf_mask(now_ms()) : 0;
     send_inputs();
@@ -5285,10 +5648,14 @@ static void direct_fixed_point() {
     note_hand(s_steps.next_frame());
     s_stat_frames += OnlineBattle::FRAMES_A_STEP;
     const bool goes_on = wait_for_players(false, [] {
+        realign_work();
+        realign_at_fixed_point();
+        if (!s_active) return NOBODY;
         settle_direct_steps();
-        return s_steps.must_wait() ? furthest_player() : NOBODY;
+        return s_steps.must_wait() || realign_holds() ? furthest_player() : NOBODY;
     });
     if (!goes_on || !s_active) return;
+    own_pads_until(s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP);     // another's match may have come in while it waited
     note_wait(now_us() - began);
     s_steps.play(rollback_pad(s_in[s_slot][(s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP - 1) % RING]));
     set_direct_pace();
@@ -5314,6 +5681,7 @@ static void steps_vblank() {
     constexpr u32 SEND_AGAIN_MS = 12;   // the pads once more between two steps, in case a packet is lost
     if (!s_ref.on) {
         if (now_ms() - s_sent_at >= SEND_AGAIN_MS) send_inputs();
+        realign_work();
         return;
     }
     sync_give();

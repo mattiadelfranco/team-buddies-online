@@ -37,6 +37,11 @@ public:
     bool must_wait() const;                             // for the others' pads, before the next step can be played
     void play(const RollbackPad& own);                  // the next turn (match_turn.h) is to be played with these
 
+    // Another player's match takes this one's place, and is played on to where this one stood, unseen: around all of it
+    void remember_sounds() { replay_.remember_sounds(); }
+    void put_sounds_right() { replay_.put_sounds_right(); }
+    void play_unseen(const RollbackPad& own);           // the next turn, at once
+
     u32 next_frame() const { return frame_of(rollback_.next()); }
     u32 settled_frame() const { return frame_of(rollback_.settled()); }
     bool all_settled() const { return rollback_.next() == rollback_.settled(); }

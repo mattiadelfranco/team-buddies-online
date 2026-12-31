@@ -6,6 +6,9 @@
 - **Without the server's referee your own buddy moves at once too**, however far the others are, and you see them sooner: with 300 ms
   between two players, everyone's moves used to wait about 180 ms. The game guesses what the others do and puts it right when their moves
   arrive, as it did with the referee only. Online: every player needs this version.
+- **Without the referee a match no longer ends when a player's game falls out of step in a battle**: that game gets the battle from
+  another player and goes on, while the others keep playing. The match that most players have is the good one; with two players, or as
+  many on each side, the host's.
 - **The room says when the referee is worth turning off, or on**: the launcher measures how far the players are from each other and from the
   match server, and tells the host above the chat when the other choice would clearly play better, with how much would be gained. One
   button does it, the X closes the advice for that room. It is measured again when somebody comes or goes. Online: every player needs
