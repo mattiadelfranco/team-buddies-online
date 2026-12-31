@@ -918,9 +918,12 @@ picture KATANA
 model TOY_KATANA
 
 file 1059
+model WEAPON_PAINTGUN
+moves WEAP_6
 
 file 1060
 model WEAPON_ANIMALGUN
+moves WEAP_1
 
 file 1061
 icon ARMAGEDD

@@ -24,7 +24,7 @@
 # best_distance: from where the computer likes to use it
 
 [0]   # PISTOL
-folder 0
+folder 1
 ammunition 1
 ammo_a_shot 0
 between_shots 5
@@ -348,7 +348,7 @@ word_48 144
 word_52 145
 
 [12]   # LONGBOW
-folder -1
+folder 5
 ammunition 0
 ammo_a_shot 0
 between_shots 8
@@ -672,7 +672,7 @@ word_48 247
 word_52 248
 
 [24]   # SNOWBALL
-folder -1
+folder 26
 ammunition 0
 ammo_a_shot 0
 between_shots 24
@@ -699,7 +699,7 @@ word_48 251
 word_52 252
 
 [25]   # PAINT GUN
-folder -1
+folder 0
 ammunition 0
 ammo_a_shot 0
 between_shots 3
