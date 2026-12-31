@@ -81,7 +81,8 @@ void meet_things_on_two_legs(CPU* c, u32 one);
 void step_on_two_legs(CPU* c, u32 one);               // all of its step (species_two_legs.cpp)
 
 // ---------------------------------------------------------------- a new one of a type (species_new.cpp)
-u32 new_buddy(CPU* c, u32 type);                      // 0: no Buddy is of that type
+bool is_buddy(u32 type);                              // can one that a team has be of this type?
+u32 new_buddy(CPU* c, u32 type);                      // a plain one when no Buddy is of that type
 u32 new_placed_unit(CPU* c, u32 type);                // that the level places. 0: none can be made
 bool is_placed_as_animal(u32 type);                   // does the level's unit of this type take a place among the animals?
 

@@ -5,6 +5,10 @@
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
 
+### Fixed
+- **The game no longer stops when a pile of your set builds the Frozen Scientist.** He is only in the story's missions and no crate can give him:
+  the choice of a set's toys no longer shows him, and a set or a level that has him gives a plain Buddy. Online: every player needs this version.
+
 ## 0.20.0-beta3 - 2026-12-31
 
 ### Added

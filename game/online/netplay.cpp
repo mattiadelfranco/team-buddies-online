@@ -402,7 +402,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 179: the Buddies that a set's crates give have their own life, speed and strength (battle_load.cpp): only those of the battle's own
 //     crates had them
 //     a set without new toys can give the pistol, the longbow, the paint gun and the snowball: it was refused whole (weapon_set.cpp)
-const u16 PROTO = 179; // 4: the frames of a load take no input (netplay_sync);
+// 180: crates that give a Buddy no team can have, the Frozen Scientist, give a plain one (species_new.cpp): the battle stopped
+const u16 PROTO = 180; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
