@@ -229,7 +229,7 @@ void show_end(CPU* c, u32 the_shot) {
     const u32 type = shot::type(the_shot), usual = shot_type::reach(type);
     const u32 size = shot::state(the_shot) & shot::UPGRADED ? shots::upgraded_reach(usual) : usual;
     switch (shots::known_as(type, ShotAspect::END_EFFECT)) {
-    case 2: return show_burst(the_shot, BURST_4, size);
+    case 2: case shots::LAND_MINE: return show_burst(the_shot, BURST_4, size);
     case 7: return show_burst(the_shot, LASTING, size);
     case 19: case 42: return show_burst(the_shot, BURST_1, size);
     case 52: case 53: return show_burst(the_shot, FADING, size);

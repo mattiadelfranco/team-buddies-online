@@ -1,6 +1,6 @@
 # The weapons.
 #
-# folder: the folder of the game's files with what it looks like, -1 none
+# folder: the folder of the game's files with what it looks like, -1 none; 211 is ours (models/README.md)
 # ammunition: rounds it comes with, and that one more brings to who has one already
 # ammo_a_shot: rounds a shot takes
 # between_shots: steps from any shot to the next, 25 a second
@@ -2425,3 +2425,30 @@ value 0
 best_distance 0
 word_48 0
 word_52 0
+
+[89]   # LAND MINES, ours: the disc has none
+folder 211
+ammunition 96
+ammo_a_shot 12
+between_shots 0
+between_bursts 35
+spread 0
+unknown_02 0
+burst 1
+reach 1536
+shot_speed 127
+tilt 660
+shot_number 82
+lock_least 256
+lock_most 1792
+aim_up 0
+aim_round 550
+aim_step 60
+targets 243
+shots_at_once 1
+waits_for_move 1
+recoil 0
+value 45
+best_distance 1024
+word_48 116
+word_52 117

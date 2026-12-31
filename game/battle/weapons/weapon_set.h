@@ -19,7 +19,8 @@ void weapon_set_crates_picked(bool picked);
 // What the launcher shows of a set's crates: "NAME;TOY,TOY..;TOY=NAME,TOY=NAME", the names in hex, the 12 toys each
 // pile's from red crates, then with a mega one (-1 the map's); empty: the set has no recipes
 std::string weapon_set_words(const std::vector<u8>& numbers);
-// the place in the game's table of weapon number `weapon` of a set: a new one's (89 to 92), or the number itself
+// the place in the game's table of weapon number `weapon` of a set: a new one's (89 to 92), the port's own (from 93), or
+// the number itself
 int weapon_set_place(int weapon);
 // The custom level that is picked has this weapons.json (empty: none), or none is picked any more (custom_levels.cpp)
 void weapon_set_level(const std::vector<u8>& numbers, const std::string& level);

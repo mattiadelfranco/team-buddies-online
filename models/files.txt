@@ -2547,3 +2547,9 @@ model TOWER_3X3
 model TOWER_3X4
 model TOWERB_2X3
 model TOWERB_2X4
+
+# Ours, after the last of the archive
+file 1270
+icon LANDMINE
+model WEAPON_LANDMINE
+moves WEAP_8

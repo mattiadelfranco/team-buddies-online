@@ -1,5 +1,5 @@
 // toy_names.h - the names of all that a crate can hold, in English, by the toy's number (toys.h). The launcher shows them, with its own
-// words for the other languages (launcher/ui/words.inc).
+// words for the other languages (launcher/ui/words.inc). Those without a name are the numbers a weapon set has for its new ones (values/toys.txt).
 #pragma once
 
 namespace toys {
@@ -30,6 +30,7 @@ constexpr const char* NAMES[] = {
     "SUPER HOMING MISSILE TANK", "SUPER ROCKET TANK", "SUPER FLAME TANK", "TYRANT TANK ROCKET", "TYRANT TANK FLAME",
     "KILLER TANK ROCKET", "KILLER TANK FLAME", "KILLER HOMING MISSILE TANK", "BUS", "TANDEM PLAME", "SUPER STEALTH BOMBER",
     "COPTER GUNSHIP", "HARRIER", "STEALTH HARRIER", "V BOSS TANK SHEEP SUCKING", "BADDIE", "MECHWALKER UPGRADE",
+    "", "", "", "", "LAND MINES",
 };
 
 }  // namespace toys

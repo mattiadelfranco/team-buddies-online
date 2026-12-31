@@ -1,12 +1,13 @@
 // shots_life.cpp - how a shot begins and ends. The list of the shots of a battle, taking
 // a place in it and giving it back, the launch, and the round that gives each shot its step.
 //
-// The game keeps every shot in one list with a fixed number of places. Four kinds of record share it:
+// The game keeps every shot in one list with a fixed number of places. Five kinds of record share it:
 //   a shot    what flies: a bullet, a rocket, a grenade
 //   a blow    a hit from close by, without anything that flies: a punch, a kick. There are three sorts of them, and the
 //             third is what a unit does to a stunned one, to grab it
 //   a blast   an explosion, for the one step it lasts
 //   a puddle  what burns or freezes on the ground for a while where a shot came down
+//   a mine    a shot that stays where it comes down, and waits (shots_mine.cpp)
 // Each kind has a type (shot_types.h), and its record the mark of that. A record is made and launched by its kind's own
 // functions, stepped once for every step of the rules, and ended.
 //
@@ -121,6 +122,15 @@ u32 make_and_launch(CPU* c, u32 type, u32 shooter) {
     return the_shot;
 }
 
+std::vector<u32> all_of_kind(u32 kind) {
+    std::vector<u32> found;
+    for (u32 number = game_list::first(LIST); number != game_list::END; number = game_list::next(LIST, number)) {
+        const u32 one = record_of(number), type = shot::type(one);   // 0: a blow
+        if (type && shot_type::kind(type) == kind) found.push_back(one);
+    }
+    return found;
+}
+
 void step_every_shot(CPU* c) {
     u32 number = game_list::first(LIST);
     while (number != game_list::END) {
@@ -181,6 +191,10 @@ void launch(u32 the_shot, u32 type, u32 shooter) {
     shot::shooter.set(the_shot, shooter);
     if (shooter) lists::start_to_watch(the_shot, shooter);
 
+    if (shot_type::kind(type) == shot_type::MINE) {
+        shot::routines.set(the_shot, MINE.mark);
+        shot::side.set(the_shot, shot::NO_SIDE);   // its first step finds it (shots_mine.cpp)
+    }
     shot::type.set(the_shot, type);
     shot::range_left.set(the_shot, shot_type::range(type));
     if (shot_type::range(type)) set_flag(shot::state, the_shot, shot::HAS_RANGE);
@@ -208,6 +222,15 @@ void launch_puddle(CPU* c, u32 puddle, u32 type, u32 shooter) {
     const u32 colour = burns ? BURNING_GLOW : FREEZING_GLOW;
     constexpr u32 SIZE = 180;
     shot::trail.set(puddle, glow_with(c, puddle, {24, 31, 1, colour, SIZE}));
+}
+
+u32 team_of(CPU* c, u32 who_fired) {
+    if (!who_fired) return 0;
+    const u32 kind = kind_of_thing(c, who_fired);
+    if (kind == KIND_UNIT) return unit::team(who_fired);
+    if (kind != KIND_VEHICLE) return 0;
+    const u32 gunner = vehicle::gunner(who_fired);
+    return gunner ? unit::team(gunner) : 0;
 }
 
 // Without its owner a shot falls.

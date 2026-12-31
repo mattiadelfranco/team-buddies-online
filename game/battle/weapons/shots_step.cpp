@@ -164,7 +164,9 @@ void make_explosion(CPU* c, u32 the_shot, u32 reach) {
     }
 }
 
-void end_with_all(CPU* c, u32 the_shot) {
+}
+
+void explode(CPU* c, u32 the_shot) {
     burst(c, the_shot);
     tell_shooter(c, the_shot);
     show_end(c, the_shot);
@@ -178,8 +180,6 @@ void end_with_all(CPU* c, u32 the_shot) {
         make_explosion(c, the_shot, reach);
     }
     if (shot_type::kind(shot::type(the_shot)) == shot_type::FUSED) clear_flag(shot::state, the_shot, shot::GOING);
-}
-
 }
 
 // A step of a shot.
@@ -222,7 +222,7 @@ bool step(CPU* c, u32 the_shot) {
     if (known_as(type, ShotAspect::BEHAVIOUR) == ARMAGEDDON) over = true;
     physics::change_sector(c, the_shot);
     if (over) {
-        end_with_all(c, the_shot);
+        explode(c, the_shot);
         return false;
     }
     if (has_hit) rebound(the_shot);

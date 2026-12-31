@@ -25,7 +25,7 @@
 # child: the shot it bursts into, -1 none
 # children: and how many of them
 # palettes_on: its colours: so many sets after those of its model
-# kind: 1 a ray, 2 straight on, 3 with a fuse, 4 seeks a target, 6 bursts into others, 7 a puddle
+# kind: 1 a ray, 2 straight on, 3 with a fuse, 4 seeks a target, 6 bursts into others, 7 a puddle, 8 a mine
 
 [0]
 looks 15
@@ -2568,3 +2568,34 @@ palettes_on 0
 word_60 0
 word_64 0
 kind 1
+
+[82]   # LAND MINE, ours: the disc has none
+looks -1
+speed_gain 0
+drag 0
+gravity 0
+speed_loss 0
+bend 0
+lightness 0
+bounce 0
+damage 40
+fuse -1
+reach 768
+range 0
+seek_distance 0
+seek_cone 0
+choose_every 0
+top_speed 2
+flags 96
+beam 0
+seeks_aside 0
+half_60 1
+temperature 52
+keeps_level 1
+push 240
+child -1
+children 0
+palettes_on 0
+word_60 176
+word_64 177
+kind 8

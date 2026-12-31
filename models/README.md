@@ -8,7 +8,7 @@ shape and a picture are a number, by which the port finds its own drawing (`hd/`
 (`AGENTS.md`).
 
 - They were written once by `tools/model_texts.py` from the disc. From now on these texts are what is changed. `WEAPON_PAINTGUN` is ours: the
-  disc has none. It is held as the laser is, and its shape is of `tools/shapes/models/arms.py`.
+  disc has none. It is held as the laser is, and its shape is of `tools/shapes/models/arms.py`. So is `WEAPON_LANDMINE`, held as a grenade is.
 - `game/data/model_texts.cpp` reads them, as the program starts; it says on which line a text is wrong.
 - Online, all players need the same ones: they count in the fingerprint of the game's data. The remarks may differ.
 - The rules go by them: where a hand or a muzzle is, how large a body is, what a blow hits.
@@ -50,5 +50,5 @@ model BARREL
 moves AGENT0                 how it moves: a file of animations/
 ```
 
-1005-1058 and 1205-1253 are units, 1059-1120 weapons, 1121-1204 vehicles, 513-558 the things on the maps, 0-2 what every battle has on its
+1005-1058 and 1205-1253 are units, 1059-1120 weapons (1270 ours, the land mines), 1121-1204 vehicles, 513-558 the things on the maps, 0-2 what every battle has on its
 screen in the three languages, 3 the ball of Bomb Ball. The order counts here too: the game numbers pictures as they come.

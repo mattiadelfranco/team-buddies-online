@@ -1159,7 +1159,7 @@ inline constexpr Field<u32> name_shown{20};        // 1: a player has been told 
 // A weapon as the battle made it from a row of the disc's WEAPONS.BIN (GAME 801044B4): one for each kind the battle
 // has. What a Buddy holds (unit::in_hand) is a thing of its own, which points at the weapon it is.
 namespace weapon {
-inline constexpr Field<u16> number{6};            // which weapon of the game's table, 0 to 88
+inline constexpr Field<u16> number{6};            // which record of weapons.txt
 }
 namespace held_thing {
 inline constexpr Field<u32> weapon{192};          // -> the weapon (namespace weapon) this thing in a hand is
@@ -1865,7 +1865,7 @@ inline constexpr Field<s32> range_left{188};      // how far it still goes befor
 inline constexpr Field<s16> fuse_left{192};       // steps before it explodes, once FUSE_BURNS
 inline constexpr Field<s16> choose_again{194};    // steps before one that seeks may look for something to go for again
 inline constexpr Field<u16> thrust{196};          // not 0 while it may still gain speed
-inline constexpr Field<u16> unknown_198{198};    // zeroed as it is launched; nothing is known to read it
+inline constexpr Field<u16> unknown_198{198};    // zeroed as it is launched; nothing is known to read it (but see steps_lain)
 inline constexpr Field<s16> spin{200};            // the angle it has turned by around its path, a little more in every step
 inline constexpr Field<s32> drag{204};            // share of its velocity the air takes in a step
 inline constexpr Field<u32> state{208};           // the flags below
@@ -1883,6 +1883,10 @@ inline constexpr Field<u16> weapon{234};          // the number of the weapon th
 // a blow has no type and flies nowhere: it keeps two values of its own where a shot has its range and what follows the fuse
 inline constexpr Field<u32> striking_bone{188};   // the bone of who strikes that it moves with: a hand, a foot
 inline constexpr Field<s16> striking_move{194};   // which of the unit's two moves it lasts as long as (unit::IN_BODY, IN_ARMS)
+// a mine looks for nothing by itself: it keeps two of its own there too
+inline constexpr Field<s16> side{194};            // the number of the team that laid it, whose Buddies it spares; NO_SIDE: it spares nobody
+inline constexpr s16 NO_SIDE = -1;
+inline constexpr Field<u16> steps_lain{198};      // where it came down; 0 while it still flies
 }
 
 // ------------------------------------------------------------------ what is drawn for a thing
@@ -2028,6 +2032,7 @@ inline constexpr Field<u32> number{0};            // which row
 inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
 inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4, FUSED_TOO = 5;   // no shot of the disc is of that last one
 inline constexpr u32 CLUSTER = 6, PUDDLE = 7;     // CLUSTER: it bursts as it comes down
+inline constexpr u32 MINE = 8;                    // ours: it lies where it comes down until an enemy treads on it (shots_mine.cpp)
 inline constexpr Field<u8> damage{6};
 inline constexpr Field<u16> top_speed{8};
 inline constexpr Field<u16> speed_gain{10};       // in a step

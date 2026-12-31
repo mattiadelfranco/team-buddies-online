@@ -36,6 +36,11 @@ struct Puddle final : Shot {
     bool step(CPU* c, u32 one) const override { return step_puddle(c, one); }
 };
 
+struct Mine final : Shot {
+    using Shot::Shot;
+    bool step(CPU* c, u32 one) const override { return step_mine(c, one); }
+};
+
 const Blow FIRST_BLOW{ra(0x800C81E4u), BlowSort::FIRST};
 const Blow SECOND_BLOW{ra(0x800C8134u), BlowSort::SECOND};
 const Grab THIRD_BLOW{ra(0x800C8084u)};
@@ -45,6 +50,8 @@ const Grab THIRD_BLOW{ra(0x800C8084u)};
 const Shot& SHOT = Shot{ra(0x800C7F44u)};
 const Shot& BLAST = Blast{ra(0x800C833Cu)};
 const Shot& PUDDLE = Puddle{ra(0x800C8294u)};
+constexpr u32 MARK_OF_OURS = 1;                    // the disc has no such shot: no address of a table of its is as low
+const Shot& MINE = Mine{MARK_OF_OURS};
 
 const Shot& blow_of(BlowSort sort) {
     switch (sort) {
@@ -56,7 +63,7 @@ const Shot& blow_of(BlowSort sort) {
 
 namespace {
 const std::vector<const Shot*>& all_shots() {
-    static const std::vector<const Shot*> k_all = {&SHOT, &FIRST_BLOW, &SECOND_BLOW, &THIRD_BLOW, &BLAST, &PUDDLE};
+    static const std::vector<const Shot*> k_all = {&SHOT, &FIRST_BLOW, &SECOND_BLOW, &THIRD_BLOW, &BLAST, &PUDDLE, &MINE};
     return k_all;
 }
 }
