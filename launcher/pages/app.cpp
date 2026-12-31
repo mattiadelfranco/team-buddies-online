@@ -2960,7 +2960,7 @@ static int s_set_told = -1;       // the toy of the choice that is told about: t
 static int s_set_pads;            // the piles shown: 0 those of any pad, 1 those only a pad of 3 x 3 squares holds
 struct Pile { int wide, high, deep; const wchar_t* name; int only; };   // only: the kind of toy its red crates must build, 0 any
 static const Pile kPiles[12] = {
-    {1, 1, 1, N_(L"1 crate"), 2}, {2, 1, 1, N_(L"2 side by side"), 0}, {1, 2, 1, N_(L"2 stacked"), 3},
+    {1, 1, 1, N_(L"1 crate"), 0}, {2, 1, 1, N_(L"2 side by side"), 0}, {1, 2, 1, N_(L"2 stacked"), 3},
     {2, 1, 2, N_(L"4 in a square"), 0}, {2, 2, 1, N_(L"4 as a wall"), 3}, {2, 2, 2, N_(L"8, a full cube"), 0},
     {3, 1, 1, N_(L"3 side by side"), 0}, {3, 2, 1, N_(L"6 as a wall"), 0}, {3, 1, 2, N_(L"6 flat"), 0},
     {3, 2, 2, N_(L"12, two layers"), 0}, {3, 1, 3, N_(L"9 flat"), 0}, {3, 2, 3, N_(L"18, two layers"), 0}};
@@ -3108,8 +3108,9 @@ static void set_toy_draw(Rc p) {
     const Pile& pile = kPiles[s_set_slot / 2];
     const bool mega = s_set_slot % 2 == 1;
     const int only = mega ? 0 : pile.only;
+    const bool first = &pile == kPiles;
     text(mega ? TF(L"{0}, with a mega crate", {T(pile.name)}) : TF(L"{0}, red crates", {T(pile.name)}), {p.x + 28, p.y + 16, p.w - 110, 32}, F_TITLE_LARGE, col::on_surface);
-    text(only == 2 ? T(L"Weapons only: the Buddies start the battle with this one.") : only == 3 ? T(L"Buddies only: teams start the battle with this one.") : T(L"Choose what this pile builds."),
+    text(first && !mega ? T(L"In Bomb Ball and Capture the Buddies start with this one if it is a weapon, or else with the map's.") : only == 3 ? T(L"Buddies only: teams start the battle with this one.") : T(L"Choose what this pile builds."),
          {p.x + 28, p.y + 48, p.w - 110, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (icon_button(ID_SET_TOY_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape) { s_set_slot = -1; in.escape = false; request_frame(); return; }
     set_find_draw({p.x + 28, p.y + 76, p.w - 56, 40});

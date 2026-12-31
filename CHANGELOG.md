@@ -2,6 +2,10 @@
 
 ## 0.20.0-beta4 - 2026-12-31
 
+### Added
+- **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
+  begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
+
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
 

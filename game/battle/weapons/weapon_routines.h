@@ -37,6 +37,7 @@ u32 may_fire(CPU* c);
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
 void weapon_set_crates();          // ENG 800A4858, before anything reads the battle's toys
 void weapon_set_battle_toys();     // ENG 800A4858, after hidden_toys
+u32 weapon_set_first_weapon();     // the toy of the weapon Buddies begin with where one red crate builds none, 0 none
 void weapon_set_weapon(CPU* c);   // GAME 801044B4
 void weapon_set_weapon_end(CPU* c);   // and its end
 void weapon_set_shot(CPU* c);     // GAME 80107588
