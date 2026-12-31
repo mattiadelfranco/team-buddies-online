@@ -30,7 +30,7 @@
 </p>
 
 > [!IMPORTANT]
-> **From version 0.20 ([now in beta](https://github.com/mattiadelfranco/team-buddies-online/releases/tag/v0.20.0-beta2)), multiplayer needs no disc.** Battles, online and offline, play without the original game. The disc is only for
+> **From version 0.20 ([now in beta](https://github.com/mattiadelfranco/team-buddies-online/releases/tag/v0.20.0-beta3)), multiplayer needs no disc.** Battles, online and offline, play without the original game. The disc is only for
 > **Story Mode** and for the **Buddies' voices**.
 >
 > **Version 0.19, the one the buttons above download, still needs the disc for everything**: an image (`.cue` and `.bin`) of your own copy of the
