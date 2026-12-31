@@ -76,6 +76,12 @@ struct BattleCatalog {
     std::vector<MapToys> map_toys;              // by map index: a choice of toy_sets, or a custom level's own toys
     struct Toy { int kind; std::string name; }; // kind: 0 power-up, 1 vehicle, 2 weapon, 3 buddy
     std::vector<Toy> toy_names;                 // by toy (TBNAMES)
+    // What is worth knowing of a toy where one is chosen (TBFACTS). level: from 1, the least of its kind, to 5, the most, 0 not told; of a weapon
+    // the damage, how often it shoots, how far; of a vehicle life, speed, the damage of its shots; of a Buddy life, speed, strength.
+    // count: a weapon's shots, -1 they never end; a vehicle's seats
+    enum Sign { BURNS = 1, FREEZES = 2, EXPLODES = 4, SEEKS = 8, UNSEEN = 16, HEALS = 32, OWN_LASER = 64, STAYS = 128, SHOOTS_BY_ITSELF = 256, NO_VEHICLES = 512 };
+    struct Facts { int signs = 0, level[3] = {}, count = 0, better = -1; };   // better: the toy that is its super version, -1 none
+    std::vector<Facts> toy_facts;               // by toy; empty: the game tells none
     struct Custom { int map; std::string name, id; };
     std::vector<Custom> custom; // the custom levels' maps (TBPACKS): index, name (UTF-8), id
     std::vector<int> armed;                     // the custom levels with weapons of their own (TBARMED): no player's set there
@@ -89,7 +95,7 @@ struct BattleCatalog {
 const int kSetToy = 2000;
 const BattleCatalog& room_battles();
 void room_battles_reset();                // none known
-void room_battles_feed(const char* line); // a line as the game sends them, from its file battles.txt too: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES
+void room_battles_feed(const char* line); // a line as the game sends them, from its file battles.txt too: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES / TBFACTS
 int room_link_open();                 // a local port for the game; 0: none
 std::vector<std::string> room_link_args(int port); // the game's command line for it: unseen, the port, whose child it is
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
