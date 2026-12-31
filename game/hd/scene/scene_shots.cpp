@@ -2,6 +2,7 @@
 #include "scene_shots.h"
 #include "game/hd/effects/effect_shapes.h"
 #include "game/battle/memory/game_records.h"
+#include "game/hd/ground/hd_world.h"
 #include "game/hd/models/hd_solid.h"
 #include "scene_model_drawing.h"
 #include <algorithm>
@@ -71,6 +72,24 @@ void add_solid(u32 the_shot, const Solid& solid, Drawing& drawing) {
     const Vector place = vector_at(shot::place.at(the_shot, 0));
     const Direction way = way_of(the_shot), top = solid.which == hd::GRENADE ? turning_over(way) : way;
     drawing.power_up({the_shot, 0}, enlarged(place_pointing({(double)place.x, (double)place.y, (double)place.z}, top), solid.size), solid.which);
+}
+
+// ---------------------------------------------------------------- what the longbow, the snowball, the paint gun and the mine machine shoot
+// The disc has no model for these: tools/shapes/models/arms.py. The vehicles' weapons that shoot the same show their own
+struct FromHand { u32 type, shape; };
+constexpr FromHand FROM_HAND[] = {{28, 0xA0B00001}, {34, 0xA0B00002}, {38, 0xA0B00003}, {24, 0xA0B00005}};
+
+int model_from_hand(u32 the_shot) {                // PortModel::NONE: it is none of them
+    const u32 its_type = shot::type(the_shot);     // 0: it is a blow
+    if (!its_type || shot::spares(the_shot)) return PortModel::NONE;   // who fired it rides
+    const u32 number = shots::known_as(its_type, ShotAspect::DRAWN_AS);
+    const auto found = std::find_if(std::begin(FROM_HAND), std::end(FROM_HAND), [&](const FromHand& one) { return one.type == number; });
+    return found == std::end(FROM_HAND) ? PortModel::NONE : hd_arm_of(found->shape, 0);
+}
+
+void add_from_hand(u32 the_shot, int model, Drawing& drawing) {
+    const Vector place = vector_at(shot::place.at(the_shot, 0));
+    drawing.port_model({the_shot, 0}, place_pointing({(double)place.x, (double)place.y, (double)place.z}, way_of(the_shot)), model, {});
 }
 
 // ---------------------------------------------------------------- missiles and bombs
@@ -174,6 +193,10 @@ void add_shots(const Scene& scene, Drawing& drawing) {
         const std::vector<PlacedPart> parts = parts_of_shot(thing.at);
         const int fired_by = (int)shot::weapon(thing.at);
         const bool is_of_set = std::any_of(parts.begin(), parts.end(), [&](const PlacedPart& part) { return port_model_of(part, fired_by).is_of_set; });
+        if (const int model = is_of_set ? PortModel::NONE : model_from_hand(thing.at); model != PortModel::NONE) {
+            add_from_hand(thing.at, model, drawing);
+            continue;
+        }
         const Solid* const solid = is_of_set ? nullptr : solid_of(thing.at);
         if (solid) add_solid(thing.at, *solid, drawing);
         else for (const PlacedPart& part : parts) add_part(part, fired_by, drawing, painted_for(thing.at));

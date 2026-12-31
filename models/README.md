@@ -7,7 +7,8 @@ are here by decision of the project's owner, for these files only. No shape of a
 shape and a picture are a number, by which the port finds its own drawing (`hd/`). This is not a precedent for other data of the disc
 (`AGENTS.md`).
 
-- They were written once by `tools/model_texts.py` from the disc. From now on these texts are what is changed.
+- They were written once by `tools/model_texts.py` from the disc. From now on these texts are what is changed. `WEAPON_PAINTGUN` is ours: the
+  disc has none. It is held as the laser is, and its shape is of `tools/shapes/models/arms.py`.
 - `game/data/model_texts.cpp` reads them, as the program starts; it says on which line a text is wrong.
 - Online, all players need the same ones: they count in the fingerprint of the game's data. The remarks may differ.
 - The rules go by them: where a hand or a muzzle is, how large a body is, what a blow hits.

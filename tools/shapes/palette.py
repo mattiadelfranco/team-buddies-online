@@ -382,3 +382,13 @@ PINE = paint(212, 142, 62, 0.62)
 PINE_LIGHT = paint(248, 224, 158, 0.72)
 PINE_DARK = paint(158, 82, 26, 0.7)
 TRUNK_DARK = paint(62, 38, 16, 0.6)
+
+# the arms the disc has no shape of
+ARROW_WOOD = paint(196, 126, 54, 0.66)
+SNOWBALL = paint(236, 246, 254, 0.74)
+SNOWBALL_SHADE = paint(178, 214, 240, 0.8)
+SNOWBALL_SHINE = paint(255, 255, 255, 0.95)
+PAINT_PINK = paint(228, 58, 178, 0.66)
+PAINT_PINK_LIGHT = paint(252, 172, 226, 0.9)
+PAINT_GREEN = paint(58, 176, 44, 0.7)
+GUN_BLUE = paint(54, 122, 214, 0.62)
