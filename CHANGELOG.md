@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta4 - 2026-12-31
 
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
