@@ -31,7 +31,7 @@ bool is_on_ground(u32 mine) { return shot::place(mine, 1) >= terrain::ground_und
 bool came_to_rest(u32 mine) {
     for (u32 i = 0; i < 3; i++)
         if (shot::place(mine, i) != shot::last_place(mine, i)) return false;
-    return true;
+    return !shot::velocity(mine, 1);               // one that begins to fall is not there yet
 }
 
 // Of one that has to go: a mine has no other fuse
