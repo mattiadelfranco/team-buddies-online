@@ -461,7 +461,7 @@ W(L"The player list shows everyone's health and buddies.", L"La lista dei giocat
 W(L"The player list keeps health and buddies secret.", L"La lista dei giocatori tiene segreti vita e Buddy.", L"La lista de jugadores guarda en secreto la vida y los Buddies.")
 W(L"Turn the referee on?", L"Accendere l'arbitro?", L"¿Encender el árbitro?")
 W(L"Turn the referee off?", L"Spegnere l'arbitro?", L"¿Apagar el árbitro?")
-W(L"You are far from each other: without it everyone's moves wait {0} ms.", L"Siete lontani tra voi: senza, i comandi di tutti aspettano {0} ms.", L"Estáis lejos unos de otros: sin él, los controles de todos esperan {0} ms.")
+W(L"You'd see your rivals {0} ms sooner, and who loses the connection can come back.", L"Vedreste i rivali {0} ms prima, e chi perde la connessione può rientrare.", L"Veríais a los rivales {0} ms antes, y quien pierda la conexión podrá volver.")
 W(L"You'd see your rivals {0} ms sooner. But who loses the connection can't come back.", L"Vedreste i rivali {0} ms prima. Ma chi perde la connessione non rientra.", L"Veríais a los rivales {0} ms antes. Pero quien pierda la conexión no podrá volver.")
 W(L"Turn it on", L"Accendi", L"Encender")
 W(L"Turn it off", L"Spegni", L"Apagar")

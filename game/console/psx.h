@@ -379,8 +379,7 @@ enum LobbySlot { LOBBY_SLOT_EMPTY, LOBBY_SLOT_JOINING, LOBBY_SLOT_IN, LOBBY_SLOT
 // What the host of a waiting room is advised about the referee (game/online/referee_advice.h), all in ms
 struct RefereeAdvice {
     enum Better { NEITHER, ON, OFF } better = NEITHER; // NEITHER: not measured yet, or both do
-    int moves_wait = 0;     // without it: how long everyone's moves wait
-    int rivals_late = 0;    // with it: how late the others' moves are seen
+    int late_without = 0, late_with = 0; // how late the others' moves are seen without it, and with it
 };
 struct LobbyInfo {
     LobbyStage stage = LOBBY_OFF;

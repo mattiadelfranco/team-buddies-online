@@ -4316,7 +4316,7 @@ static float advice_banner(Rc r, const RoomView& v) {
     const bool on = v.advice[0] == RoomView::ADVICE_ON;
     const auto about = [](int ms) { return std::to_wstring((ms + 5) / 10 * 10); };
     const std::wstring title = on ? T(L"Turn the referee on?") : T(L"Turn the referee off?");
-    const std::wstring why = on ? TF(L"You are far from each other: without it everyone's moves wait {0} ms.", {about(v.advice[1])})
+    const std::wstring why = on ? TF(L"You'd see your rivals {0} ms sooner, and who loses the connection can come back.", {about(v.advice[1] - v.advice[2])})
                                 : TF(L"You'd see your rivals {0} ms sooner. But who loses the connection can't come back.", {about(v.advice[2] - v.advice[1])});
     const float w = r.w - 24, words = text_height(why, F_BODY_SMALL, w);
     r.h = 36 + words + 8 + 36 + 10;
@@ -6118,7 +6118,7 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     const bool referee = g_settings.online_referee;
     for (const int advice : {RoomView::ADVICE_OFF, RoomView::ADVICE_ON}) {
         const bool on = advice == RoomView::ADVICE_ON;
-        const int ms[] = {advice, on ? 180 : 60, on ? 220 : 370};
+        const int ms[] = {advice, on ? 430 : 50, on ? 220 : 390}; // Advice, late without, late with
         std::copy(std::begin(ms), std::end(ms), s_rv.advice);
         g_settings.online_referee = !on;
         ui::snapshot(dir + (on ? L"launcher_room_advice_on" : L"launcher_room_advice_off") + tail, draw, 2);

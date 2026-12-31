@@ -16,6 +16,8 @@
 //   3. the host presses Start (2-6 players): START with the input delay, the number of players, the multitap
 //      (3-4 players: all pads in port 1, as the game wants for 4 humans; 5-6: g_six, six.cpp) and the pairs of clients that could not
 //      reach each other: their input goes through the host, which forwards it. Everyone boots at frame 0.
+//   In a battle nobody waits: each step is played at once on a guess of the others' pads, and put right when they come
+//   (online_battle.h, direct_fixed_point). The input delay is for the loads and the menus between battles.
 //   Every 120 frames each machine adds a RAM fingerprint to its input; any mismatch, a player leaving or going
 //   silent ends the session for everyone, and every game continues offline.
 //   Every machine asks its router for a UDP port forward for its own port (UPnP, PCP or NAT-PMP, port_forward.cpp)
@@ -407,7 +409,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     battle without the set (weapon_set_first_weapon)
 //     crates that give a Buddy no team can have, the Frozen Scientist, give a plain one (species_new.cpp): the battle stopped
 // 181: a player says how far the match server is from it (Ready.rtt_server), for the host's advice on the referee
-const u16 PROTO = 181; // 4: the frames of a load take no input (netplay_sync);
+// 182: the battles do not wait for the others' pads without the match server's referee either (Start.how, direct_fixed_point); an
+//     input packet begins at what the others lack of it (InputPkt.have)
+const u16 PROTO = 182; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -431,8 +435,11 @@ const int RING = 1024;          // input history per player (frames)
 const int HASH_EVERY = 120;     // frames between RAM fingerprints
 const u32 PEER_TIMEOUT = 10000;
 const u32 DROP_STALL = 60000;   // a player is out: how long the others may take to agree on its last frame
-const int IN_MAX = 32;          // inputs a packet carries (more than two players can ever be apart: 2 * delay + 2)
-const int MAX_DELAY = (IN_MAX - 2) / 2; // so the input delay stays in what a packet carries
+const int MAX_DELAY = 15;
+const int LOAD_REACH = 2 * MAX_DELAY;   // frames a machine may be ahead of another player in a load, its input delay with them
+// The inputs a packet can carry: more than a player can ever lack of another's. In a battle by steps each may be
+// ROLLBACK_MOST_STEPS past what it knows of the others, so two can be twice that apart, and the input delay on top
+const int IN_MAX = 96;
 const u32 DIRECT_WAIT = 3000;   // after Start: how long the host waits for clients to reach each other
 const u32 DEAF_WAIT = 500;      // the host: how long it gathers the players' word on whom they do not hear (deaf_decide;
                                 // up to twice that on a tie; a session through the server does not wait: nobody is out)
@@ -485,12 +492,13 @@ struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char na
 struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // relay[a]: bit b = players a and b reach each other only through the host
-// ref: the match server decides the inputs (ref_sync), the delay is not used; ref_frame_us: how long each of its frames lasts
+// how: StartHow, bits. With the referee the match server decides the inputs (ref_sync) and the delay is not used; ref_frame_us: how
+// long each of its frames lasts. By steps: the battles do not wait for the others' pads (online_battle.h)
 // battle: the battle the host picked in the launcher (BattleSetup)
 // rules: the host's MatchRules, without the referee (rules_as_byte)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
-enum StartRef : u8 { START_NO_REF, START_REF, START_REF_TIMED };   // Start.ref: s_ref_want and s_ref_timed
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u32 ref_frame_us; BattleBytes battle; u8 rules; u64 pack; u64 wset; u64 moves; };   // wset, moves: the weapon set and the animations the session is played with, 0 none
+enum StartHow : u8 { START_REFEREE = 1, START_BY_STEPS = 2 };
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 how; u32 ref_frame_us; BattleBytes battle; u8 rules; u64 pack; u64 wset; u64 moves; };   // wset, moves: the weapon set and the animations the session is played with, 0 none
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -526,8 +534,9 @@ struct InputPkt {
     u64 hash;
     u8 drop, gone, left, deaf;
     u32 from[MAX_PLAYERS];
-    u8 hand[MAX_PLAYERS];   // frames of each player's input the sender has in hand (see s_hand)
-    NetInput in[IN_MAX];
+    s16 hand[MAX_PLAYERS];  // frames of each player's input the sender has in hand (see s_hand)
+    u32 have[MAX_PLAYERS];  // the first frame it still lacks of each player's input
+    NetInput in[IN_MAX];    // `count` of them travel
 };
 #pragma pack(pop)
 
@@ -552,6 +561,7 @@ const u32 LOAD_SEND_MS = 16;   // a load's frames go by unpaced: its packets at 
 u64 s_my_hash[64]; u32 s_my_hash_frame[64];
 u32 s_peer_hash_frame[MAX_PLAYERS]; u64 s_peer_hash[MAX_PLAYERS];
 u32 s_last_hash_frame = 0;
+u32 s_print_alike[MAX_PLAYERS], s_prints_alike = 0;    // each player's newest that was as this machine's, and how many were: for the log
 u32 s_last_rx[MAX_PLAYERS];
 // the ping chip (display only, never the game's state): the last round trips to each player, when this machine
 // last waited long for a player's input (the chip's stall mark), and what the chip reads (any thread)
@@ -574,14 +584,16 @@ u64 s_stat_wait_us[MAX_PLAYERS], s_stat_wait_max_us;
 u32 s_stat_ahead[MAX_PLAYERS], s_stat_frames;
 // Keeping the machines level. The one that reaches a frame first has nothing in hand when a packet comes late, and
 // waits; the one behind it never does. Each tells the others how many frames of their input it has in hand at the
-// start of a frame (InputPkt::hand, a byte per player: eighths of a frame + 1, 0 = not told: an older build). A
+// start of a frame (InputPkt::hand, eighths of a frame, below 0 in a battle by steps, which does not wait for it). A
 // machine that has over a frame less of a player's input than that player has of its own is ahead of that player: it
 // holds its frames back a little until they are level. Only the machine ahead moves, so two never slow each other.
 const int LEVEL_GAP = 8;        // eighths of a frame it may be ahead by
 const int LEVEL_STEP_US = 250;  // a frame held back is this much longer (1.5 %)
-u32 s_hand[MAX_PLAYERS];        // frames of player j's input in hand: eighths x 256, smoothed over about half a second
-u8 s_peer_hand[MAX_PLAYERS];    // frames of this machine's input player j has in hand, as in the packet (0 = not told)
+const s16 HAND_NOT_TOLD = INT16_MIN;
+int s_hand[MAX_PLAYERS];        // frames of player j's input in hand: eighths x 256, smoothed over about half a second
+s16 s_peer_hand[MAX_PLAYERS];   // frames of this machine's input player j has in hand, as in the packet
 bool s_hand_set = false;
+u32 s_has_mine[MAX_PLAYERS];    // the first frame player j still lacks of this machine's input, as in the packet
 u64 s_stat_held_us;
 // log_level 2, the link line (log_link), since the last speed line: the packets that brought new frames of player j's
 // input, as they were read here (last: when the newest came; gaps: the packets after one, the time from that one)
@@ -1218,7 +1230,7 @@ void sync_packet(int from_member, const u8* packet, size_t size);
 enum RefAnswer { REF_NONE, REF_PLAIN, REF_KEEPS }; // no referee, one that drops the absent, one that keeps their seats
 std::atomic<int> s_ref_ok{REF_NONE}; // REF_OK came (the host's question before the start)
 bool s_ref_want = false;            // the start said: this session has a referee
-bool s_ref_timed = false;           // ... and its battles do not wait for the others' pads (online_battle.h)
+bool s_by_steps = false;            // ... its battles do not wait for the others' pads (online_battle.h), with a referee or without
 u32 s_ref_frame_us = GAME_FRAME_US; // ... and this is how long its frames last
 std::atomic<bool> s_ref_takes_timed{false};   // REF_OK said that the server can do that (REF_TIMED_INPUTS)
 std::atomic<u32> s_ref_tick_us{GAME_FRAME_US}; // REF_OK said how long the server's frames last
@@ -1773,8 +1785,7 @@ RefereeAdvice advice_on_referee(const Client* cl, int players, u16 rev, u32 sinc
         for (int b = a + 1; b < players; b++) all_direct = all_direct && way_between(cl, a, b).direct;
     }
     if (!all_direct && now_ms() - since < DIRECT_WAIT) return {}; // they may still find each other
-    const int delay = std::min(delay_for_rtt(slowest_way(cl, players)), MAX_DELAY);
-    return referee_advice::advise(to_server, (u32)(delay * FRAME_MS));
+    return referee_advice::advise(to_server, slowest_way(cl, players));
 }
 
 void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
@@ -2190,14 +2201,16 @@ bool host_session(int port, int forced_delay, u64 disc) {
     bool ref_on;
     { std::lock_guard<std::mutex> lk(s_pick_mtx); ref_on = s_rules_picked ? s_rules_pick.referee != 0 : g_settings.online_referee; }
     if (ref_env) ref_on = atoi(ref_env) != 0;
-    // The battles do not wait for the others' pads, with a server that can do that. TB_NET_ROLLBACK=0: they do (test harness)
+    // The battles do not wait for the others' pads, unless the referee's server is too old for that. TB_NET_ROLLBACK=0: they do
+    // (test harness)
     const char* rollback_env = getenv("TB_NET_ROLLBACK");
-    const bool wants_timed = !rollback_env || atoi(rollback_env) != 0;
-    s_ref_want = s_ref_timed = false;
+    const bool wants_steps = !rollback_env || atoi(rollback_env) != 0;
+    s_ref_want = false;
+    s_by_steps = wants_steps;
     if (s_mm.on && s_mm.joined && s_mm.bound && ref_on) {
         s_ref_ok = REF_NONE;
         s_ref_takes_timed = false;
-        const u8 asked = (u8)(tbm::REF_KEEP | (wants_timed ? tbm::REF_TIMED_INPUTS : 0));
+        const u8 asked = (u8)(tbm::REF_KEEP | (wants_steps ? tbm::REF_TIMED_INPUTS : 0));
         const tbm::RefOpenEx at_its_pace = {tbm::REF_OPEN, (u8)s_players, asked};
         const tbm::RefOpenTick at_our_pace = {{tbm::REF_OPEN, (u8)s_players, (u8)(asked | tbm::REF_OWN_TICK)}, GAME_FRAME_US};
         constexpr int A_LOOK_MS = 10, ASK_AGAIN_MS = 100, ASK_OUR_PACE_MS = 1200, GIVE_UP_MS = 1800;
@@ -2212,14 +2225,14 @@ bool host_session(int port, int forced_delay, u64 disc) {
             std::this_thread::sleep_for(std::chrono::milliseconds(A_LOOK_MS));
         }
         s_ref_want = s_ref_ok != REF_NONE;
-        s_ref_timed = s_ref_want && wants_timed && s_ref_takes_timed;
+        s_by_steps = wants_steps && (!s_ref_want || s_ref_takes_timed);
         s_ref_frame_us = s_ref_tick_us;
-        plog("netplay: input referee: %s%s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
-             s_ref_want ? "the match server" : "none (no answer): lockstep",
-             !s_ref_want ? "" : s_ref_timed ? "; battles do not wait for the others' pads" : "; battles wait for the others' pads");
+        plog("netplay: input referee: %s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
+             s_ref_want ? "the match server" : "none (no answer)");
         if (s_ref_want) plog("netplay: the input referee's pace: %.2f frames a second%s\n", 1e6 / s_ref_frame_us,
                              s_ref_frame_us == GAME_FRAME_US ? "" : " (an older server: not the game's own)");
-    } else if (s_mm.on) plog("netplay: input referee: off (the host's choice): lockstep\n");
+    } else if (s_mm.on) plog("netplay: input referee: off (the host's choice)\n");
+    plog("netplay: battles %s for the others' pads\n", s_by_steps ? "do not wait" : "wait");
     // matchmaking: the server closes the room (nobody else can join) and keeps relaying
     s_mm.start = s_mm.on;
     s_mm.start_at = now_ms();
@@ -2253,7 +2266,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.players = (u8)s_players;
     s_start_pkt.multitap = s_players >= 3;
     s_start_pkt.rev = rev;
-    s_start_pkt.ref = s_ref_timed ? START_REF_TIMED : s_ref_want ? START_REF : START_NO_REF;
+    s_start_pkt.how = (u8)((s_ref_want ? START_REFEREE : 0) | (s_by_steps ? START_BY_STEPS : 0));
     s_start_pkt.ref_frame_us = s_ref_frame_us;
     s_battle = picked;
     if (!s_battle.on) { // no launcher
@@ -2272,7 +2285,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.battle = battle_bytes(s_battle);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
-    s_rules.referee = 0; // not a rule of the match: Start.ref says it
+    s_rules.referee = 0; // not a rule of the match: Start.how says it
     s_start_pkt.rules = rules_as_byte(s_rules);
     plog("netplay: the match's rules: radar %d, others' stats %d, orders with the pointer %d\n", s_rules.radar, s_rules.stats, s_rules.orders);
     memcpy(s_start_pkt.relay, s_relay, sizeof s_relay);
@@ -2756,8 +2769,8 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     s_slot = st.you;
     memcpy(s_relay, st.relay, sizeof s_relay);
     s_delay = st.delay;
-    s_ref_want = st.ref != START_NO_REF;
-    s_ref_timed = st.ref == START_REF_TIMED;
+    s_ref_want = (st.how & START_REFEREE) != 0;
+    s_by_steps = (st.how & START_BY_STEPS) != 0;
     s_ref_frame_us = std::clamp(st.ref_frame_us, tbm::REF_TICK_LEAST_US, tbm::REF_TICK_MOST_US);
     s_battle = battle_from(st.battle);
     s_session_pack = st.pack;
@@ -2914,7 +2927,7 @@ bool saved_session_snap(Snap& s) {
     s.value(s_rules);
     s.value(s_session);
     s.value(s_session_pack);
-    s.value(s_ref_timed);
+    s.value(s_by_steps);
     s.value(s_ref_frame_us);
     s.list(s_session_wset);
     s.list(s_session_moves);
@@ -3080,6 +3093,10 @@ u32 known_upto(int k) {
     return f < end ? f : end;
 }
 
+// an input packet as it travels: without the places of the inputs it does not carry
+int input_bytes(int count) { return (int)(offsetof(InputPkt, in) + count * sizeof(NetInput)); }
+void send_input(const InputPkt& p, const sockaddr_in& to) { send_raw(&p, input_bytes(p.count), to); }
+
 // a dropped player's inputs up to frame `end` (not included), as many as a packet holds, to one machine
 void pass_on(int k, u32 end, const sockaddr_in& to) {
     u32 first = end;
@@ -3091,7 +3108,7 @@ void pass_on(int k, u32 end, const sockaddr_in& to) {
     p.first = first;
     p.count = (u8)(end - first);
     for (u32 f = first; f < end; f++) p.in[f - first] = s_in[k][f % RING];
-    send_to(p, to);
+    send_input(p, to);
 }
 
 // players as the log names them: "3", "2+4+5+6", "nobody"
@@ -3211,7 +3228,9 @@ void send_inputs() {
     init_hdr(p, P_INPUT);
     p.slot = (u8)s_slot;
     u32 last = s_local_upto;
-    u32 first = last >= (u32)IN_MAX - 1 ? last - (IN_MAX - 1) : 0;
+    u32 lacked = last;      // the first frame that somebody lacks (the newest goes in any case)
+    for (int j = 0; j < s_players; j++) if (j != s_slot && !dropped(j)) lacked = std::min(lacked, s_has_mine[j]);
+    const u32 first = std::max(lacked, last >= (u32)IN_MAX - 1 ? last - (IN_MAX - 1) : 0);
     p.first = first;
     p.count = (u8)(last - first + 1);
     for (u32 f = first; f <= last; f++) p.in[f - first] = s_in[s_slot][f % RING];
@@ -3231,11 +3250,13 @@ void send_inputs() {
         }
         for (int k = 1; k < s_players; k++) if (dropped(k)) p.from[k] = known_upto(k);
     }
-    if (s_hand_set)
-        for (int j = 0; j < s_players; j++)
-            if (j != s_slot && !dropped(j)) p.hand[j] = (u8)std::min<u32>((s_hand[j] >> 8) + 1, 255);
+    for (int j = 0; j < MAX_PLAYERS; j++) {
+        const bool counts = j < s_players && j != s_slot && !dropped(j);
+        p.hand[j] = counts && s_hand_set ? (s16)(s_hand[j] / 256) : HAND_NOT_TOLD;
+        p.have[j] = counts ? known_upto(j) : 0;
+    }
     for (int j = 0; j < s_players; j++)
-        if (j != s_slot && s_has_to[j] && !dropped(j) && !relayed(s_slot, j)) send_to(p, s_to[j]);
+        if (j != s_slot && s_has_to[j] && !dropped(j) && !relayed(s_slot, j)) send_input(p, s_to[j]);
     if (!s_drop) return;
     // a dropped player's last inputs must be the same everywhere: the clients give the host what they have of them,
     // the host settles the last frame and gives the clients what they lack
@@ -3310,6 +3331,12 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     }
 }
 
+// what player j's packet says of this machine's input
+void note_word_on_mine(int j, const InputPkt& p) {
+    s_peer_hand[j] = p.hand[s_slot];
+    s_has_mine[j] = std::max(s_has_mine[j], std::min(p.have[s_slot], s_local_upto + 1));
+}
+
 // how far player j has come: the last frame its packet has a pad for
 void note_upto(int j, const InputPkt& p) {
     if (!p.count) return;
@@ -3365,6 +3392,7 @@ void check_hashes() {
             return;
         }
         s_peer_hash_frame[j] = 0;
+        if (f > s_print_alike[j]) { s_print_alike[j] = f; s_prints_alike++; }   // it comes in many packets
     }
     if (!mismatch && s_ref.desync_at) {
         plog("netplay: the fingerprints agree again (the server dropped who was out of step)\n");
@@ -3638,10 +3666,10 @@ void receive() {
             if (n >= (int)sizeof(Ping)) ping_got(k, read_pkt<Ping>(buf, n));
             continue;
         }
-        if (type != P_INPUT || n < (int)sizeof(InputPkt)) continue;
+        if (type != P_INPUT || n < input_bytes(0)) continue;
         InputPkt p = read_pkt<InputPkt>(buf, n);
         const int o = p.slot;
-        if (o >= s_players || o == s_slot || p.count > IN_MAX) continue;
+        if (o >= s_players || o == s_slot || p.count > IN_MAX || n < input_bytes(p.count)) continue;
         if (o != k) { // another player's inputs, passed on
             u32 before = 0xFFFFFFFFu; // only frames before this one
             if (s_slot == 0) {
@@ -3668,13 +3696,13 @@ void receive() {
                     s_relay[o] |= (u8)(1 << s_slot);
                     plog("netplay: frame %u: player %d is relayed through the host from now on\n", s_frame, o + 1);
                 }
-                if (s_mm.on && p.hand[s_slot]) s_peer_hand[o] = p.hand[s_slot]; // its word for keeping level
+                note_word_on_mine(o, p);
             }
             continue;
         }
         s_last_rx[k] = now_ms();
         note_upto(k, p);
-        s_peer_hand[k] = p.hand[s_slot];
+        note_word_on_mine(k, p);
         for (int i = 0; i < p.count; i++) {
             u32 f = p.first + i;
             if (f + RING / 2 > s_frame && !have_input(k, f)) store(k, f, p.in[i]);
@@ -3908,7 +3936,8 @@ static void activate() {
     s_told.seen.state = tbm::BATTLE_NONE;
     memset(s_in_frame, 0xFF, sizeof s_in_frame);
     memset(s_my_hash_frame, 0, sizeof s_my_hash_frame);
-    s_last_hash_frame = 0;
+    s_last_hash_frame = s_prints_alike = 0;
+    memset(s_print_alike, 0, sizeof s_print_alike);
     for (int j = 0; j < MAX_PLAYERS; j++) { s_last_rx[j] = now_ms(); s_peer_hash_frame[j] = 0; }
     s_drop = s_gone = s_left = s_deaf = s_deaf_told = s_gone_now = 0;
     memset(s_deaf_rep, 0, sizeof s_deaf_rep);
@@ -3917,7 +3946,8 @@ static void activate() {
     memset(s_from, 0, sizeof s_from);
     memset(s_ack, 0, sizeof s_ack);
     memset(s_hand, 0, sizeof s_hand);
-    memset(s_peer_hand, 0, sizeof s_peer_hand);
+    std::fill(std::begin(s_peer_hand), std::end(s_peer_hand), HAND_NOT_TOLD);
+    memset(s_has_mine, 0, sizeof s_has_mine);
     s_hand_set = false;
     memset(s_report, 0, sizeof s_report);
     memset(s_drop_at, 0, sizeof s_drop_at);
@@ -4231,24 +4261,28 @@ static bool warp_frame() {
 }
 
 // at the start of a frame, after the packets that were waiting: how much of every player's input is in hand
-void note_hand() {
+void note_hand(u32 frame) {
     for (int j = 0; j < s_players; j++) {
         if (j == s_slot || dropped(j)) continue;
-        const u32 v = std::min<u32>(known_upto(j) - s_frame, 30) * 8 * 256;
-        s_hand[j] = s_hand_set ? (u32)((int)s_hand[j] + ((int)v - (int)s_hand[j]) / 32) : v;
+        const int v = std::min<int>((int)(known_upto(j) - frame), 30) * 8 * 256;
+        s_hand[j] = s_hand_set ? s_hand[j] + (v - s_hand[j]) / 32 : v;
     }
     s_hand_set = true;
 }
 
-// ahead of a player (see s_hand): the frames to come are due a little later
-void level() {
-    if (!s_hand_set || platform_fast()) return;
+// How far this machine is ahead of the player it is most ahead of (see s_hand), in eighths of a frame, both ways together
+int ahead_of_others() {
     int ahead = 0;
-    for (int j = 0; j < s_players; j++)
-        if (j != s_slot && !dropped(j) && s_peer_hand[j]) ahead = std::max<int>(ahead, (int)s_peer_hand[j] - 1 - (int)(s_hand[j] >> 8));
-    if (ahead <= LEVEL_GAP) return;
-    platform_pace_shift(LEVEL_STEP_US);
-    s_stat_held_us += LEVEL_STEP_US;
+    for (int j = 0; j < s_players && s_hand_set; j++)
+        if (j != s_slot && !dropped(j) && s_peer_hand[j] != HAND_NOT_TOLD) ahead = std::max(ahead, s_peer_hand[j] - s_hand[j] / 256);
+    return ahead;
+}
+
+// ahead of a player: the frames to come are due that much later
+void hold_back(int us) {
+    if (platform_fast()) return;
+    platform_pace_shift(us);
+    s_stat_held_us += us;
 }
 
 const int REF_LATE_US = 500; // a frame that had to wait for its decided inputs: the next ones are due this much later
@@ -4692,8 +4726,16 @@ void lost_seat_frame() {
 
 static void steps_fixed_point();
 static void steps_end();
+static void direct_fixed_point();
+namespace { void direct_end(); }
 void netplay_fixed_point(bool first_step) {
-    if (!s_active || !s_ref.on) return;
+    if (!s_active) return;
+    if (!s_ref.on) {
+        if (first_step || !s_by_steps) return;  // the level is loaded in the first
+        if (!match_is_left()) direct_fixed_point();
+        else if (s_steps.is_on()) direct_end();
+        return;
+    }
     touch_saved_session();
     if (first_step) { // the level is loaded in it, and with it what the port keeps of a battle outside a snapshot
         s_sync.battle = ram_hash();
@@ -4705,7 +4747,7 @@ void netplay_fixed_point(bool first_step) {
         take_match();
         s_steps.drop();                 // what it had of its own match is gone
     }
-    if (s_active && s_ref_timed && !match_is_left()) steps_fixed_point();
+    if (s_active && s_by_steps && !match_is_left()) steps_fixed_point();
 }
 
 void netplay_snap(Snap& s) {
@@ -4790,7 +4832,7 @@ static void show_title() {
     const u32 now = now_ms();
     if (now - s_ref.title_at <= 2000 || !s_active) return;
     s_ref.title_at = now;
-    set_title("Team Buddies - Online as player %d of %d (server referee)", s_slot + 1, s_players);
+    set_title("Team Buddies - Online as player %d of %d%s", s_slot + 1, s_players, s_ref.on ? " (server referee)" : "");
 }
 
 static void show_catching_up(bool is_behind) { ref_chip(s_ref.keep && is_behind ? "Catching up with the others" : nullptr); }
@@ -4894,11 +4936,74 @@ static void ref_sync() {
     }
 }
 
+// Waits for the other players' pads. missing(): after each round of packets, the player whose pads are lacking, NOBODY when none is.
+// Who says nothing for PEER_TIMEOUT is out. The session may end in it (s_active); false: the game is closing
+const int NOBODY = -1;
+template <class Missing> static bool wait_for_players(bool load, Missing missing) {
+    const u32 wait_start = now_ms();
+    const u64 began = now_us();
+    bool warned = false, chip = false, stalled = false;
+    int waited_for = NOBODY;
+    for (;;) {
+        if (!s_active) break;
+        receive();
+        if (!s_active) break;
+        check_hashes();
+        if (!s_active) break;
+        const u32 now = now_ms();
+        if (s_drop && s_slot == 0) { settle(now); if (!s_active) break; }
+        const int lacks = missing();
+        if (lacks == NOBODY) break;
+        waited_for = lacks;
+        if (now - s_sent_at > (load ? LOAD_SEND_MS - 1 : 30)) send_inputs();
+        if (now - wait_start > 1000 && !stalled) { // diagnostic: what this machine has of everyone, and when it last heard them
+            stalled = true;
+            std::string l;
+            char b[96];
+            for (int j = 0; j < s_players; j++) {
+                if (j == s_slot) continue;
+                snprintf(b, sizeof b, " player %d up to %u (its own %u) heard %u ms ago%s;", j + 1, known_upto(j), s_rx_upto[j],
+                         now - s_last_rx[j], dropped(j) ? " (out)" : "");
+                l += b;
+            }
+            plog("netplay: frame %u%s waits for player %d, own inputs up to %u:%s\n", s_frame, load ? " (a load)" : "", lacks + 1,
+                 s_local_upto, l.c_str());
+        }
+        if (now - wait_start > 1000 && !warned && !dropped(lacks)) { set_title("Team Buddies - Waiting for player %d...", lacks + 1); warned = true; }
+        if (now - wait_start > 1000 && !dropped(lacks)) { wait_chip(lacks, now, now - wait_start); chip = true; }
+        if (s_slot == 0) {
+            // a silent player is out; the others play on
+            for (int j = 1; j < s_players && s_active; j++)
+                if (!dropped(j) && now - s_last_rx[j] > PEER_TIMEOUT) host_drop(j, false);
+            if (!s_active) break;
+        } else {
+            if (now - s_last_rx[0] > PEER_TIMEOUT) { end_session("connection to the host lost", "", BYE_LOST); break; }
+            // the players this machine reaches directly and does not hear: the host is told
+            s_deaf = deaf_mask(now);
+        }
+        if (!idle(5)) return false; // closing: the quit path ends the session
+    }
+    if (waited_for != NOBODY) {
+        const u64 us = now_us() - began;
+        s_stat_wait_us[waited_for] += us;
+        if (us >= STALL_WAIT_US) s_stall_at[waited_for] = now_ms() | 1; // the ping chip's stall mark
+        s_stat_wait_max_us = std::max(s_stat_wait_max_us, us);
+    }
+    if (warned && s_active) set_title("Team Buddies - Online");
+    if (chip) notice_status(nullptr); // fades out over the frames that run again
+    return true;
+}
+
 // ---------------------------------------------------------------- a battle that does not wait for the others' pads
-// The battle's turns are played one after the other at the server's pace, each with this player's pad and a guess of the
-// others' (online_battle.h). The server hears for which frames this machine's pads are, and the machine keeps far enough
-// ahead of the server that they are there in time. s_ref.need and s_frame are those of the settled steps: what is known of
-// the session (who is out, the fingerprints) never rests on a guess.
+// The battle's turns are played one after the other, each with this player's pad and a guess of the others' (online_battle.h).
+// s_frame is that of the settled steps: what is known of the session (who is out, the fingerprints) never rests on a guess.
+//
+// With the referee they are played at the server's pace. The server hears for which frames this machine's pads are, and the machine keeps far enough
+// ahead of the server that they are there in time. s_ref.need is that of the settled steps, as s_frame.
+//
+// Without it (direct_fixed_point) each player alone decides its own pads: they are in s_in, by the session's frame, and what is
+// there has been sent and never changes. A frame is settled once everyone's are in, and all machines play it with the same. The
+// one thing that is not a player's own word is from which frame somebody who left has no pad: that is the host's (settle).
 namespace {
 const NetInput AT_REST = {0, 0x80, 0x80, 0x80, 0x80};
 const int STEPS_LEAD = 2;               // frames the server should hold of this machine's pads, for packets that are late
@@ -4915,6 +5020,7 @@ struct StepsState {
     // the pace
     u32 looks = 0;
     int least_held = 0, shift_us = 0;
+    u64 wait_us = 0, wait_max_us = 0;   // since the last line of the log
 } s_steps_state;
 
 bool is_command(const NetInput& in) { return (in.buttons & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)) == (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT); }
@@ -4940,14 +5046,22 @@ NetInput take_own_pad() {
 // Nobody's START reaches a battle online: it would stop the battle for everyone (online_pause.cpp)
 RollbackPad rollback_pad(const NetInput& in) { return {(u16)(in.buttons & ~PAD_START), in.lx, in.ly, in.rx, in.ry}; }
 
-StepPads step_pads(const tbm::RefDecided& d) {
+// TB_NET_DESYNC=frame (test harness): for a second player 2's machine takes player 1's directions for other ones. What it knows
+// is wrong then, and stays: a wrong guess, or memory spoilt between two steps, would be put right
+RollbackPad after_test_desync(u32 frame, int player, RollbackPad pad) {
+    static const u32 at = getenv("TB_NET_DESYNC") ? (u32)atoi(getenv("TB_NET_DESYNC")) : 0;
+    if (at && s_slot == 1 && player == 0 && frame >= at && frame < at + 50) pad.buttons ^= PAD_UP | PAD_LEFT;
+    return pad;
+}
+
+StepPads step_pads(u32 frame, const tbm::RefDecided& d) {
     StepPads pads;
     pads.gone = d.gone;
     for (int p = 0; p < s_players; p++) {
         if ((d.gone | d.idle) >> p & 1) continue;
         NetInput in;
         memcpy(&in, d.in[p], sizeof in);
-        pads.pad[p] = rollback_pad(in);
+        pads.pad[p] = after_test_desync(frame, p, rollback_pad(in));
     }
     return pads;
 }
@@ -4965,7 +5079,7 @@ void note_fingerprints() {
 
 // Takes in what the server has decided. False: the session is over with it
 bool settle_steps() {
-    for (u32 frame = s_ref.need; ref_have(frame); frame++) s_steps.decided(frame, step_pads(s_ref.ring[frame % REF_HOLD]));
+    for (u32 frame = s_ref.need; ref_have(frame); frame++) s_steps.decided(frame, step_pads(frame, s_ref.ring[frame % REF_HOLD]));
     s_steps.settle();
     note_fingerprints();
     while (s_ref.need != s_steps.settled_frame()) {
@@ -5007,21 +5121,36 @@ void set_pace(bool waited) {
     if (state.shift_us > 0 || (state.shift_us < 0 && !waited)) platform_pace_shift(state.shift_us);
 }
 
+void note_wait(u64 took_us) {
+    s_steps_state.wait_us += took_us;
+    s_steps_state.wait_max_us = std::max(s_steps_state.wait_max_us, took_us);
+}
+
+// how the others' pads come: through the server, or from each of them
+std::string steps_link() {
+    char part[96];
+    if (s_ref.on) {
+        snprintf(part, sizeof part, " the server holds %u frames of this machine's pads, ping %u ms,", s_ref.queue,
+                 s_ref.rtt == 0xFFFF ? 0 : s_ref.rtt);
+        return part;
+    }
+    std::string all;
+    for (int j = 0; j < s_players; j++) {
+        if (j == s_slot || gone(j)) continue;
+        snprintf(part, sizeof part, " player %d's pads come %.1f frames late,", j + 1, -s_hand[j] / 2048.0);
+        all += part;
+    }
+    return all;
+}
+
 void steps_log() {
     if (g_settings.log_level < 2 || s_steps.counts().steps % 300 != 0) return;
     const Rollback::Counts& counts = s_steps.counts();
-    plog("netplay: steps: %u played, %u corrections, %u played again, %u at most; the server holds %u frames of this machine's pads, "
-         "ping %u ms, waited %.1f ms in all (longest %.1f)\n", counts.steps, counts.corrections, counts.replayed, counts.deepest,
-         s_ref.queue, s_ref.rtt == 0xFFFF ? 0 : s_ref.rtt, s_ref.wait_us / 1000.0, s_ref.wait_max_us / 1000.0);
-    s_ref.wait_us = s_ref.wait_max_us = 0;
-}
-
-// TB_NET_DESYNC=frame, on player 2 (test harness): another random number from there on
-void test_desync() {
-    static u32 at = getenv("TB_NET_DESYNC") ? (u32)atoi(getenv("TB_NET_DESYNC")) : 0;
-    if (!at || s_slot != 1 || s_frame < at) return;
-    at = 0;
-    g_ram[maths::RANDOM_SEED & RAM_MASK] ^= 0x5A;
+    plog("netplay: steps: %u played, %u corrections, %u played again, %u at most;%s waited %.1f ms in all (longest %.1f), "
+         "%u fingerprints alike\n",
+         counts.steps, counts.corrections, counts.replayed, counts.deepest, steps_link().c_str(), s_steps_state.wait_us / 1000.0,
+         s_steps_state.wait_max_us / 1000.0, s_prints_alike);
+    s_steps_state.wait_us = s_steps_state.wait_max_us = 0;
 }
 
 void steps_begin() {
@@ -5054,10 +5183,7 @@ static void steps_fixed_point() {
         return;
     }
     if (wait == SESSION_ENDED || !goes_on) return;
-    const u64 took = now_us() - began;
-    s_ref.wait_us += took;
-    s_ref.wait_max_us = std::max(s_ref.wait_max_us, took);
-    test_desync();
+    note_wait(now_us() - began);
     const NetInput own = take_own_pad();
     s_steps.play(rollback_pad(own));
     note_own_pad(own);
@@ -5067,19 +5193,113 @@ static void steps_fixed_point() {
     steps_log();
 }
 
-// The battle is being left: from here on every frame is one of the server's again
+// The battle is being left: from here on every frame waits for its pads again
 static void steps_end() {
     std::vector<u8> session = session_now();
     s_steps.end();
     session_back(session);
     s_ref.rush = false;
-    plog("netplay: the battle is over: in step again from decided frame %u\n", s_ref.need);
+    plog("netplay: the battle is over: in step again from frame %u\n", s_ref.on ? s_ref.need : s_frame);
+}
+
+// ---- without the match server's referee: each player's pads come from that player
+namespace {
+// This player's pads up to that frame, those that were not said yet: the one of now, held. An order is given once
+void own_pads_until(u32 end) {
+    if (s_local_upto + 1 >= end) return;
+    NetInput pad = take_own_pad();
+    for (u32 frame = s_local_upto + 1; frame != end; frame++) {
+        store(s_slot, frame, pad);
+        const bool step_ends = (frame - s_steps.next_frame()) % OnlineBattle::FRAMES_A_STEP == OnlineBattle::FRAMES_A_STEP - 1;
+        if (step_ends && is_command(pad)) pad = AT_REST;
+    }
+    s_local_upto = end - 1;
+}
+
+// Is this player out in that frame, on the host's word?
+bool is_out(int player, u32 frame) { return gone(player) && frame >= s_from[player]; }
+
+// Takes in everyone's pads as far as they are here, puts right what went another way and moves the session on to the settled steps
+void settle_direct_steps() {
+    const u32 end = s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP;
+    for (int p = 0; p < s_players; p++) {
+        const u8 bit = (u8)(1 << p);
+        for (u32 frame = s_frame; frame != end && (is_out(p, frame) || have_input(p, frame)); frame++) {
+            StepPads pads;
+            if (is_out(p, frame)) pads.gone = bit;
+            else pads.pad[p] = after_test_desync(frame, p, rollback_pad(s_in[p][frame % RING]));
+            s_steps.known(frame, bit, pads);
+        }
+    }
+    s_steps.settle();
+    note_fingerprints();
+    s_frame = s_steps.settled_frame();
+    s_gone_now = 0;
+    for (int p = 1; p < s_players; p++) if (is_out(p, s_frame)) s_gone_now |= (u8)(1 << p);
+    if (s_steps.all_settled()) battle_look();
+}
+
+// The player whose pads are the furthest from the next step's: whom this machine waits for
+int furthest_player() {
+    int furthest = NOBODY;
+    for (int p = 0; p < s_players; p++)
+        if (p != s_slot && !gone(p) && (furthest == NOBODY || known_upto(p) < known_upto(furthest))) furthest = p;
+    return furthest;
+}
+
+// Machines that are not at the same step are brought level faster than in lockstep, where the one ahead waits anyway
+void set_direct_pace() {
+    constexpr int MOST_GAPS = 4;
+    const int gaps = std::min(ahead_of_others() / LEVEL_GAP, MOST_GAPS);
+    if (gaps > 0) hold_back(gaps * LEVEL_STEP_US * (int)OnlineBattle::FRAMES_A_STEP);
+}
+
+void direct_begin() {
+    s_steps.begin(s_frame, s_players, s_slot);
+    s_steps_state = StepsState();
+    s_steps_state.to_print = s_frame;
+    s_hand_set = false;
+    plog("netplay: the battle plays on without waiting from frame %u\n", s_frame);
+}
+
+// The battle is being left. Its last step was played with everyone's pads
+void direct_end() {
+    settle_direct_steps();
+    steps_end();
+    s_hand_set = false;
+    own_pads_until(s_frame + (u32)s_delay);     // the frames that wait again begin with these
+}
+} // namespace
+
+// The match is about to play a turn (netplay_fixed_point). Once the battle is decided nothing is guessed any more
+// (OnlineBattle::must_wait): the pads are said as far ahead as in lockstep then, so that nobody waits for them at every step.
+static void direct_fixed_point() {
+    if (!s_steps.is_on()) direct_begin();
+    const u64 began = now_us();
+    const u32 ahead = match_is_decided() ? (u32)s_delay : 0;
+    own_pads_until(s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP + ahead);
+    s_deaf = s_slot ? deaf_mask(now_ms()) : 0;
+    send_inputs();
+    receive();
+    if (!s_active) return;
+    note_hand(s_steps.next_frame());
+    s_stat_frames += OnlineBattle::FRAMES_A_STEP;
+    const bool goes_on = wait_for_players(false, [] {
+        settle_direct_steps();
+        return s_steps.must_wait() ? furthest_player() : NOBODY;
+    });
+    if (!goes_on || !s_active) return;
+    note_wait(now_us() - began);
+    s_steps.play(rollback_pad(s_in[s_slot][(s_steps.next_frame() + OnlineBattle::FRAMES_A_STEP - 1) % RING]));
+    set_direct_pace();
+    show_title();
+    steps_log();
 }
 
 // A frame of the screen in such a battle: the turns take their pads by themselves
 static void steps_vblank() {
-    if (s_ref.out) { ref_dropped(); return; }
-    if (s_ref.keep && ref_wait_is_over()) return;
+    if (s_ref.on && s_ref.out) { ref_dropped(); return; }
+    if (s_ref.on && s_ref.keep && ref_wait_is_over()) return;
     read_own_pad();
     for (int p = 0; p < MAX_PLAYERS; p++) {
         PadState& pad = g_pads[p];
@@ -5091,8 +5311,12 @@ static void steps_vblank() {
     if (!s_active) return;
     check_hashes();
     if (!s_active) return;
-    sync_give();
     constexpr u32 SEND_AGAIN_MS = 12;   // the pads once more between two steps, in case a packet is lost
+    if (!s_ref.on) {
+        if (now_ms() - s_sent_at >= SEND_AGAIN_MS) send_inputs();
+        return;
+    }
+    sync_give();
     if (now_ms() - s_ref.sent_at >= SEND_AGAIN_MS) ref_send(false);
     ping_send();
 }
@@ -5149,9 +5373,9 @@ void netplay_sync() {
     // 1. schedule this machine's pad for frame + delay
     const PadState& lp = g_pads[0];
     NetInput li = {lp.buttons, lp.lx, lp.ly, lp.rx, lp.ry};
-    u32 target = s_frame + s_delay;
-    store(s_slot, target, li);
-    s_local_upto = target;
+    const u32 target = s_frame + s_delay;
+    if (target > s_local_upto) store(s_slot, target, li);   // what has been sent never changes
+    s_local_upto = std::max(s_local_upto, target);
     // 2. the RAM fingerprint
     frame_hash();
     s_deaf = s_slot ? deaf_mask(now_ms()) : 0;
@@ -5162,84 +5386,36 @@ void netplay_sync() {
     // reach back: whatever that player still lacks of this one is then in every packet (and a dropped player's last
     // inputs fit in the one the host passes on).
     const bool load = loading::is_under_way();
-    const u32 ahead_max = (u32)std::max<int>(1, IN_MAX - 2 - s_delay);
+    const u32 ahead_max = (u32)std::max(1, LOAD_REACH - s_delay);
     const auto waits_for = [&](int j) {
         return load ? !dropped(j) && s_local_upto > s_rx_upto[j] + ahead_max : !have_input(j, s_frame);
     };
     if (!load || now_ms() - s_sent_at >= LOAD_SEND_MS) send_inputs();
     // 3. wait for every other player's input for this frame (a player who is out: the host settles its last frame,
     //    from there on its pad is neutral); in a load: for a player this machine is too far ahead of
-    u32 wait_start = now_ms();
-    bool warned = false, chip = false;
-    bool stalled = false;
-    const auto stat_t0 = std::chrono::steady_clock::now();
-    int stat_for = -1;
+    const u64 began = now_us();
     s_stat_frames++;
-    if (!load) for (int j = 0; j < s_players; j++) if (j != s_slot && !gone(j)) s_stat_ahead[j] += known_upto(j) - s_frame;
-    bool noted = false;
-    for (;;) {
-        if (!s_active) break;
-        receive();
-        if (!s_active) break;
-        if (!noted) { if (!load) note_hand(); noted = true; } // a load's frames are not paced: they say nothing
-        check_hashes();
-        if (!s_active) break;
-        const u32 now = now_ms();
-        if (s_drop) {
-            if (s_slot == 0) { settle(now); if (!s_active) break; }
-            fill_gone();
-        }
-        int missing = -1;
-        for (int j = 0; j < s_players && missing < 0; j++) if (j != s_slot && waits_for(j)) missing = j;
-        if (missing < 0) break;
-        stat_for = missing;
-        if (now - s_sent_at > (load ? LOAD_SEND_MS - 1 : 30)) send_inputs();
-        if (now - wait_start > 1000 && !stalled) { // diagnostic: what this machine has of everyone, and when it last heard them
-            stalled = true;
-            std::string l;
-            char b[96];
-            for (int j = 0; j < s_players; j++) {
-                if (j == s_slot) continue;
-                snprintf(b, sizeof b, " player %d up to %u (its own %u) heard %u ms ago%s;", j + 1, known_upto(j), s_rx_upto[j],
-                         now - s_last_rx[j], dropped(j) ? " (out)" : "");
-                l += b;
-            }
-            plog("netplay: frame %u%s waits for player %d, own inputs up to %u:%s\n", s_frame, load ? " (a load)" : "", missing + 1,
-                 s_local_upto, l.c_str());
-        }
-        if (now - wait_start > 1000 && !warned && !dropped(missing)) { set_title("Team Buddies - Waiting for player %d...", missing + 1); warned = true; }
-        if (now - wait_start > 1000 && !dropped(missing)) { wait_chip(missing, now, now - wait_start); chip = true; }
-        if (s_slot == 0) {
-            // a silent player is out; the others play on
-            for (int j = 1; j < s_players && s_active; j++)
-                if (!dropped(j) && now - s_last_rx[j] > PEER_TIMEOUT) host_drop(j, false);
-            if (!s_active) break;
-        } else {
-            if (now - s_last_rx[0] > PEER_TIMEOUT) { end_session("connection to the host lost", "", BYE_LOST); break; }
-            // the players this machine reaches directly and does not hear: the host is told
-            s_deaf = deaf_mask(now);
-        }
-        if (!idle(5)) return; // closing: the quit path ends the session
+    receive();
+    if (s_active && !load) { // a load's frames are not paced: they say nothing
+        for (int j = 0; j < s_players; j++) if (j != s_slot && !gone(j)) s_stat_ahead[j] += known_upto(j) - s_frame;
+        note_hand(s_frame);
     }
+    const bool goes_on = wait_for_players(load, [&] {
+        fill_gone();
+        for (int j = 0; j < s_players; j++) if (j != s_slot && waits_for(j)) return j;
+        return NOBODY;
+    });
+    if (!goes_on) return;
     if (s_active && !load) { // the link line's spare: how long before this frame began each player's input for it came
-        const long long start = (long long)std::chrono::duration_cast<std::chrono::microseconds>(stat_t0.time_since_epoch()).count();
         for (int j = 0; j < s_players; j++) {
             if (j == s_slot || dropped(j) || !have_input(j, s_frame)) continue;
-            const long long d = start - (long long)s_in_at[j][s_frame % RING];
+            const long long d = (long long)began - (long long)s_in_at[j][s_frame % RING];
             s_spare_min[j] = s_spare_n[j] ? (std::min)(s_spare_min[j], d) : d;
             s_spare_sum[j] += d;
             s_spare_n[j]++;
         }
     }
-    if (stat_for >= 0) {
-        const u64 us = (u64)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - stat_t0).count();
-        s_stat_wait_us[stat_for] += us;
-        if (us >= STALL_WAIT_US) s_stall_at[stat_for] = now_ms() | 1; // the ping chip's stall mark
-        if (us > s_stat_wait_max_us) s_stat_wait_max_us = us;
-    }
-    if (warned && s_active) set_title("Team Buddies - Online");
-    if (chip) notice_status(nullptr); // fades out over the frames that run again
-    if (s_active && !load) level();
+    if (s_active && !load && ahead_of_others() > LEVEL_GAP) hold_back(LEVEL_STEP_US);
     // 4. every player's pad for this frame
     if (s_active && load) { // over what came in for it: the same everywhere
         const NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
@@ -5286,8 +5462,8 @@ void log_link(u64 window_us) {
             snprintf(b, sizeof b, ", spare %.1f ms (least %.0f)", s_spare_sum[j] / 1000.0 / s_spare_n[j], s_spare_min[j] / 1000.0);
             line += b;
         }
-        if (s_peer_hand[j]) {
-            const double behind = ((s_peer_hand[j] - 1) / 8.0 - s_hand[j] / 2048.0) / 2;
+        if (s_peer_hand[j] != HAND_NOT_TOLD) {
+            const double behind = (s_peer_hand[j] / 8.0 - s_hand[j] / 2048.0) / 2;
             if (std::fabs(behind) < 0.5) {
                 line += ", level";
             } else {
@@ -5320,7 +5496,7 @@ void netplay_log_stats() {
             snprintf(b, sizeof b, " player %d wait %.1f ms/frame, ahead %.1f, in hand %.1f", j + 1,
                      s_stat_wait_us[j] / 1000.0 / s_stat_frames, (double)s_stat_ahead[j] / s_stat_frames, s_hand[j] / 2048.0);
             line += b;
-            if (s_peer_hand[j]) { snprintf(b, sizeof b, " (theirs %.1f)", (s_peer_hand[j] - 1) / 8.0); line += b; }
+            if (s_peer_hand[j] != HAND_NOT_TOLD) { snprintf(b, sizeof b, " (theirs %.1f)", s_peer_hand[j] / 8.0); line += b; }
             line += ";";
         }
         snprintf(b, sizeof b, " longest wait %.0f ms, held back %.1f ms\n", s_stat_wait_max_us / 1000.0, s_stat_held_us / 1000.0);

@@ -63,7 +63,7 @@ struct RoomView {
     uint32_t kick[6] = {}; // the players that this host can put out of the room: their ids for "kick ID", 0 the others
     // the host: what its game advises about the referee once everyone has measured the ways (the game's referee_advice.h)
     enum Advice { ADVICE_NONE, ADVICE_ON, ADVICE_OFF };
-    int advice[3] = {};    // Advice; without the referee, how long everyone's moves wait; with it, how late the others' are seen: ms
+    int advice[3] = {};    // Advice; how late the others' moves are seen without the referee, and with it: ms
     bool reg[6] = {};    // the match server knows that player as registered; else a guest
 };
 // BATTLE SELECT's choices as the game sends them (TBMAPS, TBTEXT): each map's records (battle type as the records

@@ -332,15 +332,17 @@ Enter sends what you write, Esc closes. While it is open your keys and controlle
 
 ### Connections
 
-- All PCs run the whole game in lockstep and send only the pad input, so play feels like local multiplayer with
-  a small input delay picked from the slowest connection. A check every 2 seconds spots desyncs.
+- All PCs run the whole game and send only the pad input. In a battle your own buddy moves at once: the game guesses what
+  the others are doing and, when their input arrives, puts right what it guessed wrong. A check every 2 seconds spots desyncs.
+  In the menus, and while a battle loads, everyone's input waits a little instead, as long as the slowest connection needs.
 - In a room made through the matchmaking server (room code, room list, Quick Match) the server keeps the
   clock and collects everyone's input. When one player's connection is late the others do not stop: that
   player's buddies repeat their last move for up to a quarter of a second, then stand still until its
   input arrives again. The ping lines then show every player's ping to the server, your own too, all marked
   `S`, and a line turns orange while the server has nothing from that player. A PC that cannot draw every
-  frame in time skips pictures to keep up, so only its own picture gets less smooth. A game joined by
-  address works as described above: everyone waits for everyone.
+  frame in time skips pictures to keep up, so only its own picture gets less smooth.
+- Without the referee, or in a game joined by address, the PCs send their input straight to each other: you see the others
+  sooner, but a player who isn't heard stops everyone after about half a second, until it is back or 10 seconds have passed.
 - While you play, the top-right corner shows your ping to every other player, like `P2  34 MS`, about once a
   second. One slow connection slows everyone, so this shows whose it is. `H` after it: that player reaches you
   through the host; `S`: through the matchmaking server. A line turns orange when the game just had to wait for

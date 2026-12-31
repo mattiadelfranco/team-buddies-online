@@ -153,7 +153,7 @@ std::string state_line() {
     for (int k = 0; k < 6; k++) s += std::string(L.reg[k] ? "1" : "0") + (k < 5 ? "," : "");
     s += " kick=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.can_kick ? L.id[k] : 0) + (k < 5 ? "," : "");
-    s += " advice=" + std::to_string(L.referee.better) + "," + std::to_string(L.referee.moves_wait) + "," + std::to_string(L.referee.rivals_late);
+    s += " advice=" + std::to_string(L.referee.better) + "," + std::to_string(L.referee.late_without) + "," + std::to_string(L.referee.late_with);
     std::string err = L.error.empty() ? L.note : L.error;
     for (char& ch : err) if (ch == '\n' || ch == '\r') ch = ' ';
     s += " error=" + err;
