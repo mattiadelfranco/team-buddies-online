@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include "game/console/psx.h"
 #include "platform_common.h"
+#include "touch_pad.h"
 
 SDL_Window* sdl_window();   // nullptr in hidden test runs (not on Windows: there the game's own window, wrapped)
 SDL_GPUDevice* sdl_gpu();   // nullptr when no GPU device could be made (tests without a card)
@@ -34,5 +35,5 @@ void sdl_submit(bool wait);
 // a shader from shaders_spirv.inc by name (nullptr, logged, if it cannot be made); the caller releases it
 SDL_GPUShader* sdl_shader(const char* name);
 // what is drawn over the picture, in its order; places may be nullptr
-const int SDL_OVERLAYS = 12 + HUD_OVERLAYS + ORDER_OVERLAYS;
+const int SDL_OVERLAYS = 12 + HUD_OVERLAYS + ORDER_OVERLAYS + touch_pad::OVERLAYS;
 void sdl_overlays(int ww, int wh, const FpsOverlay** out);

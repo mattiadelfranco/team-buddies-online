@@ -38,6 +38,7 @@
 #include "game/hud/hud_hd.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
+#include "game/platform/touch_pad.h"
 #include "game/battle/input/battle_pads.h"
 #include "game/battle/match/battle_options.h"
 #include "game/battle/match/battle_program.h"
@@ -508,7 +509,7 @@ Presses look_at_input() {
     in.edge = in.now & ~s_prev;
     s_prev = in.now;
     in.down = false;
-    in.has_mouse = scripted_mouse(in.x, in.y, in.down) || plat_mouse(in.x, in.y, in.down);
+    in.has_mouse = hud_mouse(in.x, in.y, in.down);
     if (!in.has_mouse) in.down = false;
     in.click = in.down && !s_mouse_prev;
     s_mouse_prev = in.down;
@@ -581,7 +582,10 @@ bool hud_window(int& w, int& h) {
     h = s_win_h;
     return w > 0 && h > 0;
 }
-bool hud_mouse(int& x, int& y, bool& left) { return scripted_mouse(x, y, left) || plat_mouse(x, y, left); }
+bool hud_mouse(int& x, int& y, bool& left) {
+    if (touch_pad::pointer(x, y)) return left = true;
+    return scripted_mouse(x, y, left) || plat_mouse(x, y, left);
+}
 
 // the battle runs online (from the game's own state: the same on every machine at the same frame)
 bool online_battle_running() {

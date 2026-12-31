@@ -148,6 +148,13 @@ void plat_text_input(bool is_on) {
 static void tell_letters(const char* utf8) {
     while (const Uint32 letter = SDL_StepUTF8(&utf8, nullptr)) chat_letter(letter);
 }
+static void finger_event(const SDL_TouchFingerEvent& f, touch_pad::Finger what) {
+    if (!touch_pad::A_PHONE) return;
+    int w = 0, h = 0;
+    if (s_window) SDL_GetWindowSizeInPixels(s_window, &w, &h);
+    touch_pad::finger((long long)f.fingerID, what, (int)(f.x * (float)w), (int)(f.y * (float)h));
+}
+
 static void handle_event(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT:
@@ -174,6 +181,10 @@ static void handle_event(const SDL_Event& e) {
         platform_mouse_wheel(n, (SDL_GetModState() & ctrl) != 0);
         break;
     }
+    case SDL_EVENT_FINGER_DOWN: finger_event(e.tfinger, touch_pad::Finger::DOWN); break;
+    case SDL_EVENT_FINGER_MOTION: finger_event(e.tfinger, touch_pad::Finger::MOVED); break;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED: finger_event(e.tfinger, touch_pad::Finger::UP); break;
     case SDL_EVENT_TEXT_INPUT: tell_letters(e.text.text); break;
     case SDL_EVENT_KEY_DOWN:
         if (chat_key_down(key_by_sdl(e.key.key), e.key.repeat) || e.key.repeat) break;
@@ -381,6 +392,7 @@ bool platform_init() {
     // test harness: hidden runs never open a window (the offscreen driver needs no display) and have no sound
     if (hidden) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // on a phone: never upright
+    if (touch_pad::A_PHONE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a finger is the touch pad's, not a mouse that shoots
     g_gamepad_events_external = true;
     gamepad_init();
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
