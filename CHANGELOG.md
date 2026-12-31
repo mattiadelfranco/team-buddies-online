@@ -32,6 +32,11 @@
   orders the Buddies of their own team. Online: every player needs this version.
 
 - **Search by name** when you choose what a pile of a set builds: type part of a name in the launcher's language, accents or not.
+- **What a thing is good at, before you choose it** (*Weapons*, a set of your own): point at a weapon, a vehicle or a Buddy and the bottom
+  of the list says how it does beside the others of its kind, with bars for damage, rate of fire and range, or life, speed and strength,
+  how many shots or seats it has, and what is special about it: it burns, freezes, seeks, heals...
+- **Each thing beside its super version** in that list, and a *Super* button on each pile of the set, which changes one into the other.
+
 ### Changed
 - **Your maps are listed with the newest first**, and each says when it was made or downloaded. *Order by* puts first those you updated or played
   last instead, or lists them by name, on the *Maps* page and where you choose a map for a battle. The launcher remembers it.

@@ -1,5 +1,6 @@
 // launcher_toys.cpp - see launcher_toys in launcher_files.h
 #include "launcher_files.h"
+#include "toy_facts.h"
 #include "game/battle/items/toy_names.h"
 #include "game/console/psx.h"
 #include "game/data/archive.h"
@@ -61,5 +62,6 @@ std::string launcher_toys() {
     std::string line = "TBTOYS 1 " + disc.choices;
     for (u32 row = 0; row < ROWS_MOST && (row < battle_maps::first_custom_row() || battle_maps::custom_level(row)); row++)
         line += ";" + std::to_string(row) + ":" + toys_of_map(row);
-    return line + "\nTBNAMES 1 " + disc.names;
+    static const std::string facts = launcher_toy_facts();
+    return line + "\nTBNAMES 1 " + disc.names + "\n" + facts;
 }
