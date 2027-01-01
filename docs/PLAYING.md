@@ -332,15 +332,21 @@ Enter sends what you write, Esc closes. While it is open your keys and controlle
 
 ### Connections
 
-- All PCs run the whole game in lockstep and send only the pad input, so play feels like local multiplayer with
-  a small input delay picked from the slowest connection. A check every 2 seconds spots desyncs.
+- All PCs run the whole game and send only the pad input. In a battle your own buddy moves at once: the game guesses what
+  the others are doing and, when their input arrives, puts right what it guessed wrong. A check every 2 seconds spots desyncs.
+  In the menus, and while a battle loads, everyone's input waits a little instead, as long as the slowest connection needs.
 - In a room made through the matchmaking server (room code, room list, Quick Match) the server keeps the
   clock and collects everyone's input. When one player's connection is late the others do not stop: that
   player's buddies repeat their last move for up to a quarter of a second, then stand still until its
   input arrives again. The ping lines then show every player's ping to the server, your own too, all marked
   `S`, and a line turns orange while the server has nothing from that player. A PC that cannot draw every
-  frame in time skips pictures to keep up, so only its own picture gets less smooth. A game joined by
-  address works as described above: everyone waits for everyone.
+  frame in time skips pictures to keep up, so only its own picture gets less smooth.
+- Without the referee, or in a game joined by address, the PCs send their input straight to each other: you see the others
+  sooner, but a player who isn't heard stops everyone after about half a second, until it is back or 10 seconds have passed.
+- Without the referee, when a player's game **falls out of step** in a battle, it gets the battle from another player and goes on,
+  in a second or two: the others don't stop, that player sees the battle jump. The match that most players have counts; with two players,
+  or as many on each side, the host's. After the fourth time in five minutes that player is out; if it is the host, or there are
+  only two players, the match ends.
 - While you play, the top-right corner shows your ping to every other player, like `P2  34 MS`, about once a
   second. One slow connection slows everyone, so this shows whose it is. `H` after it: that player reaches you
   through the host; `S`: through the matchmaking server. A line turns orange when the game just had to wait for
@@ -355,7 +361,7 @@ Enter sends what you write, Esc closes. While it is open your keys and controlle
 - The same goes for a player whose **game closed by itself** (a crash, the PC switched off): the launcher
   asks whether to go back to the match, and the game (`--rejoin`) takes its place again and gets the match from one of the others. Who leaves the match or closes the
   window is out.
-- The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
+- With the referee, the same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
   seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is
   out.
 - In a room code or Quick Match game, two players who lose the link to each other both stay: the host passes

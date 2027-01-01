@@ -39,11 +39,6 @@ void OnlineBattle::with_settled_battle(const std::function<void()>& use) {
 
 // ---------------------------------------------------------------- the steps
 
-void OnlineBattle::decided(u32 frame, const StepPads& pads) {
-    const bool is_last_of_step = (frame - first_frame_) % FRAMES_A_STEP == FRAMES_A_STEP - 1;
-    if (is_last_of_step) rollback_.decided(step_of(frame), pads);
-}
-
 void OnlineBattle::settle() {
     went_back_ = false;
     replay_.remember_sounds();
@@ -60,6 +55,11 @@ bool OnlineBattle::must_wait() const {
 }
 
 void OnlineBattle::play(const RollbackPad& own) { put_match_pads(rollback_.play(*this, own)); }
+
+void OnlineBattle::play_unseen(const RollbackPad& own) {
+    const u32 step = rollback_.next();
+    play_again(step, rollback_.play(*this, own));
+}
 
 void OnlineBattle::keep(u32 step) { replay_.keep(step); }
 
