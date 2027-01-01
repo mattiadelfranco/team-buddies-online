@@ -387,6 +387,7 @@ struct LobbyInfo {
     int slot[6] = {};                   // LobbySlot
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
+    u8 device[6] = {};                  // what each plays on: 0 not known, 1 a PC, 2 a phone (tbm::Device)
     bool can_start = false;             // the host may press START
     bool can_kick = false;              // the host may put players out of the room (netplay_kick): the match server can do it
     u32 id[6] = {};                     // the host: its players' own ids, 0 none

@@ -6,8 +6,8 @@
 // (the waiting room or the session), "kick ID" (the host: that player out of the waiting room), "emote N", "chat TEXT", "pass HEX" (netplay_pass: a registered player's). Only datagrams from 127.0.0.1:PORT are read.
 // --launcher N: the number of its process, so that the game notices when it is gone (go_on_without_launcher).
 // State line: "TBROOM 1 stage=N host=0|1 quick=0|1 code=ABCDE count=N me=N slots=N percent=N start=0|1
-// playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f kick=a,b,c,d,e,f error=text" (error last: the rest of the line;
-// names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player; kick: the ids of those
+// playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f devices=a,b,c,d,e,f kick=a,b,c,d,e,f error=text" (error last: the rest of the line;
+// names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player; devices: 1 plays on a PC, 2 on a phone, 0 not known; kick: the ids of those
 // that this host can put out, 0 the others). What the host has picked so far
 // (RoomChoice): "pick=ON,TYPE,MAP,LIMIT,TOYS,COMPUTERS,BUDDIES stars=... bases=N rules=RADAR,STATS,REFEREE,ORDERS level=" and, in hex, the
 // name of the custom level the battle is on; MAP -1: this machine does not have it.
@@ -151,6 +151,8 @@ std::string state_line() {
     }
     s += " regs=";
     for (int k = 0; k < 6; k++) s += std::string(L.reg[k] ? "1" : "0") + (k < 5 ? "," : "");
+    s += " devices=";
+    for (int k = 0; k < 6; k++) s += std::to_string(L.device[k]) + (k < 5 ? "," : "");
     s += " kick=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.can_kick ? L.id[k] : 0) + (k < 5 ? "," : "");
     std::string err = L.error.empty() ? L.note : L.error;
