@@ -15,6 +15,10 @@
 - **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of
   paint. They could be chosen for a set, and worked, but nothing was drawn. The mine machine's mines can be seen too. Online: every
   player needs this version.
+- **An order leaves the ORDERS panel when it is done.** The row of *Attack the base* stayed after the base was destroyed, for seconds or
+  for as long as that Buddy went on fighting nearby, and so did *Defend the base* with your own base gone, the row of an enemy who had
+  died, of a tree that had fallen and of a crate already on the pad. What waited behind it in the queue now begins at once, and that
+  Buddy is free again for the next order. A Buddy who is dying can no longer be pointed at for an order.
 
 ## 0.20.0-beta3 - 2026-12-31
 
