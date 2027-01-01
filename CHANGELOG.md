@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.20.0-beta4 - 2026-12-31
+## 0.20.0-beta4 - 2027-01-02
 
 ### Added
 - **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
@@ -15,6 +15,9 @@
 - **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of
   paint. They could be chosen for a set, and worked, but nothing was drawn. The mine machine's mines can be seen too. Online: every
   player needs this version.
+- **The launcher's question of how to play no longer looks as if somebody were already signed in.** It showed a name with a tick, and no
+  longer does: the page says that you are not signed in yet, and each of the two ways, with an account or as a guest, lists what it
+  gives. The guest's side shows how the others will see the name once you type one, and says why its button is off before that.
 - **An order leaves the ORDERS panel when it is done.** The row of *Attack the base* stayed after the base was destroyed, for seconds or
   for as long as that Buddy went on fighting nearby, and so did *Defend the base* with your own base gone, the row of an enemy who had
   died, of a tree that had fallen and of a crate already on the pad. What waited behind it in the queue now begins at once, and that
