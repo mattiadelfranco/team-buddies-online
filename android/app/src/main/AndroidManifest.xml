@@ -23,7 +23,7 @@
             android:alwaysRetainTaskState="true"
             android:windowSoftInputMode="adjustPan"
             android:screenOrientation="userLandscape"
-            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density|touchscreen|colorMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -35,7 +35,7 @@
             android:process=":game"
             android:windowSoftInputMode="adjustPan"
             android:screenOrientation="userLandscape"
-            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density|touchscreen|colorMode" />
         <!-- two processes: see Alive.java -->
         <service android:name=".Alive$OfLauncher" android:exported="false" />
         <service android:name=".Alive$OfBattle" android:exported="false" android:process=":game" />
