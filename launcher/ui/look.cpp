@@ -276,21 +276,25 @@ void buddy(int s, Rc r, u32 empty) {
     if (s >= 0) art(kBuddies[s].picture, r);
     else art("buddy_none", r, 0.5f, empty ? empty : col::on_surface);
 }
-void art(const char* name, Rc r, float alpha, u32 tint) {
-    static std::map<std::string, ui::Picture> whole, sized;
+static const ui::Picture& whole_art(const char* name) { // empty: it can't be read
+    static std::map<std::string, ui::Picture> whole;
     ui::Picture& p = whole[name];
-    if (!p.w) {
-        size_t n = 0;
-        const unsigned char* b = ui::detail::art_file(name, n);
-        tbmap::Image img;
-        if (!b || !tbmap::png_read(b, n, img)) return;
+    size_t n = 0;
+    const unsigned char* b = p.w ? nullptr : ui::detail::art_file(name, n);
+    tbmap::Image img;
+    if (b && tbmap::png_read(b, n, img)) {
         p.w = img.w;
         p.h = img.h;
         p.rgba = std::move(img.rgba);
     }
+    return p;
+}
+static void draw_sized(const ui::Picture& p, const std::string& name, Rc r, float alpha, u32 tint) {
+    static std::map<std::string, ui::Picture> sized;
+    if (!p.w) return;
     const float sc = ui::pixel_scale(), k = std::min(r.w / (float)p.w, r.h / (float)p.h) * sc;
     const int w = std::max(1, (int)std::lround((float)p.w * k)), h = std::max(1, (int)std::lround((float)p.h * k));
-    ui::Picture& s = sized[std::string(name) + " " + std::to_string(w) + " " + std::to_string((int)(alpha * 100)) + " " + std::to_string(tint)];
+    ui::Picture& s = sized[name + " " + std::to_string(w) + " " + std::to_string((int)(alpha * 100)) + " " + std::to_string(tint)];
     if (!s.w) {
         s.w = w;
         s.h = h;
@@ -317,5 +321,24 @@ void art(const char* name, Rc r, float alpha, u32 tint) {
     }
     const float px = std::round((r.x + r.w / 2) * sc - (float)w / 2), py = std::round((r.y + r.h) * sc) - (float)h;
     ui::image(s, {px / sc, py / sc, (float)w / sc, (float)h / sc});
+}
+void art(const char* name, Rc r, float alpha, u32 tint) { draw_sized(whole_art(name), name, r, alpha, tint); }
+
+// flags.png has a place for every two letters, the first down and the second across (launcher/art/make/flags.js)
+void flag(const std::string& country, Rc r) {
+    static std::map<std::string, ui::Picture> flags;
+    const auto letter = [](char c) { return c >= 'A' && c <= 'Z'; };
+    if (country.size() != 2 || !letter(country[0]) || !letter(country[1])) return;
+    ui::Picture& p = flags[country];
+    const ui::Picture& all = whole_art("flags");
+    if (!p.w && all.w) {
+        p.w = all.w / 26;
+        p.h = all.h / 26;
+        for (int y = 0; y < p.h; y++) {
+            const auto from = all.rgba.begin() + (std::ptrdiff_t)((country[0] - 'A') * p.h + y) * all.w + (country[1] - 'A') * p.w;
+            p.rgba.insert(p.rgba.end(), from, from + p.w);
+        }
+    }
+    draw_sized(p, "flag " + country, r, 1, 0);
 }
 } // namespace look

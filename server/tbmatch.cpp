@@ -19,6 +19,7 @@
 // Run:           TBMATCH_KEY_FILE=/data/tbmatch.key tbmatch [--port 7847]
 // Health:        tbmatch --health [--port 7847]      (exit 0 = a local PING got its PONG)
 #include "countries.h"
+#include "distances.h"
 #include "pass.h"
 #include "tbmatch_proto.h"
 
@@ -71,7 +72,7 @@ const size_t PUT_OUT_MOST = 64;    // players a room remembers as put out by its
 const int MAX_MEMBERS_PER_IP = 16; // generous: CGNAT puts many players behind one IP
 const double CTRL_RATE = 20, CTRL_BURST = 40;            // control packets/s per IP
 const double JOINFAIL_RATE = 0.2, JOINFAIL_BURST = 10;   // wrong room codes per IP
-const double LIST_RATE = 3, LIST_BURST = 9;              // room lists per IP (a launcher asks every 2 s, rooms and hosts)
+const double LIST_RATE = 4, LIST_BURST = 12;             // room lists per IP (a launcher asks for four things every 2 s)
 // relayed packets per sending member. The host (member 0) has more: it sends to every other player, and passes on
 // what two players who cannot reach each other send (6 players, all relayed: about 1500 packets/s).
 const double RELAY_PPS = 400, RELAY_PPS_BURST = 800, RELAY_HOST_PPS = 1800, RELAY_HOST_PPS_BURST = 3600;
@@ -179,6 +180,7 @@ struct Member {
     bool seq_init = false;
     uint32_t seq_hi = 0;
     uint64_t seq_win = 0;
+    uint8_t tells = 0;     // Tells
     uint64_t ping_sum = 0; // ms, of all the times its game told the referee its ping
     uint32_t ping_times = 0;
 };
@@ -354,13 +356,18 @@ void send_joined(const RoomS& r, int s, uint64_t t) {
 uint8_t g_pass_key[32];
 bool g_have_pass_key = false;
 
+NamedMember named(const Member& m) { // with what it plays on, which is not in the history
+    NamedMember w = m.who;
+    if (w.flags & NAME_KNOWN) w.flags |= m.tells & TELLS_PHONE ? NAME_PHONE : m.tells & TELLS_PC ? NAME_PC : 0;
+    return w;
+}
 void send_names_to(const RoomS& r, int s) {
     Names n;
     init(n, T_NAMES);
     n.ticket = r.m[s].ticket;
     n.room = r.id;
     for (int i = 0; i < ROOM_SLOTS; i++)
-        if (r.m[i].used) n.m[i] = r.m[i].who;
+        if (r.m[i].used) n.m[i] = named(r.m[i]);
     send_pkt(n, r.m[s].pub);
 }
 
@@ -906,9 +913,14 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     g_st.lists++;
 }
 
+uint8_t far_of(const countries::Code& here, const countries::Code& there) {
+    const int km = countries::distance(here, there);
+    return km < 0 ? FAR_NOT_KNOWN : km <= NEAR_KM ? FAR_NEAR : km <= MIDDLE_KM ? FAR_MIDDLE : FAR_AWAY;
+}
+
 // LIST_ALL: every open public room, the ones this game can join first, then the fullest (then the oldest), at most
 // LIST_ROOMS of them, each with what its host runs. The same limits as LIST.
-// LIST_HOSTS: the names of the same rooms' hosts. LIST_SEATS: who has the bases of their maps.
+// LIST_HOSTS: the names of the same rooms' hosts. LIST_SEATS: who has the bases of their maps. LIST_FAR: how far the hosts are.
 void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     ListAll l;
     memcpy(&l, buf, sizeof l);
@@ -937,7 +949,7 @@ void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
         h.ticket = l.ticket;
         h.count = (uint8_t)count;
         for (size_t i = 0; i < count; i++) {
-            const NamedMember& w = open[i].r->m[0].who;
+            const NamedMember w = named(open[i].r->m[0]);
             memcpy(h.r[i].code, open[i].r->code, CODE_LEN);
             h.r[i].flags = w.flags;
             memcpy(h.r[i].name, w.name, sizeof w.name);
@@ -954,6 +966,20 @@ void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
             s.r[i].seats = open[i].r->seats;
         }
         return send_pkt(s, from);
+    }
+    if (l.h.type == T_LIST_FAR) {
+        RoomsFar f;
+        init(f, T_ROOMS_FAR);
+        f.ticket = l.ticket;
+        f.count = (uint8_t)count;
+        const countries::Code here = g_countries.of(ntohl(from.ip));
+        for (size_t i = 0; i < count; i++) {
+            memcpy(f.r[i].code, open[i].r->code, CODE_LEN);
+            const countries::Code host = g_countries.of(ntohl(open[i].r->m[0].pub.ip));
+            f.r[i].how_far = far_of(here, host);
+            if (open[i].r->m[0].tells & TELLS_COUNTRY) memcpy(f.r[i].country, host.letter, sizeof host.letter);
+        }
+        return send_pkt(f, from);
     }
     RoomsAll out;
     init(out, T_ROOMS_ALL);
@@ -1110,6 +1136,17 @@ void on_ident(uint8_t* buf, const Endpoint& from, uint64_t t) {
     if (changed) hist_named(*r, s);
     for (int i = 0; i < ROOM_SLOTS; i++)
         if (r->m[i].used && (changed || i == s)) send_names_to(*r, i);
+}
+
+void on_tell(uint8_t* buf, const Endpoint& from, uint64_t t) {
+    Tell q;
+    memcpy(&q, buf, sizeof q);
+    int s;
+    RoomS* r = auth_member(buf, sizeof q, offsetof(Tell, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
+    if (!r || r->m[s].tells == q.tells) return;
+    r->m[s].tells = q.tells;
+    for (int i = 0; i < ROOM_SLOTS; i++)
+        if (r->m[i].used) send_names_to(*r, i);
 }
 
 void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -2097,10 +2134,14 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
     case T_LIST_ALL:
     case T_LIST_HOSTS:
     case T_LIST_SEATS:
+    case T_LIST_FAR:
         if (n == sizeof(ListAll)) return on_list_all(buf, from, t);
         break;
     case T_ABOUT:
         if (n == sizeof(AboutReq)) return on_about(buf, from, t);
+        break;
+    case T_TELL:
+        if (n == sizeof(Tell)) return on_tell(buf, from, t);
         break;
     case T_SEATS:
         if (n == sizeof(SeatsReq)) return on_seats(buf, from, t);

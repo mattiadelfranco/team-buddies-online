@@ -183,6 +183,7 @@ void settings_load(const std::string& path) {
     B("timing_log", s.timing_log);
     B("online_chat", s.online_chat);
     B("show_ping", s.show_ping);
+    B("show_country", s.show_country);
     if (kv.count("frame_rate")) {
         const std::string& v = kv["frame_rate"];
         int n = atoi(v.c_str());
@@ -375,6 +376,8 @@ bool settings_save(const std::string& path) {
         f << "online_chat = " << b(s.online_chat) << "\n";
         f << "; online: the other players' ping in the top-right corner\n";
         f << "show_ping = " << b(s.show_ping) << "\n";
+        f << "; online: the public rooms you open show your country to everyone, by its flag, in the launcher's list\n";
+        f << "show_country = " << b(s.show_country) << "\n";
         f << "; frame_rate: original (gameplay runs at 30), 60, 120, 144, 165, 240... or monitor: in-between frames are\n";
         f << "; drawn up to that rate, the game keeps its speed (hardware renderer; F10 switches it off and on)\n";
         f << "frame_rate = " << (s.frame_rate == FRAME_RATE_MONITOR ? "monitor" : s.frame_rate >= 60 ? std::to_string(s.frame_rate) : "original") << "\n";

@@ -22,6 +22,7 @@ void bar(Rc r, float from, float to);             // how far something is, 0 to 
 void scrim(float a = 1);                          // over the window, behind a dialog
 void seat(Rc r, int team, bool on);              // a player's place in a room
 void art(const char* name, Rc r, float alpha = 1, u32 tint = 0); // a picture of launcher/art, whole inside r, on its lower edge; tint: all in one colour
+void flag(const std::string& country, Rc r);      // of a country by its two letters (ISO 3166), as art; of none: nothing
 void buddy(int seat, Rc r, u32 empty = 0);       // the buddy of a seat; -1: nobody's, a shadow (in the text's colour, or in empty)
 u32 seat_ink(int seat);                           // the colour of a seat, to write with on a board
 } // namespace look

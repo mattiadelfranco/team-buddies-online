@@ -16,8 +16,11 @@ struct OnlineRoom {
     std::string code; // 5 letters of tbm::CODE_ALPHABET
     int players = 0;
     tbm::Seats seats = {};    // how many it takes, and who has its map's bases; all 0: not known
+    uint8_t how_far = tbm::FAR_NOT_KNOWN; // tbm::Far: how far its host is from here
+    std::string country;      // and its country's two letters, when it shows it; else empty
     std::string host;         // the host's name, "" not known; reg: a registered player's
     bool reg = false;
+    uint8_t device = tbm::DEVICE_NOT_KNOWN; // tbm::Device: what the host plays on
     bool can_join = true;     // the same game build and disc as this game's
     bool told = false;        // the server says what the host runs: about and same (tbm::SameFlags)
     uint8_t same = 0;
@@ -65,6 +68,7 @@ struct RoomView {
     enum Advice { ADVICE_NONE, ADVICE_ON, ADVICE_OFF };
     int advice[3] = {};    // Advice; how late the others' moves are seen without the referee, and with it: ms
     bool reg[6] = {};    // the match server knows that player as registered; else a guest
+    int device[6] = {};  // tbm::Device: what that player plays on
 };
 // BATTLE SELECT's choices as the game sends them (TBMAPS, TBTEXT): each map's records (battle type as the records
 // hold it, most players), and the words of the limits and the toys in the game's own text
