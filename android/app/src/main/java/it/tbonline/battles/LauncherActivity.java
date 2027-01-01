@@ -54,7 +54,7 @@ public class LauncherActivity extends ProgramActivity {
 
     /** The program for what the game does without a window, by the name the launcher looks for beside the game's files. */
     private void linkProgram() {
-        File link = new File(getFilesDir(), "TeamBuddies");
+        File link = new File(getFilesDir(), "TeamBuddiesEU"); // app.cpp, game_name
         try {
             link.delete(); // the package's folder changes with every version
             Os.symlink(getApplicationInfo().nativeLibraryDir + "/libheadless.so", link.getPath());
