@@ -1,20 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta4 - 2026-12-31
 
 ### Added
+- **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
+  begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
 - **Land mines**, a new weapon: a Buddy throws one a short way, it lies there, and it goes off when an enemy walks or drives over it. Your own
   side can walk over it, but keep away when it blows: the explosion hurts whoever is near. A rim in the colour of its team says whose it is,
   and its red light blinks once it is ready, a second after it lands. It waits until the battle ends; a team can have 50 of them, and with one
   more its oldest goes up in smoke. The computer's Buddies lay them in advance, on the ways to their base, where these are narrow and where
   crates fall, and in front of an enemy that comes near, then get away. Choose *Land Mines* for a crate of a set of your own, on the *Weapons*
   page: the game's own crates stay as they are. Online: every player needs this version.
-
-## 0.20.0-beta4 - 2026-12-31
-
-### Added
-- **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
-  begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
 
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
@@ -25,6 +21,10 @@
 - **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of
   paint. They could be chosen for a set, and worked, but nothing was drawn. The mine machine's mines can be seen too. Online: every
   player needs this version.
+- **An order leaves the ORDERS panel when it is done.** The row of *Attack the base* stayed after the base was destroyed, for seconds or
+  for as long as that Buddy went on fighting nearby, and so did *Defend the base* with your own base gone, the row of an enemy who had
+  died, of a tree that had fallen and of a crate already on the pad. What waited behind it in the queue now begins at once, and that
+  Buddy is free again for the next order. A Buddy who is dying can no longer be pointed at for an order.
 
 ## 0.20.0-beta3 - 2026-12-31
 
