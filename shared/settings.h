@@ -10,6 +10,7 @@ const int FRAME_RATE_MONITOR = -1;
 const int SCALE_SCREEN = 0; // resolution_scale = screen
 // anti-aliasing (hardware renderer; SSAA the story's alone): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
 // every sample, so textures are smoothed too
+enum TouchControls { TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_NEVER = 2, TOUCH_COUNT }; // TOUCH_AUTO: while no controller is connected
 enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_SSAA2, AA_SSAA4, AA_COUNT };
 extern const char* const k_aa_names[AA_COUNT]; // ini values
 inline int aa_samples(int m) {
@@ -106,6 +107,7 @@ struct Settings {
     bool move_to_aim = false;  // with mouse_aim: up walks to the pointer, left and right sidestep; false: the screen's ways
     bool skip_intro = true;    // the story opens at the main menu, its logos and intro movies unseen (battles always do)
     int language = 0;          // the European disc's language: 0 English, 1 Italian, 2 Spanish
+    bool language_chosen = false; // the file says it; if not, the launcher takes the system's
     bool fast_loading = true;  // while the game reads the disc it runs unpaced (the loading screens go by quickly)
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
@@ -123,6 +125,7 @@ struct Settings {
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
     int log_level = 1;
     int button_icons = 0;      // 0 = follow the input device, 1 = PlayStation, 2 = Xbox, 3 = keyboard
+    int touch_controls = TOUCH_AUTO; // the controller drawn on a phone's screen (TouchControls)
     std::string online_address;  // last host joined (F9 dialog)
     int online_port = 7845;
     // the name the other players of an online session see (the HUD's player list); empty = "Player N". Up to

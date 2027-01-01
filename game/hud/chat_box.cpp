@@ -506,8 +506,10 @@ const FpsOverlay* chat_overlay(int window_w, int window_h) {
     picture_size(window_w, window_h, 240, picture_w, picture_h);
     const float u = hud_hd_unit(picture_h);
     const ChatPlace place = hud_view_chat_place();
-    const float left = (float)((window_w - picture_w) / 2) + place.left * u, top = (float)((window_h - picture_h) / 2);
-    const float bottom = top + (float)picture_h - place.bottom * u;
+    const ScreenEdges edges = screen_edges();
+    const float left = std::max((float)((window_w - picture_w) / 2), (float)edges.left) + place.left * u;
+    const float top = std::max((float)((window_h - picture_h) / 2), (float)edges.top);
+    const float bottom = std::min((float)((window_h + picture_h) / 2), (float)(window_h - edges.bottom)) - place.bottom * u;
     const std::string signature = look.signature() + std::to_string(u);
     if (signature != drawn) {
         drawn = signature;

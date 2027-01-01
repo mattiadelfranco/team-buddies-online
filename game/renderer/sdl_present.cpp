@@ -3,6 +3,7 @@
 // command buffer (sdl_cmd), which is submitted here. Hidden test runs have no window: the frame is then drawn
 // only when a screenshot is due, into a texture that is read back.
 #include "game/platform/sdl_platform.h"
+#include "game/platform/sdl/battle_activity.h"
 #include "game/platform/platform_common.h"
 #include "game/renderer/shaders/shaders_spirv.inc"
 #ifdef _WIN32
@@ -33,7 +34,7 @@ struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; un
 static const int OV_N = SDL_OVERLAYS;
 static OverlayTex s_ov[OV_N]; // over the picture
 // the nicknames (6), the HUD (HUD_OVERLAYS), the chat, the FPS counter, the notices, the ping, the online pause menu, the build boxes,
-// an order given with the mouse (ORDER_OVERLAYS)
+// an order given with the mouse (ORDER_OVERLAYS), the controller on a touch screen
 void sdl_overlays(int ww, int wh, const FpsOverlay** ov) {
     const FpsOverlay* hud[HUD_OVERLAYS] = {};
     hud_modern_overlays(ww, wh, hud);
@@ -44,6 +45,7 @@ void sdl_overlays(int ww, int wh, const FpsOverlay** ov) {
     const FpsOverlay* rest[] = {chat_overlay(ww, wh), fps_overlay(ww, wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
     std::copy(rest, rest + 6, ov + 6 + HUD_OVERLAYS);
     order_pointer_overlays(ww, wh, ov + 12 + HUD_OVERLAYS);
+    touch_pad::overlays(ww, wh, ov + 12 + HUD_OVERLAYS + ORDER_OVERLAYS);
 }
 // something each frame asks of the graphics card. One refusal passes (a window being resized, a driver that is busy); as many
 // in a row as two seconds of frames mean that nothing is drawn any more, and the game must not go on behind a black window
@@ -73,6 +75,36 @@ static void flight_pop() {
 }
 
 SDL_GPUDevice* sdl_gpu() { return s_gpu; }
+
+static CardAbilities s_card;
+const CardAbilities& sdl_card_abilities() { return s_card; }
+
+static SDL_GPUDevice* vulkan_device(const CardAbilities& asked) {
+    const SDL_PropertiesID p = SDL_CreateProperties();
+    SDL_SetStringProperty(p, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, false);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, asked.anisotropy);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, asked.depth_clamp);
+    // never used here, and a card without them would be refused
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+    SDL_GPUDevice* const device = SDL_CreateGPUDeviceWithProperties(p);
+    SDL_DestroyProperties(p);
+    return device;
+}
+
+// the first card that has everything, else one that lacks the least: a slanted picture less sharp shows less than a thing cut
+static SDL_GPUDevice* best_vulkan_device() {
+    for (const CardAbilities& asked : {CardAbilities{true, true}, CardAbilities{false, true}, CardAbilities{true, false}, CardAbilities{false, false}})
+        if (SDL_GPUDevice* const device = vulkan_device(asked)) {
+            s_card = asked;
+            if (!asked.anisotropy || !asked.depth_clamp)
+                plog("gpu: the card has%s%s\n", asked.anisotropy ? "" : " no anisotropic filter", asked.depth_clamp ? "" : " no depth clamp");
+            return device;
+        }
+    return nullptr;
+}
 
 SDL_GPUCommandBuffer* sdl_cmd() {
     if (!s_cmd && s_gpu) {
@@ -153,6 +185,7 @@ static SDL_GPUGraphicsPipeline* present_pipeline(SDL_GPUShader* vs, SDL_GPUShade
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pi.rasterizer_state.enable_depth_clip = !s_card.depth_clamp;
     pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
     pi.target_info.color_target_descriptions = &ct;
     pi.target_info.num_color_targets = 1;
@@ -188,6 +221,18 @@ static void apply_present_mode() {
     else
         plog("display: present mode not set (%s)\n", SDL_GetError());
 }
+
+#ifdef __ANDROID__
+// Android takes the window's surface away with the screen and gives another when the game comes back, which SDL does not take up by itself
+static void take_new_surface() {
+    SDL_Window* const w = sdl_window();
+    SDL_ReleaseWindowFromGPUDevice(s_gpu, w);
+    const bool taken = SDL_ClaimWindowForGPUDevice(s_gpu, w);
+    plog("gpu: back on the screen, %s\n", taken ? "a new surface" : SDL_GetError());
+    s_vsync = -1;
+    apply_present_mode();
+}
+#endif
 
 void sdl_present_shutdown() {
     if (!s_gpu) return;
@@ -266,7 +311,8 @@ void sdl_present_init(bool d3d12) {
         SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_D3D12_ALLOW_FEWER_RESOURCE_SLOTS_BOOLEAN, true);
         s_gpu = SDL_CreateGPUDeviceWithProperties(p);
         SDL_DestroyProperties(p);
-    } else s_gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
+        s_card = CardAbilities();
+    } else s_gpu = best_vulkan_device();
     if (!s_gpu) { plog("gpu: no SDL GPU device (%s)\n", SDL_GetError()); return; }
     SDL_PropertiesID props = SDL_GetGPUDeviceProperties(s_gpu);
     const char* const card = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?");
@@ -460,7 +506,12 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
     }
     bool shown = !s_claimed; // hidden runs show nothing, but the frame counts as presented
     // minimised or fully covered: the acquire could wait for a frame nobody takes, and online the others with it
+#ifdef __ANDROID__
+    const bool unseen = !battle_activity::seen(); // and there is no surface to draw on
+    if (s_claimed && !unseen && battle_activity::came_back()) take_new_surface();
+#else
     const bool unseen = s_claimed && (SDL_GetWindowFlags(sdl_window()) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED));
+#endif
     if (s_claimed && !unseen) {
         SDL_GPUTexture* swap = nullptr;
         Uint32 sw = 0, sh = 0;

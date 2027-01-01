@@ -1,0 +1,62 @@
+// Team Buddies as an Android app: the launcher and the game as libraries that SDL's Activity loads, and the folders a battle is read from as assets.
+// ../build_android.sh starts it and says where SDL's sources are (sdl3Source) and which processor it is for (abi).
+plugins {
+    id "com.android.application"
+}
+
+def repository = rootDir.parentFile
+def sdl3Source = file(property("sdl3Source"))
+
+// The version is the newest of CHANGELOG.md, as on a computer. Android compares versions by one number: 0.20.0-beta4 is 200004,
+// and a definitive version, 0.20.0, the last of its own.
+def newest = (new File(repository, "CHANGELOG.md").text =~ /(?m)^## ((\d+)\.(\d+)\.(\d+)(?:-beta(\d+))?) /)
+if (!newest.find()) throw new GradleException("CHANGELOG.md names no version")
+def (major, minor, fix, beta) = (2..5).collect { newest.group(it) == null ? 99 : newest.group(it) as int }
+
+// what the other builds put beside the game
+def gameFiles = tasks.register("gameFiles", Sync) {
+    into layout.buildDirectory.dir("gameFiles")
+    ["hd", "values", "levels", "animations", "models", "sounds"].each { folder ->
+        from(new File(repository, folder)) {
+            into "game/$folder"
+            exclude "**/*.md"
+        }
+    }
+    from(new File(repository, "licenses")) { into "game/licenses" }
+    from(new File(repository, "LICENSE")) { into "game" }
+}
+
+android {
+    namespace = "it.tbonline.battles"
+    compileSdk = 35
+    ndkVersion = "28.2.13676358"
+    defaultConfig {
+        applicationId = "it.tbonline.battles"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = ((major * 100 + minor) * 100 + fix) * 100 + beta
+        versionName = newest.group(1)
+        ndk { abiFilters property("abi") }
+        externalNativeBuild.cmake {
+            // Release in the debug package too: that one is for trials, not for a slow game
+            arguments "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static", "-DSDL3_SOURCE=$sdl3Source"
+            targets "main", "launcher", "headless", "SDL3-shared"
+        }
+    }
+    externalNativeBuild.cmake {
+        path = file("jni/CMakeLists.txt")
+        version = "3.22.1"
+    }
+    sourceSets.main {
+        java.srcDir new File(sdl3Source, "android-project/app/src/main/java")
+        assets.srcDir layout.buildDirectory.dir("gameFiles")
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    packaging.jniLibs.useLegacyPackaging = true // libheadless.so is a program: it has to be a file
+    lint { abortOnError = false }
+}
+
+tasks.named("preBuild") { dependsOn gameFiles }

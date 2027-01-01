@@ -2,13 +2,15 @@
 // join and opens the waiting room (drawn in the game: waiting_screen.cpp); message boxes.
 #include "game/platform/sdl_platform.h"
 #include "game/platform/platform_common.h"
+#include "shared/phone.h"
 #include "shared/platform_compat.h"
 #include <cctype>
 #include <cerrno>
 #include <initializer_list>
 #include <string>
 #include <vector>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+#define DESKTOP_TOOLS // a phone has no dialog programs, and lets no app start others
 #include <poll.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -16,9 +18,11 @@
 extern char** environ;
 #endif
 
+static const char* const TITLE = ON_PHONE ? PROGRAM_NAME : "Team Buddies online";
+
 void np_message(const char* text, bool warning) {
     if (hidden_run()) return; // the log has it
-    SDL_ShowSimpleMessageBox(warning ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION, "Team Buddies online", text, nullptr);
+    SDL_ShowSimpleMessageBox(warning ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION, TITLE, text, nullptr);
 }
 
 static int choose(const char* title, const std::string& text, std::initializer_list<const char*> buttons) {
@@ -37,7 +41,7 @@ static int choose(const char* title, const std::string& text, std::initializer_l
 
 enum Ask { ASK_OK, ASK_CANCELLED, ASK_NO_TOOL };
 
-#ifndef _WIN32
+#ifdef DESKTOP_TOOLS
 // a line of text from the desktop's dialog tool (osascript on macOS, zenity, else kdialog); the game's window keeps answering its
 // compositor meanwhile
 static Ask ask_text(const char* title, const char* prompt, std::string& text) {
@@ -103,11 +107,11 @@ void netplay_dialog() {
     if (hidden_run()) return;
     const LobbyStage st = netplay_lobby().stage;
     if (st != LOBBY_OFF && st != LOBBY_FAILED) {
-        if (choose("Team Buddies online", "You are in an online waiting room. Leave it?", {"Leave", "Stay"}) == 0) netplay_lobby_leave();
+        if (choose(TITLE, "You are in an online waiting room. Leave it?", {"Leave", "Stay"}) == 0) netplay_lobby_leave();
         return;
     }
     if (netplay_needs_leave()) {
-        if (choose("Team Buddies online",
+        if (choose(TITLE,
                    netplay_active() ? "You are playing online. Leave the session? The game restarts offline."
                                     : "The online session is over. Restart the game offline, with your own settings?",
                    {"Leave", "Keep playing"}) == 0)

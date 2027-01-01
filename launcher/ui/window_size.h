@@ -35,6 +35,10 @@ inline float filled_zoom(float w, float h, float zoom) {
     return zoom;
 }
 
+// a phone's screen, w x h DIPs: everything is drawn smaller or larger, so that what the phone's layout (frame.h) needs fits
+const float kPhoneW = 900, kPhoneH = 500;
+inline float phone_zoom(float w, float h) { return std::clamp(std::min(w / kPhoneW, h / kPhoneH), 0.5f, 1.5f); }
+
 // the part of the border at x, y of a w x h window: -1, 0, 1 across and down
 struct Side { int x, y; };
 inline Side side(float x, float y, float w, float h) {

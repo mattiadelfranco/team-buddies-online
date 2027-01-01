@@ -22,6 +22,8 @@ struct Quick {
     int teams_beyond = 0;     // the teams of a battle with more than the record has (six_offline), else 0
 } q;
 
+bool s_again = false;         // when a battle is over the same one begins again: where no launcher asks for the next
+
 // the battle's players, as many as the keyboard and the controllers can seat
 void quick_seats() {
     gamepad_close_ranks();
@@ -83,7 +85,7 @@ void quick_resolve() {
 void end_last_battle() {
     if (q.begun) {
         launcher_solo_over();
-        g_quick.on = false;
+        g_quick.on = s_again;
         q = Quick();
         six_offline(0);
     }
@@ -111,7 +113,7 @@ void offline_battle_start() {
     plog("quick battle: started by the port\n");
 }
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [give=weapon] [ride=vehicle] [again=1]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -129,6 +131,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
             else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 93) : -1;   // 89 to 92: a weapon set's new ones; 93: the land mines
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
+            else if (key == "again") s_again = v == "1";
             else if (key == "stars") tbmap::stars_from_text(v, g_quick.stars);
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }

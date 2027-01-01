@@ -1,10 +1,11 @@
-// platform_sdl.cpp - SDL3 platform layer (Linux; it builds on Windows too, for testing): window, keyboard
+// platform_sdl.cpp - SDL3 platform layer (Linux, macOS, Android; it builds on Windows too, for testing): window, keyboard
 // (controllers: gamepad.cpp), presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
 #include "game/battle/camera/wide_picture.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
+#include "shared/phone.h"
 #include "game/platform/sdl_platform.h"
 #include "shared/sdl/app_icon.h"
 #include <algorithm>
@@ -12,7 +13,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <thread>
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef __ANDROID__
+#include "battle_activity.h"
+#include <android/log.h>
+#include <jni.h>
+#elif defined(__linux__) || defined(__APPLE__)
+#define OWN_CRASH_REPORTS // Android writes its own, with the native stack, in its log
 #include <csignal>
 #include <execinfo.h>
 #include <pthread.h>
@@ -45,11 +51,18 @@ void plat_sleep_ms(int ms) { SDL_Delay((Uint32)ms); }
 void plat_sleep_us(long long us) { SDL_DelayNS(us > 0 ? (Uint64)us * 1000 : 0); }
 int plat_sleep_slack_us() { return 250; } // nanosleep / mach_wait_until: usually well under 0.1 ms late
 void plat_yield() { SDL_CPUPauseInstruction(); }
+#ifdef __ANDROID__
+void plat_debug_out(const char* line) { __android_log_write(ANDROID_LOG_INFO, "TeamBuddies", line); }
+#else
 void plat_debug_out(const char*) {}
-void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Team Buddies", s, s_window); }
+#endif
+void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PROGRAM_NAME, s, s_window); }
 void plat_exit(int code) {
     session_watch_end(code);
     fflush(stdout);
+#ifdef __ANDROID__
+    battle_activity::end(code);
+#endif
     _Exit(code); // no static destructors: the audio and watchdog threads are still running
 }
 bool plat_focused() { return s_window && s_focus; }
@@ -141,6 +154,31 @@ void plat_text_input(bool is_on) {
 static void tell_letters(const char* utf8) {
     while (const Uint32 letter = SDL_StepUTF8(&utf8, nullptr)) chat_letter(letter);
 }
+#ifdef __ANDROID__
+extern "C" JNIEXPORT void JNICALL Java_it_tbonline_battles_BattleActivity_nativeScreenEdges(JNIEnv*, jclass, jint left, jint top, jint right, jint bottom) {
+    screen_edges_are({left, top, right, bottom});
+}
+#endif
+
+// Android's own answer has the corners in it, which SDL's for that system has not (BattleActivity.java)
+static void safe_area_event() {
+#ifdef SDL_PLATFORM_IOS
+    SDL_Rect safe;
+    int w = 0, h = 0;
+    if (!s_window || !SDL_GetWindowSafeArea(s_window, &safe) || !SDL_GetWindowSize(s_window, &w, &h)) return;
+    const float d = SDL_GetWindowPixelDensity(s_window); // from points
+    const auto pixels = [&](int points) { return (int)((float)points * d); };
+    screen_edges_are({pixels(safe.x), pixels(safe.y), pixels(w - safe.x - safe.w), pixels(h - safe.y - safe.h)});
+#endif
+}
+
+static void finger_event(const SDL_TouchFingerEvent& f, touch_pad::Finger what) {
+    if (!ON_PHONE) return;
+    int w = 0, h = 0;
+    if (s_window) SDL_GetWindowSizeInPixels(s_window, &w, &h);
+    touch_pad::finger((long long)f.fingerID, what, (int)(f.x * (float)w), (int)(f.y * (float)h));
+}
+
 static void handle_event(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT:
@@ -153,6 +191,7 @@ static void handle_event(const SDL_Event& e) {
         s_fullscreen = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
         g_settings.display = s_fullscreen ? s_full_mode : DISPLAY_WINDOW; // saved at exit, like the game's own switch
         break;
+    case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED: safe_area_event(); break;
     case SDL_EVENT_KEYMAP_CHANGED: map_keys(); break;
     case SDL_EVENT_MOUSE_WHEEL: { // whole notches; a touchpad's small steps add up to them
         static float acc = 0;
@@ -167,9 +206,14 @@ static void handle_event(const SDL_Event& e) {
         platform_mouse_wheel(n, (SDL_GetModState() & ctrl) != 0);
         break;
     }
+    case SDL_EVENT_FINGER_DOWN: finger_event(e.tfinger, touch_pad::Finger::DOWN); break;
+    case SDL_EVENT_FINGER_MOTION: finger_event(e.tfinger, touch_pad::Finger::MOVED); break;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED: finger_event(e.tfinger, touch_pad::Finger::UP); break;
     case SDL_EVENT_TEXT_INPUT: tell_letters(e.text.text); break;
     case SDL_EVENT_KEY_DOWN:
         if (chat_key_down(key_by_sdl(e.key.key), e.key.repeat) || e.key.repeat) break;
+        if (e.key.key == SDLK_AC_BACK && ON_PHONE) { touch_pad::back(); break; }
         if (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)) { platform_toggle_fullscreen(); break; }
         if (e.key.key >= SDLK_F1 && e.key.key <= SDLK_F12) hotkey((int)(e.key.key - SDLK_F1) + 1, (e.key.mod & SDL_KMOD_SHIFT) != 0);
         break;
@@ -183,8 +227,23 @@ bool platform_pump_messages() {
     return !platform_quit_requested();
 }
 
+#ifdef __ANDROID__
+// Another app has the screen in the middle of a battle: nothing is heard, and a battle without others waits for the player
+static void wait_while_unseen() {
+    const bool away = s_window && !battle_activity::seen() && !(SDL_GetWindowFlags(s_window) & SDL_WINDOW_HIDDEN);
+    static bool was;
+    if (away != was) platform_audio_mute(was = away);
+    if (!away || netplay_active()) return;
+    while (!battle_activity::seen() && !platform_quit_requested()) SDL_WaitEventTimeout(nullptr, 200);
+    platform_audio_mute(was = false);
+}
+#else
+static void wait_while_unseen() {}
+#endif
+
 bool platform_pump() {
     platform_pump_messages();
+    wait_while_unseen();
     poll_input();
     platform_quit_if_requested();
     return true;
@@ -228,6 +287,9 @@ const char* present_backend() { return sdl_backend(); }
 
 void platform_show_window() {
     if (!s_window) return;
+#ifdef __ANDROID__
+    battle_activity::to_front();
+#endif
     SDL_ShowWindow(s_window);
     SDL_RaiseWindow(s_window);
     sdl_present_window();
@@ -241,6 +303,9 @@ void platform_hide_window() {
     if (!s_window) return;
     if (g_settings.display != DISPLAY_WINDOW) set_fullscreen(false); // it comes back as it was (platform_show_window)
     SDL_HideWindow(s_window);
+#ifdef __ANDROID__
+    battle_activity::behind_the_launcher();
+#endif
 }
 
 void platform_hold_frame() {
@@ -272,7 +337,7 @@ int platform_private_mb() {
 #endif
 }
 
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
 // opened before the handlers are installed: a signal handler must not allocate or build a path
 static int s_log_fd = -1;
 static int log_fd() { return s_log_fd >= 0 ? s_log_fd : 2; }
@@ -299,7 +364,7 @@ static void on_crash(int sig) {
 #endif
 
 void platform_log_stack_here() {
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
     write_stack(log_fd());
 #endif
 }
@@ -339,7 +404,7 @@ static void watchdog() {
         if (stuck < 3 || dumped) continue;
         dumped = true;
         plog("watchdog: no frame for 3 s, main thread stack:\n");
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
         pthread_kill(s_main_thread, SIGUSR1);
 #endif
     }
@@ -353,7 +418,7 @@ void platform_start_watchdog() {
         g_watch_len = len;
         plog("watching writes to %06X..%06X\n", g_watch_lo, g_watch_len + g_watch_lo);
     }
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef OWN_CRASH_REPORTS
     s_main_thread = pthread_self();
     {
         const std::string p = getenv("TB_LOG") ? getenv("TB_LOG") : g_base_dir + "teambuddies.log";
@@ -373,6 +438,10 @@ bool platform_init() {
     const bool hidden = hidden_run();
     // test harness: hidden runs never open a window (the offscreen driver needs no display) and have no sound
     if (hidden) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // on a phone: never upright
+    SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"); // it goes on behind the launcher, and a match online behind anything
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // it opens the battle's menu
+    if (ON_PHONE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a finger is the touch pad's, not a mouse that shoots
     g_gamepad_events_external = true;
     gamepad_init();
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -381,9 +450,12 @@ bool platform_init() {
     }
     plog("sdl: %d.%d.%d, video %s\n", SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
          SDL_VERSIONNUM_MICRO(SDL_GetVersion()), SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?");
+#ifdef __ANDROID__
+    battle_activity::start();
+#endif
     map_keys();
     if (!hidden) {
-        s_window = SDL_CreateWindow("Team Buddies", g_settings.window_w, g_settings.window_h,
+        s_window = SDL_CreateWindow(PROGRAM_NAME, g_settings.window_w, g_settings.window_h,
                                     SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (launcher_background() ? SDL_WINDOW_HIDDEN : 0));
         if (!s_window) { plog("sdl: no window (%s)\n", SDL_GetError()); return false; }
         if (!tb_set_app_icon(s_window)) plog("sdl: no window icon (%s)\n", SDL_GetError());
@@ -408,6 +480,9 @@ bool platform_init() {
         s_full_mode = g_settings.display;
         set_fullscreen(true);
     }
+#ifdef __ANDROID__
+    if (launcher_background()) battle_activity::behind_the_launcher(); // the window is made: it is what needed the screen
+#endif
     audio_output_open();
     wide_picture::is_on = g_settings.widescreen;
     return true;

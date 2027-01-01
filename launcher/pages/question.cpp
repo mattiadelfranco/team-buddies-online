@@ -1,5 +1,6 @@
 // question.cpp - see question.h
 #include "question.h"
+#include "launcher/ui/frame.h"
 #include "launcher/ui/look.h"
 
 namespace question {
@@ -8,7 +9,8 @@ float head(const std::wstring& title, const std::wstring& sub, float top) {
     using namespace ui;
     look::use_night();
     fill({0, 0, W, H}, col::surface);
-    look::art("logo", {W / 2 - 110, top, 220, 84});
+    if (frame::phone()) top -= 92; // no room for it there
+    else look::art("logo", {W / 2 - 110, top, 220, 84});
     text(title, {40, top + 92, W - 80, 40}, F_HEADLINE, col::on_surface, A_CENTER);
     const float width = 860, height = text_height(sub, F_BODY, width);
     text(sub, {(W - width) / 2, top + 136, width, height}, F_BODY, col::on_surface_variant, A_CENTER, true);

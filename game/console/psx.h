@@ -229,6 +229,7 @@ void platform_pace_shift(int us);
 u64 platform_idle_us();              // microseconds the pacing and the presents waited since the last call (netplay)
 void platform_audio_push(const s16* stereo, int frames);
 int platform_audio_queued();         // frames waiting to be played
+void platform_audio_mute(bool is);   // it goes on, unheard
 void* platform_hwnd();
 void platform_get_window_size(int& w, int& h);
 void platform_toggle_fullscreen();

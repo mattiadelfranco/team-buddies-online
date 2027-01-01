@@ -106,7 +106,7 @@ cl %CFLAGS% "%ROOT%converter\*.cpp" /Fo"%ROOT%build\converter\\" /Fe"%ROOT%build
 exit /b 0
 
 rem :sources <game or launcher> <the folders left out: sdl or windows> - writes build\sources.rsp, the sources cl compiles
-rem (tools\sources.sh says what the folders called sdl and windows are; launcher\boot holds programs of their own)
+rem (tools\sources.sh says what the folders called sdl and windows are; launcher\boot holds programs of their own, launcher\phone is for phones)
 :sources
 del /q "%ROOT%build\sources.rsp" 2>nul
 call :add_sources %1 %2
@@ -116,7 +116,7 @@ exit /b 0
 for /r "%ROOT%%1" %%f in (*.cpp) do (
     set "n=%%f"
     set "n=!n:%ROOT%=!"
-    if "!n:\%2\=!"=="!n!" if "!n:launcher\boot\=!"=="!n!" echo "%%f">>"%ROOT%build\sources.rsp"
+    if "!n:\%2\=!"=="!n!" if "!n:launcher\boot\=!"=="!n!" if "!n:launcher\phone\=!"=="!n!" echo "%%f">>"%ROOT%build\sources.rsp"
 )
 exit /b 0
 
