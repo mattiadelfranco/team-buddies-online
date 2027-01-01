@@ -2,6 +2,7 @@
 // helps, and firing until it can't hit any more.
 #include "ai.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/weapons/weapons.h"
 
 namespace ai {
 namespace {
@@ -41,6 +42,7 @@ bool may_hit_with_bare_hands(const Job& job) {
 bool may_hit_with_weapon(const Job& job) {
     const u32 ALL_ITS_REACH = 0, IT_CAN = 1;
     const u16 MISSES_TOO_LONG = 2;
+    if (weapons::is_laid(unit::in_hand(job.buddy))) return false;      // a mine is no grenade (ai_mines.h)
     if (unit::target(job.buddy) == job.enemy)
         return can_hit(job.of_mind, ALL_ITS_REACH) == IT_CAN && unit::not_hit_steps(job.buddy) < MISSES_TOO_LONG;
     if (!(unit::state_flags(job.buddy) & unit::TARGET_IN_REACH)) return false;

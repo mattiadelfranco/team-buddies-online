@@ -7,6 +7,7 @@
 #include "weapon_routines.h"
 #include "weapon_set.h"
 #include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/items/toy_names.h"
 #include "game/data/disc_files.h"
 #include "game/data/bundles.h"
 #include "game/battle/memory/game_records.h"
@@ -95,7 +96,8 @@ struct Toy {
 const int ICON_SIDE = 64;
 const size_t ICON_BYTES = 16 * 1024;
 using Toys = std::map<int, Toy>;
-const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
+const int TOYS = 180, TOYS_NUMBERED = TOYS + NEW;   // from there on the port's own toys, that values/toys.txt has after the numbers of a set's new ones
+const int NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
 const u32 CLASS_VEHICLE = toy::VEHICLE, CLASS_WEAPON = toy::WEAPON;   // what a toy is
 struct Icons { int first, last; };               // the game's toy pictures: of its vehicles, of its weapons
@@ -331,19 +333,21 @@ bool read_crates(const tbmap::Json* list, const Toys& toys, Crates& out, std::st
         ok = pair.kind == tbmap::Json::ARR && pair.arr.size() == 2;
         for (size_t mega = 0; ok && mega < 2; mega++) {
             const tbmap::Json& id = pair.arr[mega];
-            ok = id.kind == tbmap::Json::NUM && id.num == (double)(int)id.num && id.num >= -1 && id.num < TOYS + NEW;
+            ok = id.kind == tbmap::Json::NUM && id.num == (double)(int)id.num && id.num >= -1 && id.num < (double)std::size(toys::NAMES);
             if (!ok) break;
             out.toys[pile][mega] = -1;
             if (id.num < 0) continue;
             // one of the game's whose place a new one has is not in this battle; without new ones they all are
-            const int number = (int)id.num, at = number < TOYS ? number : k_new_toys[number - TOYS];
+            const int number = (int)id.num;
+            const bool is_new = number >= TOYS && number < TOYS_NUMBERED;
+            const int at = is_new ? k_new_toys[number - TOYS] : number;
             const auto found = toys.find(at);
-            ok = (number >= TOYS) == (found != toys.end() && found->second.fresh);
+            ok = is_new == (found != toys.end() && found->second.fresh);
             out.toys[pile][mega] = at;
         }
     }
     out.on = ok;
-    if (!ok) err = "\"crates\" must be 6 or 12 pairs of toys [red, mega]: the game's, 0 to 179, the set's new ones, or -1 for the map's; not 36, 45, 49 or 55 beside new ones";
+    if (!ok) err = "\"crates\" must be 6 or 12 pairs of toys [red, mega]: the game's, 0 to 179 and from 184, the set's new ones, or -1 for the map's; not 36, 45, 49 or 55 beside new ones";
     return ok;
 }
 
@@ -1097,7 +1101,7 @@ void weapon_set_battle_toys() {
     };
     auto add = [&](int weapon) {
         if (in_battle(weapon)) return true;
-        for (u32 id = 0; records && id < count && id < (u32)TOYS; id++) {
+        for (u32 id = 0; records && id < count; id++) {
             const u32 toy = records + id * TOY_BYTES;
             if (toy::kind(toy) != CLASS_WEAPON || (int)toy::number(toy) != weapon) continue;
             for (const u32 place : FREE)
@@ -1139,4 +1143,7 @@ void weapon_set_battle_toys() {
 
 bool weapon_set_on() { return s_on; }
 
-int weapon_set_place(int weapon) { return weapon >= WEAPONS && weapon < WEAPONS + NEW ? k_new_weapons[weapon - WEAPONS] : weapon; }
+int weapon_set_place(int weapon) {
+    if (weapon < WEAPONS) return weapon;
+    return weapon < WEAPONS + NEW ? k_new_weapons[weapon - WEAPONS] : weapon - NEW;   // the port's own after the new ones, as its toys
+}

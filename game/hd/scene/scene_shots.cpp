@@ -1,7 +1,10 @@
 // scene_shots.cpp - the shots of a view (scene_shots.h)
 #include "scene_shots.h"
 #include "game/hd/effects/effect_shapes.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/team_table.h"
+#include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/hd/models/hd_solid.h"
 #include "scene_model_drawing.h"
@@ -90,6 +93,38 @@ int model_from_hand(u32 the_shot) {                // PortModel::NONE: it is non
 void add_from_hand(u32 the_shot, int model, Drawing& drawing) {
     const Vector place = vector_at(shot::place.at(the_shot, 0));
     drawing.port_model({the_shot, 0}, place_pointing({(double)place.x, (double)place.y, (double)place.z}, way_of(the_shot)), model, {});
+}
+
+// ---------------------------------------------------------------- land mines
+// Flat on the ground, with a rim of their side's colour. The lamp of one that can go off blinks
+bool is_mine(u32 the_shot) {
+    const u32 its_type = shot::type(the_shot);     // 0: it is a blow
+    return its_type && shot_type::kind(its_type) == shot_type::MINE;
+}
+
+// Square to the ground around it
+Direction up_from_ground(const Vector& place) {
+    constexpr s32 NEAR = 48;
+    const auto rise = [](s32 x_from, s32 z_from, s32 x_to, s32 z_to) { return (double)(terrain::height_at(x_to, z_to) - terrain::height_at(x_from, z_from)) / (2 * NEAR); };
+    const double x = rise(place.x - NEAR, place.z, place.x + NEAR, place.z), z = rise(place.x, place.z - NEAR, place.x, place.z + NEAR), length = std::hypot(x, 1, z);
+    return {x / length, -1 / length, z / length};
+}
+
+void add_mine(u32 mine, Drawing& drawing) {
+    constexpr u32 DARK = 0xA0B00006, LIT = 0xA0B00008;
+    constexpr u64 BLINKS_ONCE_IN = 50, LIT_FOR = 12;   // vblanks
+    const bool is_lit = shots::is_armed(mine) && g_dbg_frames % BLINKS_ONCE_IN < LIT_FOR;
+    const int model = hd_arm_of(is_lit ? LIT : DARK, 0);
+    if (model < 0) return;                         // hd/shapes_arms.dat is not there
+    const Vector place = vector_at(shot::place.at(mine, 0));
+    Tint tint;
+    if (const s16 side = shot::side(mine); side != shot::NO_SIDE) {
+        const u8 (&own)[2][3] = hd_buddy_team((int)team::colour(team_at((u32)side)));
+        std::copy(own[0], own[0] + 3, tint.cloth);
+        std::copy(own[1], own[1] + 3, tint.band);
+    }
+    const Direction up = shot::steps_lain(mine) ? up_from_ground(place) : Direction{0, -1, 0};
+    drawing.port_model({mine, 0}, place_pointing({(double)place.x, (double)place.y, (double)place.z}, up), model, tint);
 }
 
 // ---------------------------------------------------------------- missiles and bombs
@@ -189,6 +224,10 @@ void add_shots(const Scene& scene, Drawing& drawing) {
     const Watcher watcher(scene.camera);
     for (const Thing& thing : scene.things) {
         if (thing.kind != KIND_SHOT || thing.is_only_shadow) continue;
+        if (is_mine(thing.at)) {
+            add_mine(thing.at, drawing);
+            continue;
+        }
         // the port's solids stand for the shots they are named after, unless the battle's set of weapons brings its own
         const std::vector<PlacedPart> parts = parts_of_shot(thing.at);
         const int fired_by = (int)shot::weapon(thing.at);

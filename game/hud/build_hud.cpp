@@ -138,16 +138,16 @@ void read_icons() {
 } // namespace
 
 // the sprite of a toy, once the map loaded one; -1: there is no such toy
-static const int TOYS_IN_ALL = 180;
+static int toys_in_all() { return (int)mem_read32(ra(0x800BC328u)); }
 static int toy_sprite(int toy) {
     const u32 table = mem_read32(ra(0x800BC32Cu));
-    return toy >= 0 && toy < TOYS_IN_ALL && table ? (int)toy::icon(table + toy::SIZE * (u32)toy) : -1;
+    return toy >= 0 && toy < toys_in_all() && table ? (int)toy::icon(table + toy::SIZE * (u32)toy) : -1;
 }
 // the toy that sprite is of: one the piles build in this battle, or else (what a pad gives by itself) any that has it; -1: none
 static int toy_shown_by(int its_sprite) {
     const int LAST_ITEM = 31;
     for (int item = 1; item <= LAST_ITEM; item++) if (item_sprite(item) == its_sprite) return item_toy(item);
-    for (int toy = 0; toy < TOYS_IN_ALL; toy++) if (toy_sprite(toy) == its_sprite) return toy;
+    for (int toy = 0; toy < toys_in_all(); toy++) if (toy_sprite(toy) == its_sprite) return toy;
     return -1;
 }
 

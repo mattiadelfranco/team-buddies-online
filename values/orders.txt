@@ -677,3 +677,12 @@ TBORDERS 1
 672 47 0 0 0
 673 47 0 0 0
 674 8 0 0 0
+
+# With land mines: 675 picks a place to lay one, 676 lays it before an enemy, 677 picks a place away from that, 678 lays it away from its base
+675 45 0 0 0
+676 249 0 0 0
+677 45 0 0 0
+678 249 0 0 0
+679 1 0 1 0 675 457 678
+680 1 0 1 0 676 677 457
+681 1 0 1 0 677 457

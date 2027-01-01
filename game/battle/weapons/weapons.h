@@ -80,6 +80,7 @@ void find_barrels(CPU* c, u32 the_weapon);              // the parts of the mode
 void find_barrels_of_boss(u32 the_weapon);
 void find_palms(u32 the_weapon);                        // the parts where the two hands hold it
 u32 safe_distance(u32 the_weapon);                      // nearer than this the computer does not use it
+inline bool is_laid(u32 the_weapon) { return shot_type::kind(weapon_type::shot(weapon::type(the_weapon))) == shot_type::MINE; }   // and not fired at anyone
 void take_hold(CPU* c, u32 the_weapon, u32 whom);       // of a unit, and it hums for as long as it does. 0, or no unit: it lets go
 void forget(CPU* c, u32 the_weapon, u32 ended);         // a thing ends that it may have had hold of
 u32 seconds_left(u32 the_weapon);                       // while an Armageddon barrel counts down; NO_COUNTDOWN otherwise

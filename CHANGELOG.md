@@ -15,6 +15,12 @@
   this version.
 - **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
   begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
+- **Land mines**, a new weapon: a Buddy throws one a short way, it lies there, and it goes off when an enemy walks or drives over it. Your own
+  side can walk over it, but keep away when it blows: the explosion hurts whoever is near. A rim in the colour of its team says whose it is,
+  and its red light blinks once it is ready, a second after it lands. It waits until the battle ends; a team can have 50 of them, and with one
+  more its oldest goes up in smoke. The computer's Buddies lay them in advance, on the ways to their base, where these are narrow and where
+  crates fall, and in front of an enemy that comes near, then get away. Choose *Land Mines* for a crate of a set of your own, on the *Weapons*
+  page: the game's own crates stay as they are. Online: every player needs this version.
 
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.

@@ -115,6 +115,7 @@ void zone_begin(u32 zone, u32 squares, u32 count); // out of its squares: where 
 void zone_end(u32 zone);
 void zone_step(CPU* c, u32 zone, u32 at_a_time);   // at_a_time: how many crates fall
 void zone_drop(CPU* c, u32 zone, u32 how_many, u32 colour);   // while there is room. colour: 0 red, 1 blue
+std::vector<u32> all_zones();
 bool zone_open(u32 zone);                          // may crates still fall there?
 void zone_forget(u32 crate);                       // the crate no longer lies in the drop zone it fell in
 void zone_lost_one(u32 zone, u32 crate);           // a crate that lay there is gone

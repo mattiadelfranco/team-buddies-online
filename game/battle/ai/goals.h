@@ -61,6 +61,7 @@ extern const Goal& CHOOSE_WHAT_TO_BUILD;    // ai_build.cpp
 extern const Goal& CHOOSE_CRATE;
 extern const Goal& CARRY;                   // ai_carry.cpp
 extern const Goal& FIGHT;                   // ai_fight.cpp
+extern const Goal& LAY_MINE;                // ai_mines.cpp
 
 extern const Goal& FIND_FRIEND;             // ai_find.cpp
 extern const Goal& FIND_ENEMY;

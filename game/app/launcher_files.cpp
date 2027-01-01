@@ -153,9 +153,8 @@ u32 not_times_alpha(u32 colour) {
 }
 
 int draw_toys(const std::string& folder) {
-    constexpr int TOYS = 180;
     int written = 0;
-    for (int toy = 0; toy < TOYS; toy++) {
+    for (int toy = 0; toy < (int)std::size(toys::NAMES); toy++) {
         VecPic drawn;
         if (!draw_toy(drawn, toy)) continue;
         Image picture;

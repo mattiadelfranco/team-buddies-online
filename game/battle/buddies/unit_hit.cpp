@@ -80,15 +80,6 @@ void credit(u32 buddy, u32 team) {
     if (unit::warmth(buddy) <= HOT || !team || !unit::struck_by(buddy)) unit::struck_by.set(buddy, team);
 }
 
-u32 team_of_owner(CPU* c, u32 owner) {
-    if (!owner) return 0;
-    const ThingKind kind = kind_of(c, owner);
-    if (kind == KIND_UNIT) return unit::team(owner);
-    if (kind != KIND_VEHICLE) return 0;
-    const u32 gunner = vehicle::gunner(owner);
-    return gunner ? unit::team(gunner) : 0;
-}
-
 void shake_its_view(u32 buddy, const Shot& shot) {
     const u32 its_view = unit::state_flags(buddy) & unit::LOOKS_ABOUT ? unit::view(buddy) : 0;
     const u32 its_camera = its_view ? view::camera(its_view) : 0;
@@ -160,7 +151,7 @@ void struck_by_shot(CPU* c, u32 buddy, const Shot& shot, Outcome& outcome) {
         if ((u32)shot.harm < BREAKS_ICE) outcome.in_pieces = false;
     }
     if ((s32)team::number(unit::team(buddy)) >= (s32)mem_read32(TEAMS_THAT_SCORE)) say(c, buddy, STRANGER_HIT_VOICE);
-    const u32 owner_team = team_of_owner(c, shot.owner);
+    const u32 owner_team = shots::team_of(c, shot.owner);
     if (owner_team) credit(buddy, owner_team);
     if (!is_unharmed(buddy)) hurt_by_shot(c, buddy, shot, owner_team, outcome);
 

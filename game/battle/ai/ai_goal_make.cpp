@@ -60,6 +60,7 @@ const std::vector<Sort>& sorts() {
         {PLAY_A_MOVE, {242}},
         {CHANGE_GAIT, {243}},
         {CHANGE_FLAGS, {244}},
+        {LAY_MINE, {249}},                          // ours
     };
     return k_sorts;
 }
