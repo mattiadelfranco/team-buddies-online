@@ -16,6 +16,7 @@ const bool A_PHONE = false;
 
 enum class Finger { DOWN, MOVED, UP };
 void finger(long long id, Finger what, int x, int y);   // from the platform's events, in window pixels
+void back();                                            // the phone's own Back: as Start, which opens the battle's menu and closes it
 void input(PadState& pad);                              // every frame: what the fingers do goes on this pad
 bool has_screen();                                      // there are fingers here, so a controller for them too
 bool is_on();                                           // it is there now

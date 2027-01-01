@@ -756,10 +756,10 @@ void poll_input() {
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
+    g_pads[0].buttons |= by_touch.buttons; // with a real controller only the phone's Back
     if (touch_pad::is_on()) {
         if (pad_family < 0 && (by_touch.buttons || gamepad_count() == 0)) pad_family = DEV_PLAYSTATION; // its buttons have those signs
         PadState& pad = g_pads[0];
-        pad.buttons |= by_touch.buttons;
         if (by_touch.lx != 0x80 || by_touch.ly != 0x80) pad.lx = by_touch.lx, pad.ly = by_touch.ly;
     }
     if (kb_used) s_pad_used = false;

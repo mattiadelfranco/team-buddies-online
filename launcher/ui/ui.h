@@ -52,6 +52,7 @@ struct Input {
     float wheel = 0;          // notches this frame
     bool enter = false, escape = false;
     bool touch = false;       // the mouse is a finger on a screen (ui.cpp, Finger)
+    bool cancelled = false;   // the system took this frame's finger for a gesture of its own, as Back from the edge: it touched nothing
 };
 extern Input in;
 extern float W, H;            // window size in DIPs

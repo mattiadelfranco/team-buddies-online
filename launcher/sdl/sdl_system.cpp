@@ -319,6 +319,9 @@ bool event(const SDL_Event& e, float to_dips) {
         else { ui::in.down = false; ui::in.released = true; }
         dirty = true;
         break;
+    case SDL_EVENT_FINGER_CANCELED: // after the button that SDL lets go for it
+        ui::in.cancelled = dirty = true;
+        break;
     case SDL_EVENT_MOUSE_WHEEL:
         if (app_mouse_capture(6)) { dirty = true; break; }
         ui::in.wheel += e.wheel.y; // as it comes: the system has applied the user's scroll direction already

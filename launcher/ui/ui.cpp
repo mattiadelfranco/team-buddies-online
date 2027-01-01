@@ -264,6 +264,12 @@ static struct { float x = 0, y = 0, speed = 0; } s_running; // the list that run
 static float beside(Rc r, float x, float y) { return std::hypot(std::max({r.x - x, x - r.r(), 0.0f}), std::max({r.y - y, y - r.b(), 0.0f})); }
 static void finger_start() {
     if (!in.touch) return;
+    if (in.cancelled) {
+        in.pressed = in.released = false;
+        s_active = 0;
+        s_finger.scrolls = false;
+        return;
+    }
     if (in.pressed) {
         s_finger = {in.mx, in.my, in.mx, in.my, in.my};
         s_running.speed = 0;
@@ -372,7 +378,7 @@ bool detail::frame_finish() {
     typing_frame(true);
     finger_end();
     if (in.released) s_active = 0;
-    in.pressed = in.released = in.enter = in.escape = false;
+    in.pressed = in.released = in.cancelled = in.enter = in.escape = false;
     in.wheel = 0;
     return s_animating || s_again;
 }
@@ -816,9 +822,11 @@ int text_field(int id, Rc r, std::string& value, const Field& how) {
         request_frame();
     }
     if (can && always && !s_typing) s_typing = id;
-    // one that was chosen is left by a press elsewhere, or when the selection goes away from it
+    // one that was chosen is left by a press elsewhere, or when the selection goes away from it. A finger's is one when it goes up: it can
+    // be there to move the page, or for a gesture of the system
+    const bool press = in.touch ? in.released && !s_finger.moves : in.pressed;
     if (s_typing == id && !always && !s_kb && !s_kb_left &&
-        ((in.pressed && !inside(r, clip_now()).in(in.mx, in.my)) || (s_keys && s_selected != id))) type_in(0);
+        ((press && !inside(r, clip_now()).in(in.mx, in.my)) || (s_keys && s_selected != id))) type_in(0);
     int did = 0;
     if (s_typing == id) {
         s_typing_seen = true;

@@ -47,6 +47,7 @@ struct Touch {
     bool left = false;      // it is gone: it goes with the frame that has seen it
 };
 std::vector<Touch> s_touches;
+int s_back_frames;     // Back was pressed: Start is held for these
 std::mutex s_mx;            // of the view, which the presenter reads
 View s_view;
 
@@ -162,6 +163,8 @@ void finger(long long id, Finger what, int x, int y) {
     }
 }
 
+void back() { s_back_frames = 2; }
+
 void input(PadState& pad) {
     scripted_fingers();
     int window_w = 0, window_h = 0;
@@ -182,6 +185,10 @@ void input(PadState& pad) {
         if (touch.button >= 0) seen.held |= BUTTON[touch.button].bit;
     }
     pad.buttons |= seen.held;
+    if (s_back_frames > 0) {
+        s_back_frames--;
+        pad.buttons |= PAD_START;
+    }
     std::lock_guard<std::mutex> lock(s_mx);
     s_view = seen;
 }
