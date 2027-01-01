@@ -791,7 +791,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
-    ID_ONLINE = 800, ID_ONL_QUICK, ID_ONL_PUBLIC, ID_ONL_PRIVATE, ID_ONL_JOIN, ID_ONL_CODE, ID_ONL_NAME,
+    ID_ONLINE = 800, ID_ONL_QUICK, ID_ONL_PUBLIC, ID_ONL_PRIVATE, ID_ONL_JOIN, ID_ONL_CODE, ID_ONL_NAME, ID_ONL_COUNTRY,
     ID_ONL_ROOM = 810, // + 0..11: the listed rooms' Join buttons
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
@@ -3957,12 +3957,24 @@ struct Seat {
     u32 tag_ink = 0;
     wchar_t glyph = 0;
     int stars = 0;
+    int device = tbm::DEVICE_NOT_KNOWN;
     uint32_t kick = 0; // the player's id where this host can put them out
 };
 static uint32_t s_kick_ask; // the player the host is asked about (kick_ask_draw), 0: none
 static bool can_kick(const RoomView& v, int seat) { return v.host && v.stage == 4 && v.slot[seat] > 0 && v.kick[seat] != 0; }
 static std::wstring player_shown(const RoomView& v, int seat) {
     return v.name[seat].empty() ? TF(L"Player {0}", {std::to_wstring(seat + 1)}) : plat::from_utf8(v.name[seat]);
+}
+// What a player plays on, at the left of r: a picture, and its word where there is room. Not known: nothing. Returns the width taken
+static float device_mark(Rc r, int device, u32 ink) {
+    if (device != tbm::DEVICE_PC && device != tbm::DEVICE_PHONE) return 0;
+    const bool phone = device == tbm::DEVICE_PHONE;
+    const std::wstring word = phone ? T(L"Phone") : L"PC";
+    ui::icon(phone ? ic::phone : ic::computer, {r.x, r.y, 16, r.h}, ink);
+    const float w = ui::text_width(word, F_LABEL_SMALL), most = std::max(w, ui::text_width(T(L"Phone"), F_LABEL_SMALL));
+    if (20 + most > r.w) return 16;   // the same for both, so that seats side by side are alike
+    ui::text(word, {r.x + 20, r.y, w + 2, r.h}, F_LABEL_SMALL, ink);
+    return 20 + w;
 }
 static Seat player_seat(const RoomView& v, const Places& at, int k) {
     Seat s;
@@ -3979,6 +3991,7 @@ static Seat player_seat(const RoomView& v, const Places& at, int k) {
         if (can_kick(v, k)) s.kick = v.kick[k];
         if (!v.name[k].empty()) s.tag = v.reg[k] ? T(L"Registered") : L"[GUEST]";
         s.tag_ink = v.reg[k] ? col::success : col::on_surface_variant;
+        s.device = v.device[k];
         s.good = k == 0 || st == 3;
         s.glyph = k == 0 ? ic::star : st == 3 ? ic::check : st == 2 ? ic::person : ic::sync;
         s.state = st == 1 ? T(L"Joining...") : k == v.me ? k ? T(L"You") : T(L"You, host") : k == 0 ? T(L"Host") : v.ping[k] >= 0 ? std::to_wstring(v.ping[k]) + L" ms" : st == 3 ? T(L"Ready") : T(L"In");
@@ -4072,14 +4085,19 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const bool tag = !s.tag.empty() && w >= 96;
         const float y = b.y + (b.h - (tag ? 58 : 42)) / 2;
         text(s.name, {b.x + 15, y, w - 18, 20}, f, col::on_surface);
-        if (tag) text(s.tag, {b.x + 15, y + 18, w - 18, 17}, F_LABEL_SMALL, s.tag_ink);
+        if (tag) {
+            text(s.tag, {b.x + 15, y + 18, w - 18, 17}, F_LABEL_SMALL, s.tag_ink);
+            const float from = b.x + 15 + text_width(s.tag, F_LABEL_SMALL) + 8;
+            device_mark({from, y + 18, b.r() - 6 - from, 17}, s.device, col::on_surface);
+        }
         const float low = y + (tag ? 37 : 21);
         if (kicks) {
             text(T(L"Kick out"), {b.x + 15, low, w - 18, 20}, F_LABEL_SMALL, col::error);
             continue;
         }
         icon(s.glyph, {b.x + 13, low + 1, 18, 18}, s.good ? col::success : quiet);
-        const float sw = w - 38 - (s.stars ? 44 : 0);
+        float sw = w - 38 - (s.stars ? 44 : 0);
+        if (!tag && device_mark({b.x + 35 + sw - 18, low, 16, 20}, s.device, col::on_surface)) sw -= 20;
         std::wstring state = s.state;
         if (state.size() > 3 && state.compare(state.size() - 3, 3, L" ms") == 0 && text_width(state, F_BODY_SMALL) > sw) state.resize(state.size() - 3);
         if (text_width(state, F_BODY_SMALL) > sw) state = state.substr(0, state.find(L','));   // "You, host": the star says the rest
@@ -4480,6 +4498,17 @@ static void room_seats_row(Rc r, const OnlineRoom& room, u32 ink) {
     const int left = bases - room.players;
     text(left > 0 ? TF(L"{0} bases", {std::to_wstring(bases)}) : TF(L"{0} bases, all taken", {std::to_wstring(bases)}), {words.x, r.y + r.h / 2, words.w, 18}, F_LABEL_SMALL, left > 0 ? col::on_surface_variant : col::error);
 }
+// Under the name of who opened a room: what they play on, their flag, if they show it, and how far they are, which says how well it may be played
+static void room_from(Rc r, const OnlineRoom& room) {
+    if (const float w = device_mark({r.x, r.y, 16, r.h}, room.device, col::on_surface_variant)) r = {r.x + w + 7, r.y, r.w - w - 7, r.h};
+    if (!room.country.empty()) {
+        look::flag(room.country, {r.x, r.y + 2, 21, 14});
+        r = {r.x + 27, r.y, r.w - 27, r.h};
+    }
+    if (room.how_far == tbm::FAR_NEAR) ui::text(T(L"Near you"), r, F_LABEL_SMALL, col::success);
+    else if (room.how_far == tbm::FAR_MIDDLE) ui::text(T(L"Not far from you"), r, F_LABEL_SMALL, col::on_surface_variant);
+    else if (room.how_far == tbm::FAR_AWAY) ui::text(T(L"Far away: it may lag"), r, F_LABEL_SMALL, col::error);
+}
 static void rooms_list(const OnlineList& L, Rc view, bool ready) {
     using namespace ui;
     const tbm::About mine = my_about();
@@ -4505,8 +4534,11 @@ static void rooms_list(const OnlineList& L, Rc view, bool ready) {
         const float line = r.can_join ? 46 : 38;
         text(plat::from_utf8(r.code), {row.x + 14, row.y, 80, line}, F_HEAD, ink);
         const float px = row.r() - 100 - kRoomSeatsW;
-        if (!r.host.empty()) player_name(r.host, r.reg, {row.x + 100, row.y, px - row.x - 108, line}, F_LABEL, ink);
-        else text(T(L"No name yet"), {row.x + 100, row.y, px - row.x - 108, line}, F_BODY_SMALL, col::on_surface_variant);
+        const bool from = r.can_join && (r.how_far != tbm::FAR_NOT_KNOWN || !r.country.empty() || r.device != tbm::DEVICE_NOT_KNOWN);
+        const Rc host = {row.x + 100, row.y + (from ? 4 : 0), px - row.x - 108, from ? line / 2 - 2 : line};
+        if (!r.host.empty()) player_name(r.host, r.reg, host, F_LABEL, ink);
+        else text(T(L"No name yet"), host, F_BODY_SMALL, col::on_surface_variant);
+        if (from) room_from({host.x, host.b(), host.w, 18}, r);
         room_seats_row({px, row.y, kRoomSeatsW, line}, r, ink);
         if (r.can_join) {
             if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 88, row.y + 6, 78, 36}, T(L"Join"), 0, ready)) online_go({"--code", r.code});
@@ -4562,7 +4594,10 @@ static void page_online() {
     // the server's listed rooms
     Rc lc = {cx - 8, 284, cw + 16, H - kFooterH - 284 - 16};
     look::board(lc);
-    section_head({lc.x + 16, lc.y + 12, 300, 24}, ic::globe, T(L"Open rooms"));
+    section_head({lc.x + 16, lc.y + 12, 160, 24}, ic::globe, T(L"Open rooms"));
+    const Rc show = {lc.x + 184, lc.y + 9, lc.w - 184 - 16, 30};
+    text(T(L"When I host, show my country's flag to everyone"), {show.x, show.y, show.w - 64, show.h}, F_BODY_SMALL, col::on_surface_variant, A_RIGHT);
+    if (toggle(ID_ONL_COUNTRY, show, g_settings.show_country, !s_game)) save();   // a game that runs has read it already
     const OnlineList L = online_list();
     std::wstring status;
     int ids_state;
@@ -6056,7 +6091,7 @@ static void seat_shots(const std::wstring& dir, float w, float h) {
     s_page = 3; s_room = true; s_rv = RoomView();
     s_rv.heard = s_rv.host = s_rv.can_start = true; s_rv.stage = 4; s_rv.code = "KQ7RM"; s_rv.slots = 6;
     const char* const names[] = {"Mattia", "LuckyLuca_ITA99", "Snowy", "MoonwalkerWWW15", "Nomescelto", "BuddyMaster2000"};
-    for (int k = 0; k < 6; k++) { s_rv.name[k] = names[k]; s_rv.reg[k] = k % 3 != 1; s_rv.ping[k] = k ? 20 + 31 * k : -1; }
+    for (int k = 0; k < 6; k++) { s_rv.name[k] = names[k]; s_rv.reg[k] = k % 3 != 1; s_rv.ping[k] = k ? 20 + 31 * k : -1; s_rv.device[k] = k == 3 ? tbm::DEVICE_NOT_KNOWN : k % 2 ? tbm::DEVICE_PHONE : tbm::DEVICE_PC; }
     s_pick.type = 0; s_pick.toys = kToysMap; s_pick.stars = {};
     static const struct { const wchar_t* name; int map, people, cpus; bool host; } k_cases[] = {
         {L"4_bases", 6, 2, 1, true}, {L"4_bases_full", 6, 2, 2, true}, {L"2_bases", 0, 2, 0, true}, {L"6_bases", 49, 3, 2, true},
@@ -6103,7 +6138,7 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     s_rv.code = "KQ7RM";
     s_rv.count = s_rv.slots = 4;
     const char* const names[] = {"Mattia", "LuckyLuca_ITA99", "Snowy", "MoonwalkerWWW15", "Nomescelto", "BuddyMaster2000"};
-    for (int k = 0; k < 6; k++) { s_rv.name[k] = names[k]; s_rv.reg[k] = k % 3 != 1; s_rv.ping[k] = k ? 20 + 31 * k : -1; }
+    for (int k = 0; k < 6; k++) { s_rv.name[k] = names[k]; s_rv.reg[k] = k % 3 != 1; s_rv.ping[k] = k ? 20 + 31 * k : -1; s_rv.device[k] = k == 3 ? tbm::DEVICE_NOT_KNOWN : k % 2 ? tbm::DEVICE_PHONE : tbm::DEVICE_PC; }
     for (int k = 0; k < 4; k++) s_rv.slot[k] = 3;
     room_chat_feed(1, 0, "hi all! ready when you are");
     room_chat_feed(2, 0, "one sec, plugging the pad in");
@@ -6173,14 +6208,17 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     community::feed(me);
     OnlineList l;
     l.state = ONL_OK;
-    const struct { const char* code; int players; const char* host; bool reg, can; tbm::Seats seats; } rooms[] = {
-        {"KQ7RM", 3, "PlayerOne", true, true, {6, 4, 1}}, {"W2HTC", 2, "LuckyLuca_ITA99", false, true, {4, 2, 0}}, {"B9XNP", 1, "MoonwalkerWWW15", true, true, {6, 12, 5}},
-        {"M4VDJ", 5, "Snowy", true, true, {6, 6, 0}}, {"H8TWC", 2, "Nomescelto", false, false, {}}};   // the last: a game that does not say its seats
+    const struct { const char* code; int players; const char* host; bool reg, can; tbm::Seats seats; uint8_t how_far; const char* country; uint8_t device; } rooms[] = {
+        {"KQ7RM", 3, "PlayerOne", true, true, {6, 4, 1}, tbm::FAR_NEAR, "IT", tbm::DEVICE_PC}, {"W2HTC", 2, "LuckyLuca_ITA99", false, true, {4, 2, 0}, tbm::FAR_MIDDLE, "", tbm::DEVICE_PHONE},
+        {"B9XNP", 1, "MoonwalkerWWW15", true, true, {6, 12, 5}, tbm::FAR_AWAY, "BR", tbm::DEVICE_PHONE}, {"M4VDJ", 5, "Snowy", true, true, {6, 6, 0}, tbm::FAR_NOT_KNOWN, "", tbm::DEVICE_NOT_KNOWN}, {"H8TWC", 2, "Nomescelto", false, false, {}, tbm::FAR_NOT_KNOWN, "", tbm::DEVICE_NOT_KNOWN}};   // the last: a game that does not say its seats
     for (const auto& r : rooms) {
         OnlineRoom o;
         o.code = r.code;
         o.players = r.players;
         o.seats = r.seats;
+        o.how_far = r.how_far;
+        o.country = r.country;
+        o.device = r.device;
         o.host = r.host;
         o.reg = r.reg;
         o.told = true;

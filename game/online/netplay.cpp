@@ -51,6 +51,9 @@
 #pragma comment(lib, "ws2_32.lib")
 #else
 #include <arpa/inet.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -593,6 +596,7 @@ PingInfo s_ping_info;
 // players out of it (as ping_publish last saw them). Guarded by s_ping_mtx
 char s_names[MAX_PLAYERS][NAME_BYTES];
 bool s_regs[MAX_PLAYERS];      // the matchmaking server knows that player as registered (tbm::Names); else a guest
+u8 s_devices[MAX_PLAYERS];     // tbm::Device: what that player plays on, as the matchmaking server says
 u8 s_out_info = 0;
 // log_level 2, since the last speed line: the time this machine waited for each player's input, the longest wait,
 // and how many frames of each player's input were already here when a frame began (0 = this machine is ahead)
@@ -703,17 +707,20 @@ void name_put(char (&to)[NAME_BYTES], const char* from, size_t most) {
 }
 void name_put(char (&to)[NAME_BYTES], const std::string& from) { name_put(to, from.c_str(), from.size()); }
 bool mm_named(u32 id, char (&name)[NAME_BYTES]);
+u8 mm_device(u32 id);
 // the player list's nicknames: players 0..count-1 (the rest cleared; names = nullptr: all cleared). ids: the players' own,
 // by which the matchmaking server says who is registered: what it says of a player replaces what the host said
 void names_publish(const char (*names)[NAME_BYTES], int count, const u32* ids = nullptr) {
     std::lock_guard<std::mutex> lock(s_ping_mtx);
     memset(s_names, 0, sizeof s_names);
     memset(s_regs, 0, sizeof s_regs);
+    memset(s_devices, 0, sizeof s_devices);
     for (int k = 0; names && k < count && k < MAX_PLAYERS; k++) {
         memcpy(s_names[k], names[k], NAME_BYTES);
         s_regs[k] = ids && mm_named(ids[k], s_names[k]);
+        s_devices[k] = ids ? mm_device(ids[k]) : (u8)tbm::DEVICE_NOT_KNOWN;
     }
-    publish([&](LobbyInfo& L) { for (int k = 0; k < MAX_PLAYERS; k++) { L.name[k] = s_names[k]; L.reg[k] = s_regs[k]; } });
+    publish([&](LobbyInfo& L) { for (int k = 0; k < MAX_PLAYERS; k++) { L.name[k] = s_names[k]; L.reg[k] = s_regs[k]; L.device[k] = s_devices[k]; } });
 }
 
 // microseconds from a fixed moment (the link line's gaps)
@@ -1099,6 +1106,29 @@ void mm_ident() { // who plays here, for the server alone
     }
     mm_sign(q);
     mm_raw(&q, sizeof q);
+}
+// what the others may know of who plays here
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+const u8 PLAYED_ON = tbm::TELLS_PHONE;
+#else
+const u8 PLAYED_ON = tbm::TELLS_PC;
+#endif
+void mm_tell() {
+    tbm::Tell q;
+    mm_hdr(q, tbm::T_TELL);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.tells = (u8)(PLAYED_ON | (g_settings.show_country ? tbm::TELLS_COUNTRY : 0));
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
+}
+u8 mm_device(u32 id) { // tbm::Device of the player with this id
+    if (s_mm.on && s_mm.names.h.type == tbm::T_NAMES && id)
+        for (const tbm::NamedMember& m : s_mm.names.m)
+            if (m.id == id) return tbm::device_of(m.flags);
+    return tbm::DEVICE_NOT_KNOWN;
 }
 // what the server says of the player with this id: its name, and true when it is registered
 bool mm_named(u32 id, char (&name)[NAME_BYTES]) {
@@ -1523,6 +1553,7 @@ void mm_tick(bool lobby) {
     }
     if (lobby && s_mm.id && (now - s_mm.last_ident >= 2000 || s_mm.pass_n != s_pass_n)) { // an older server drops it
         mm_ident();
+        mm_tell();
         s_mm.last_ident = now;
     }
     if (lobby && now - s_mm.last_ping >= 1000) { mm_ping(); s_mm.last_ping = now; }
@@ -2943,6 +2974,7 @@ bool saved_session_snap(Snap& s) {
     s.value(s_delay);
     s.value(s_names);
     s.value(s_regs);
+    s.value(s_devices);
     s.value(s_battle);
     s.value(s_rules);
     s.value(s_session);
@@ -4204,6 +4236,7 @@ void netplay_machine_reset() {
             session.code = L.code;
             std::copy(std::begin(L.name), std::end(L.name), session.name);
             std::copy(std::begin(L.reg), std::end(L.reg), session.reg);
+            std::copy(std::begin(L.device), std::end(L.device), session.device);
             L = session;
         });
         activate();

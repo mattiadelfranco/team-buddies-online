@@ -90,13 +90,19 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
     const auto name_hosts = [&](OnlineList& l) {
         for (OnlineRoom& r : l.rooms)
             for (const tbm::NamedHost& w : hosts)
-                if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) { r.host = w.name; r.reg = (w.flags & tbm::NAME_REGISTERED) != 0; }
+                if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) { r.host = w.name; r.reg = (w.flags & tbm::NAME_REGISTERED) != 0; r.device = tbm::device_of(w.flags); }
     };
     std::vector<tbm::SeatsOfRoom> seats; // LIST_SEATS, the same way
     const auto seat_rooms = [&](OnlineList& l) {
         for (OnlineRoom& r : l.rooms)
             for (const tbm::SeatsOfRoom& w : seats)
                 if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) r.seats = w.seats;
+    };
+    std::vector<tbm::FarRoom> distances; // LIST_FAR, the same way
+    const auto place_rooms = [&](OnlineList& l) {
+        for (OnlineRoom& r : l.rooms)
+            for (const tbm::FarRoom& w : distances)
+                if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) { r.how_far = w.how_far; r.country.assign(w.country, strnlen(w.country, sizeof w.country)); }
     };
     unsigned char buf[512];
     while (!job.stop) {
@@ -157,9 +163,10 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
             }
             name_hosts(l);
             seat_rooms(l);
+            place_rooms(l);
             set(job, ONL_OK, &l);
             qa.cookie = q.cookie;
-            for (const uint8_t more : {tbm::T_LIST_HOSTS, tbm::T_LIST_SEATS}) {
+            for (const uint8_t more : {tbm::T_LIST_HOSTS, tbm::T_LIST_SEATS, tbm::T_LIST_FAR}) {
                 qa.h.type = more;
                 sendto(sk, (const char*)&qa, sizeof qa, 0, (const sockaddr*)&to, sizeof to);
             }
@@ -180,6 +187,14 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
             OnlineList l;
             { std::lock_guard<std::mutex> lk(job.m); l = job.info; }
             seat_rooms(l);
+            set(job, ONL_OK, &l);
+        } else if (h.type == tbm::T_ROOMS_FAR && n == (int)sizeof(tbm::RoomsFar)) {
+            tbm::RoomsFar w;
+            memcpy(&w, buf, sizeof w);
+            distances.assign(w.r, w.r + (std::min)((int)w.count, tbm::LIST_ROOMS));
+            OnlineList l;
+            { std::lock_guard<std::mutex> lk(job.m); l = job.info; }
+            place_rooms(l);
             set(job, ONL_OK, &l);
         } else if (h.type == tbm::T_ROOMS && n == (int)sizeof(tbm::Rooms) && !heard_all) {
             tbm::Rooms r;
@@ -585,6 +600,7 @@ bool room_link_poll(RoomView& v) {
             const std::vector<std::string> ids = split(val, ',');
             for (size_t j = 0; j < ids.size() && j < std::size(r.kick); j++) r.kick[j] = (uint32_t)strtoul(ids[j].c_str(), nullptr, 10);
         }
+        else if (k == "devices") parse_list(val, r.device);
         else if (k == "regs") { // an older game does not say: guests
             int reg[6] = {};
             parse_list(val, reg);

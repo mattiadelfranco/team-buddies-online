@@ -64,6 +64,11 @@
 //                        changes, and again now and then in the lobby. QUICK then finds only rooms with a base for one more.
 //   LIST_SEATS c->s 110  LIST_ALL's request again, for that. Answered with ROOMS_SEATS alone.
 //   ROOMS_SEATS s->c 111 the Seats of each room of ROOMS_ALL, as HOSTS.
+//   LIST_FAR   c->s 110  LIST_ALL's request again, for how far the hosts are. Answered with ROOMS_FAR alone.
+//   ROOMS_FAR  s->c 111  how far the host of each room of ROOMS_ALL is from who asks (Far), as HOSTS; and the host's country, only
+//                        where the host asked for it (TELL).
+//   TELL       c->s 36   what a member lets the others know (Tells): whether it plays on a PC or on a phone, which NAMES and HOSTS
+//                        then say of it, and whether its country may be seen in the list. No reply; sent again with IDENT.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
@@ -76,6 +81,8 @@
 //   SEATS, LIST_SEATS and ROOMS_SEATS too: an older server drops them, and an older game's room has no Seats (all 0).
 //   REF_OWN_TICK came later: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
 //   PLACES and PLACES_PAGE too: no game sends or gets them.
+//   LIST_FAR, ROOMS_FAR and TELL too: an older server drops them, and an older game never tells. It is not known then how far a
+//   host is, nor what anybody plays on.
 //   HOST_CAN, KICK and KICKED came last: an older server never says HOST_CAN (don't offer it then), an older game drops it.
 //
 // TICKET, COOKIE, MEMBER KEY
@@ -173,6 +180,9 @@ enum Type : uint8_t {
     T_LIST_SEATS,
     T_PLACES,
     T_PLACES_PAGE,
+    T_LIST_FAR,
+    T_ROOMS_FAR,
+    T_TELL,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -181,7 +191,9 @@ const int NAME_LEN = 16;          // a player's name: up to 15 printable ASCII c
 const int PASS_BYTES = 41;        // pass.h
 enum RoomState : uint8_t { ROOM_LOBBY = 1, ROOM_STARTED };
 enum MemberFlags : uint8_t { MEMBER_PRESENT = 1 };
-enum NameFlags : uint8_t { NAME_KNOWN = 1, NAME_REGISTERED = 2 }; // KNOWN: it said who plays
+enum NameFlags : uint8_t { NAME_KNOWN = 1, NAME_REGISTERED = 2, NAME_PC = 4, NAME_PHONE = 8 }; // KNOWN: it said who plays
+enum Device : uint8_t { DEVICE_NOT_KNOWN = 0, DEVICE_PC, DEVICE_PHONE };
+inline Device device_of(uint8_t name_flags) { return name_flags & NAME_PHONE ? DEVICE_PHONE : name_flags & NAME_PC ? DEVICE_PC : DEVICE_NOT_KNOWN; }
 
 enum ErrorCode : uint8_t {
     ERR_BAD_VERSION = 1, // protocol version differs: update the game
@@ -451,6 +463,21 @@ struct RoomsSeats {
     SeatsOfRoom r[LIST_ROOMS];
 };
 
+// How far a room's host is from who reads the list, by the countries of their addresses: a guess of the ping between the two
+enum Far : uint8_t { FAR_NOT_KNOWN = 0, FAR_NEAR, FAR_MIDDLE, FAR_AWAY };
+const int NEAR_KM = 3000, MIDDLE_KM = 7500; // up to the first (and the same country), up to the second, above it
+struct FarRoom {
+    char code[CODE_LEN];
+    uint8_t how_far;   // Far
+    char country[2];   // ISO 3166; two zeros: the host does not show it, or it is not known
+};
+struct RoomsFar {
+    Header h;
+    uint64_t ticket;
+    uint8_t count;     // entries used in r
+    FarRoom r[LIST_ROOMS];
+};
+
 struct Ident {         // IDENT: a MemberReq that carries it
     Header h;
     uint64_t ticket;
@@ -460,6 +487,16 @@ struct Ident {         // IDENT: a MemberReq that carries it
     uint32_t id;       // the game's own id, as the peers know it; not 0
     char name[NAME_LEN];
     uint8_t pass[PASS_BYTES]; // all 0: a guest
+    uint64_t mac;
+};
+enum Tells : uint8_t { TELLS_PC = 1, TELLS_PHONE = 2, TELLS_COUNTRY = 4 };
+struct Tell {          // TELL: a MemberReq that carries them
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    uint8_t tells;     // Tells
     uint64_t mac;
 };
 struct NamedMember {
@@ -741,6 +778,7 @@ static_assert(sizeof(HostCanDo) == 19 && sizeof(KickReq) == 39 && sizeof(Kicked)
 static_assert(sizeof(ListAll) == 110, "wire size");
 static_assert(sizeof(RoomsAll) == 291, "wire size");
 static_assert(sizeof(RoomsAll) <= 3 * sizeof(ListAll), "amplification");
+static_assert(sizeof(RoomsFar) == 111 && sizeof(Tell) == 36, "wire size");
 static_assert(sizeof(Ident) == 96, "wire size");
 static_assert(sizeof(Names) == 144, "wire size");
 static_assert(sizeof(Hosts) == 279, "wire size");

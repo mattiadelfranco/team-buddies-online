@@ -21,6 +21,9 @@
   more its oldest goes up in smoke. The computer's Buddies lay them in advance, on the ways to their base, where these are narrow and where
   crates fall, and in front of an enemy that comes near, then get away. Choose *Land Mines* for a crate of a set of your own, on the *Weapons*
   page: the game's own crates stay as they are. Online: every player needs this version.
+- **The open rooms say how far their host is**, before you go in: near, not far, or far, when the match may lag. Your country's flag can be there too,
+  beside your name, in the public rooms you open: only if you turn it on, in *Online*, above the list. Both need the match server's update.
+- **Who plays on a PC and who on a phone**: the room says it beside each player, and the list of open rooms of who opened them.
 
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
