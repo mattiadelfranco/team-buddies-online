@@ -414,7 +414,7 @@ void close_menu(u16 now) {
     s_open = s_ask = s_dragging = false;
     s_held = now;
     plog("pause menu: closed\n");
-    if (touch_pad::A_PHONE) settings_save(g_ini_path); // a phone ends a game without telling it: what was chosen here would be lost
+    if (ON_PHONE) settings_save(g_ini_path); // a phone ends a game without telling it: what was chosen here would be lost
 }
 
 // a row was picked (CROSS, a click): false when the menu went away for good this frame (leaving)

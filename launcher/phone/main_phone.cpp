@@ -7,6 +7,7 @@
 #include "launcher/ui/plat.h"
 #include "launcher/ui/ui.h"
 #include "launcher/ui/window_size.h"
+#include "shared/phone.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h> // the system starts the program and SDL calls main
 #include <algorithm>
@@ -96,7 +97,7 @@ int main(int, char**) {
     sdl_system::events_start();
     sdl_system::to_file = phone::chosen_file;
     app_init(start);
-    window = SDL_CreateWindow("Team Buddies", 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    window = SDL_CreateWindow(PROGRAM_NAME, 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window || !ui::init(window)) {
         SDL_Log("the launcher has no window (%s)", SDL_GetError());
         return 1;

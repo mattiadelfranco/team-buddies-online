@@ -1463,3 +1463,4 @@ PHONE(L"What your PC is made of", L"What your device is made of", L"Com'è fatto
 PHONE(L"Nickname, account, the name of your PC's user", L"Nickname and account", L"Nickname e account", L"Apodo y cuenta")
 PHONE(L"Monitor · ", L"Screen · ", L"Schermo · ", L"Pantalla · ")
 PHONE(L"Point at one to see what it is like.", L"Touch one to choose it.", L"Toccane uno per sceglierlo.", L"Toca uno para elegirlo.")
+PHONE(L"Team Buddies is up and running. Have fun!", L"TB Online is up and running. Have fun!", L"TB Online è aperto. Buon divertimento!", L"TB Online está en marcha. ¡Que te diviertas!")

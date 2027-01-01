@@ -1,16 +1,13 @@
 #include "frame.h"
+#include "shared/phone.h"
 #include <cstdlib>
 
 namespace frame {
 static Edges s_edges;
 
 bool phone() {
-#if defined(__ANDROID__)
-    return true;
-#else
     static const bool asked = getenv("TB_LAUNCHER_PHONE") != nullptr;
-    return asked;
-#endif
+    return ON_PHONE || asked;
 }
 void set_edges(Edges e) { s_edges = e; }
 Edges edges() { return s_edges; }

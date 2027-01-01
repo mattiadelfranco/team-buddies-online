@@ -7,6 +7,7 @@
 #include "hd_sheet.h"
 #include "game/hud/game_text.h"
 #include "game/platform/platform_common.h"
+#include "shared/phone.h"
 #include <algorithm>
 #include <cstdio>
 
@@ -161,8 +162,9 @@ Screen no_room_screen() {
         s.detail = words("To play again, open or join a room in the launcher.");
     } else {
         s.title = words("Battles start in the launcher");
-        s.text = words("Open the Team Buddies launcher and choose Online or Offline Battle.");
-        s.detail = words("Your story and its saves are there too, in Story Mode.");
+        s.text = ON_PHONE ? words("Open TB Online and choose Online or Offline Battle.")
+                          : words("Open the Team Buddies launcher and choose Online or Offline Battle.");
+        if (!ON_PHONE) s.detail = words("Your story and its saves are there too, in Story Mode.");
     }
     s.actions = {{BACK, words("Close the game")}};
     return s;

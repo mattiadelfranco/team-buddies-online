@@ -195,7 +195,7 @@ void input(PadState& pad) {
 
 bool has_screen() {
     static const bool tested = getenv("TB_TOUCH") != nullptr;
-    return A_PHONE || tested;
+    return ON_PHONE || tested;
 }
 
 bool is_on() {

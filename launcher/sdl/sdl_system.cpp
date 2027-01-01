@@ -5,6 +5,7 @@
 #include "launcher/ui/ui.h"
 #include "launcher/ui/words.h"
 #include "shared/keys.h"
+#include "shared/phone.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -279,17 +280,17 @@ static void file_chosen() {
     if (!path.empty() && s_dialog_kind == 1) app_map_chosen(plat::from_utf8(path));
     else if (!path.empty()) app_disc_chosen(plat::from_utf8(path));
     else if (s_dialog_kind == 1)
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Team Buddies",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, PROGRAM_NAME,
                                  plat::to_utf8(TF(L"No file chooser could be opened ({0}). Put the .tbmap file in the maps folder next to the game instead (Open folder).",
                                                   {plat::from_utf8(error)})).c_str(), window);
     else
 #ifdef __APPLE__
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Team Buddies",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, PROGRAM_NAME,
                                  plat::to_utf8(TF(L"No file chooser could be opened ({0}). Put the disc image's path in teambuddies.ini instead: disc = /path/to/Team Buddies.cue",
                                                   {plat::from_utf8(error)})).c_str(),
                                  window);
 #else
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Team Buddies",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, PROGRAM_NAME,
                                  plat::to_utf8(TF(L"No file chooser could be opened ({0}). Install zenity or a desktop portal, or put the disc image's path in teambuddies.ini: disc = /path/to/Team Buddies.cue",
                                                   {plat::from_utf8(error)})).c_str(),
                                  window);

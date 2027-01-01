@@ -5,6 +5,7 @@
 #include "game/battle/camera/wide_picture.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
+#include "shared/phone.h"
 #include "game/platform/sdl_platform.h"
 #include "shared/sdl/app_icon.h"
 #include <algorithm>
@@ -55,7 +56,7 @@ void plat_debug_out(const char* line) { __android_log_write(ANDROID_LOG_INFO, "T
 #else
 void plat_debug_out(const char*) {}
 #endif
-void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Team Buddies", s, s_window); }
+void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PROGRAM_NAME, s, s_window); }
 void plat_exit(int code) {
     session_watch_end(code);
     fflush(stdout);
@@ -172,7 +173,7 @@ static void safe_area_event() {
 }
 
 static void finger_event(const SDL_TouchFingerEvent& f, touch_pad::Finger what) {
-    if (!touch_pad::A_PHONE) return;
+    if (!ON_PHONE) return;
     int w = 0, h = 0;
     if (s_window) SDL_GetWindowSizeInPixels(s_window, &w, &h);
     touch_pad::finger((long long)f.fingerID, what, (int)(f.x * (float)w), (int)(f.y * (float)h));
@@ -212,7 +213,7 @@ static void handle_event(const SDL_Event& e) {
     case SDL_EVENT_TEXT_INPUT: tell_letters(e.text.text); break;
     case SDL_EVENT_KEY_DOWN:
         if (chat_key_down(key_by_sdl(e.key.key), e.key.repeat) || e.key.repeat) break;
-        if (e.key.key == SDLK_AC_BACK && touch_pad::A_PHONE) { touch_pad::back(); break; }
+        if (e.key.key == SDLK_AC_BACK && ON_PHONE) { touch_pad::back(); break; }
         if (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)) { platform_toggle_fullscreen(); break; }
         if (e.key.key >= SDLK_F1 && e.key.key <= SDLK_F12) hotkey((int)(e.key.key - SDLK_F1) + 1, (e.key.mod & SDL_KMOD_SHIFT) != 0);
         break;
@@ -440,7 +441,7 @@ bool platform_init() {
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // on a phone: never upright
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"); // it goes on behind the launcher, and a match online behind anything
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // it opens the battle's menu
-    if (touch_pad::A_PHONE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a finger is the touch pad's, not a mouse that shoots
+    if (ON_PHONE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a finger is the touch pad's, not a mouse that shoots
     g_gamepad_events_external = true;
     gamepad_init();
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -454,7 +455,7 @@ bool platform_init() {
 #endif
     map_keys();
     if (!hidden) {
-        s_window = SDL_CreateWindow("Team Buddies", g_settings.window_w, g_settings.window_h,
+        s_window = SDL_CreateWindow(PROGRAM_NAME, g_settings.window_w, g_settings.window_h,
                                     SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (launcher_background() ? SDL_WINDOW_HIDDEN : 0));
         if (!s_window) { plog("sdl: no window (%s)\n", SDL_GetError()); return false; }
         if (!tb_set_app_icon(s_window)) plog("sdl: no window icon (%s)\n", SDL_GetError());

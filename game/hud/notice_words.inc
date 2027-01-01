@@ -96,6 +96,7 @@
 {"To play again, open or join a room in the launcher.", "Per giocare ancora, apri una stanza dal launcher o entra in una.", "Para volver a jugar, abre una sala en el launcher o entra en una."},
 {"Battles start in the launcher", "Le battaglie si avviano dal launcher", "Las batallas se inician en el launcher"},
 {"Open the Team Buddies launcher and choose Online or Offline Battle.", "Apri il launcher di Team Buddies e scegli Online o Battaglia offline.", "Abre el launcher de Team Buddies y elige En línea o Batalla offline."},
+{"Open TB Online and choose Online or Offline Battle.", "Apri TB Online e scegli Online o Battaglia offline.", "Abre TB Online y elige En línea o Batalla offline."},
 {"Your story and its saves are there too, in Story Mode.", "Lì trovi anche la tua storia e i salvataggi, in Modalità storia.", "Allí están también tu historia y tus partidas guardadas, en Modo historia."},
 {"Close the game", "Chiudi il gioco", "Cerrar el juego"},
 {"That match was played with another version of the game: you can't go back to it.", "Quella partita era con un'altra versione del gioco: non puoi tornarci.", "Esa partida era con otra versión del juego: no puedes volver a ella."},

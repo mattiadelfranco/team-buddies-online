@@ -4,15 +4,9 @@
 #pragma once
 #include "game/console/psx.h"
 #include "platform_common.h"
-#include <SDL3/SDL_platform_defines.h>
+#include "shared/phone.h" // not on a phone, a touch screen is a mouse, as SDL makes it
 
 namespace touch_pad {
-
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
-const bool A_PHONE = true;  // elsewhere a touch screen is a mouse, as SDL makes it
-#else
-const bool A_PHONE = false;
-#endif
 
 enum class Finger { DOWN, MOVED, UP };
 void finger(long long id, Finger what, int x, int y);   // from the platform's events, in window pixels
