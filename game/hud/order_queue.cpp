@@ -3,8 +3,8 @@
 // The battle knows orders only: who is told one drops what he was at. So that a Buddy does one thing after another, what he is
 // told to do later is kept here, on the machine of the player who said it, and goes to the battle as an order like any other
 // when he has ended what he was at. That is seen by the attitude he was given (values/minds.txt): an order puts him in a state
-// that keeps it. The mind drops it only some time after the job, so what the mind has the job about tells too: a job is over
-// when that is gone, a base destroyed, an enemy dead, a crate on the pad or in another's hands.
+// that keeps it. The mind drops it only some time after the job, so the thing the job is about tells too: a job is over when
+// that is gone, a base destroyed, an enemy dead, a crate on the pad or in another's hands.
 //
 // Orders are of two sorts. A job ends by itself, and others can wait for it. A standing order does not: it comes after all the
 // jobs, and a new one takes the place of the one that waited. A Buddy that the player steers is told nothing by the battle, and
@@ -17,7 +17,9 @@
 #include "game/battle/ai/ai.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"
 #include <algorithm>
 #include <deque>
@@ -52,23 +54,36 @@ Word job_by_attitude(u32 unit) {
 }
 
 // A mind keeps that attitude for some time after the job, until the Buddy is back at rest: seconds, or as long as he fights on
-// whoever is near. What tells that the job is over is the thing the mind has it about: the battle takes a thing out of every
-// mind the moment it leaves, a base that is destroyed or an enemy that dies, and a mind lets go of a crate that is on the pad
+// whoever is near. For a fight, what tells that it is over is what the mind fights: the battle takes a thing out of every
+// mind the moment it leaves, a base that is destroyed or an enemy that dies, and the minds themselves go by that
+// (values/minds.txt). A mind that fetches has no crate while it looks for one, so a crate tells nothing here
 bool has_in_mind(u32 unit, Word job) {
     const u32 its_mind = unit + unit::MIND;
     switch (job) {
     case W_ATTACK: return mind::enemy(its_mind) != 0;
     case W_ATTACK_BASE: case W_DEFEND_BASE: return mind::thing_248(its_mind) != 0;   // the base, an enemy's or his team's
-    // after a crate, or on his way to the pad with it
-    case W_FETCH: return mind::crate(its_mind) || unit::carries(unit) || load_of(unit).crates;
     default: return true;
     }
+}
+
+// Who was told an order here whose thing is gone since, with the attitude he had then: as long as his mind keeps it, it is
+// the end of that order and no job
+struct WoundDown { u32 unit, attitude; };
+std::vector<WoundDown> s_wound_down;
+
+bool winds_down(u32 unit) {
+    const u32 attitude = mind::attitude_given(unit + unit::MIND);
+    return std::any_of(s_wound_down.begin(), s_wound_down.end(), [&](const WoundDown& w) { return w.unit == unit && w.attitude == attitude; });
+}
+
+void winds_down_no_more(u32 unit) {
+    s_wound_down.erase(std::remove_if(s_wound_down.begin(), s_wound_down.end(), [&](const WoundDown& w) { return w.unit == unit; }), s_wound_down.end());
 }
 
 // What a Buddy is at. W_NONE: nothing that has a word here
 Word job_of(u32 unit) {
     const Word job = job_by_attitude(unit);
-    return has_in_mind(unit, job) ? job : W_NONE;
+    return winds_down(unit) || !has_in_mind(unit, job) ? W_NONE : job;
 }
 
 // The word a Buddy is seen at when he does what an order says
@@ -81,6 +96,7 @@ struct Doing {
     int frames = 0;      // since it did
     int away = 0;        // frames in a row that he has not been at it
     bool no_room = false; // of a crate: the vehicle he drives was full of others, which he took to the pad in its place
+    bool to_all = false;  // all were told it at once
 };
 
 struct Queue {
@@ -158,7 +174,10 @@ u32 put_out(int place, const Target& t) {
     return out.number;
 }
 
-void go(Queue& q, const Target& t) { q.now = Doing{t, seen_at(t.word), put_out(q.who.place, t)}; }
+void go(Queue& q, const Target& t) {
+    winds_down_no_more(q.who.unit);
+    q.now = Doing{t, seen_at(t.word), put_out(q.who.place, t)};
+}
 
 void reached(u32 number) {
     for (Queue& q : s_queues)
@@ -186,13 +205,19 @@ bool lies_free(const Target& t) {
     return still_there(t) && !crate::holder(t.thing) && !crate::vehicle(t.thing) && crate::on_pad(t.thing) == crate::NO_PAD;
 }
 
-// What he was told can still be done by him: the thing is in the battle, and a crate is nobody else's by now. One in a
-// vehicle is not found where it was (still_there): it is his as long as the vehicle is
-bool can_be_done(u32 unit, const Target& t) {
-    if (!t.about_thing || t.word != W_FETCH) return still_there(t);
-    const u32 holder = crate::holder(t.thing), carrier = crate::vehicle(t.thing);
+// What he was told can still be done by him: the thing is in the battle. A vehicle to attack still has an enemy in it. A crate
+// is not in another's hands or vehicle by now, nor on his team's pad; one in a vehicle is not found where it was
+// (still_there). A crate that all were told only says where to begin, each takes the one he finds: that order ends as the
+// mind says
+bool can_be_done(u32 unit, const Doing& now) {
+    const Target& t = now.order;
+    if (!t.about_thing) return true;
+    if (t.word == W_ATTACK && t.kind == KIND_VEHICLE) return still_there(t) && teams::vehicle_is_enemy(unit::team(unit), t.thing);
+    if (t.word != W_FETCH) return still_there(t);
+    if (now.to_all) return true;
+    const u32 holder = crate::holder(t.thing), carrier = crate::vehicle(t.thing), on_pad = crate::on_pad(t.thing);
     if (holder || carrier) return holder == unit || (carrier && carrier == unit::vehicle(unit));
-    return still_there(t);
+    return still_there(t) && (on_pad == crate::NO_PAD || pad_at(on_pad) != team::pad(unit::team(unit)));
 }
 
 // ---------------------------------------------------------------- each Buddy, every frame
@@ -200,13 +225,11 @@ bool can_be_done(u32 unit, const Target& t) {
 // one is waited for. At a standing order: it comes after the jobs he has left, and with none left it is what he does now
 void left_it(Queue& q) {
     const Word busy = job_of(q.who.unit);
-    // what he was told is about a thing that is gone: whatever he goes on with is the end of that, and nothing waits for it
-    const bool gone = !can_be_done(q.who.unit, q.now->order);
     // the crate his full vehicle had no room for is still his to fetch, before the rest
     const bool again = q.now->no_room && lies_free(q.now->order);
     const Target crate = q.now->order;
     q.now.reset();
-    if (is_job(busy) && !gone) q.now = Doing{{}, busy};
+    if (is_job(busy)) q.now = Doing{{}, busy};
     else if (never_ends(busy)) q.standing = q.jobs.empty() && !again ? std::nullopt : standing_of(q.who, busy);
     if (again) q.jobs.insert(q.jobs.begin(), crate);
 }
@@ -219,9 +242,15 @@ void follow(Queue& q) {
     if (q.now && !q.now->going) {
         Doing& now = *q.now;
         now.frames++;
-        now.away = job_of(q.who.unit) == now.seen && can_be_done(q.who.unit, now.order) ? 0 : now.away + 1;
-        if (now.order.word == W_FETCH && !now.away && has_no_room_for(q.who.unit, now.order.thing)) now.no_room = true;
-        if (now.frames >= FRAMES_TO_BEGIN && now.away >= FRAMES_AWAY) left_it(q);
+        const u32 unit = q.who.unit;
+        const bool possible = can_be_done(unit, now);
+        now.away = possible && job_of(unit) == now.seen ? 0 : now.away + 1;
+        if (now.order.word == W_FETCH && !now.away && has_no_room_for(unit, now.order.thing)) now.no_room = true;
+        if (now.frames >= FRAMES_TO_BEGIN && now.away >= FRAMES_AWAY) {
+            // what he goes on with under the same attitude is the end of an order that cannot be done any more: no job of his own
+            if (!possible && job_by_attitude(unit) == now.seen) s_wound_down.push_back({unit, mind::attitude_given(unit + unit::MIND)});
+            left_it(q);
+        }
     }
     if (q.now) return;
     if (!q.jobs.empty()) {
@@ -254,6 +283,7 @@ void forget() {
     s_queues.clear();
     s_out.clear();
     s_sent.reset();
+    s_wound_down.clear();
     s_me = 0;
 }
 
@@ -272,6 +302,10 @@ void step(u32 me, const std::vector<Member>& members) {
             s_sent.reset();
         }
     }
+    // a mind that has dropped the attitude, or was given another, has ended what was left of the order
+    s_wound_down.erase(std::remove_if(s_wound_down.begin(), s_wound_down.end(), [](const WoundDown& w) {
+        return mind::attitude_given(w.unit + unit::MIND) != w.attitude;
+    }), s_wound_down.end());
     for (auto it = s_queues.begin(); it != s_queues.end();) {
         Queue& q = *it;
         const bool steered = q.who.unit == me, hears = std::find(members.begin(), members.end(), q.who) != members.end();
@@ -305,8 +339,9 @@ Load load_of(u32 unit) {
 }
 
 bool is_free(const Member& m) {
-    const bool at_something = mind::attitude_given(m.unit + unit::MIND) && has_in_mind(m.unit, job_by_attitude(m.unit));
-    return !queue_of(m.unit) && !at_something;
+    // an attitude that has no word here keeps him too, a power-up's; that of a job that is over does not
+    const bool kept = mind::attitude_given(m.unit + unit::MIND) && (job_by_attitude(m.unit) == W_NONE || job_of(m.unit) != W_NONE);
+    return !queue_of(m.unit) && !kept;
 }
 
 std::vector<Target> then(u32 unit) {
@@ -358,7 +393,11 @@ void tell_all(const std::vector<Member>& members, const std::vector<Member>& hea
     const u32 number = put_out(-1, t);
     for (const Member& m : hearing) {
         forget_queue(m.unit);
-        if (t.word != W_FOLLOW) queue_for(m).now = Doing{t, seen_at(t.word), number};
+        winds_down_no_more(m.unit);
+        if (t.word == W_FOLLOW) continue;
+        Doing all{t, seen_at(t.word), number};
+        all.to_all = true;
+        queue_for(m).now = all;
     }
 }
 
