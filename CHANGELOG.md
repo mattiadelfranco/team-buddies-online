@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The launcher's question "Who is playing?" no longer shows one person's name as the example of a registered player: it says *Name*, in your
+  language, as the guest's side does.
+
 ## 0.20.0-beta4 - 2026-12-31
 
 ### Added
