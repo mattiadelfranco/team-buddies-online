@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
+#include <mutex>
 #include <unordered_set>
 
 std::string g_base_dir;
@@ -232,6 +233,23 @@ void shot_save(const u8* rgba, int w, int h, int pitch) {
 // size of the picture inside a ww x wh window for the aspect setting; native_h = the game's own line count
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh) {
     fit_picture(g_settings, ww, wh, native_h, netplay_active(), vw, vh);
+}
+
+static std::mutex s_edges_mx;
+static ScreenEdges s_edges;
+
+void screen_edges_are(const ScreenEdges& edges) {
+    std::lock_guard<std::mutex> lock(s_edges_mx);
+    s_edges = edges;
+    plog("display: its corners and its camera cover %d at the left, %d above, %d at the right, %d below\n", edges.left, edges.top, edges.right, edges.bottom);
+}
+
+ScreenEdges screen_edges() {
+    static const char* const asked = getenv("TB_EDGES");
+    ScreenEdges edges;
+    if (asked && sscanf(asked, "%d,%d,%d,%d", &edges.left, &edges.top, &edges.right, &edges.bottom) == 4) return edges;
+    std::lock_guard<std::mutex> lock(s_edges_mx);
+    return s_edges;
 }
 
 // widescreen hack strength: 3/4 for 16:9; "wide" follows the window's shape (offline only, it changes the 3D maths)
@@ -739,9 +757,8 @@ void poll_input() {
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
-    if (pad_family >= 0) touch_pad::controller_used();
-    if (touch_pad::in_use()) {
-        pad_family = DEV_PLAYSTATION; // its buttons have those signs
+    if (touch_pad::is_on()) {
+        if (pad_family < 0 && (by_touch.buttons || gamepad_count() == 0)) pad_family = DEV_PLAYSTATION; // its buttons have those signs
         PadState& pad = g_pads[0];
         pad.buttons |= by_touch.buttons;
         if (by_touch.lx != 0x80 || by_touch.ly != 0x80) pad.lx = by_touch.lx, pad.ly = by_touch.ly;

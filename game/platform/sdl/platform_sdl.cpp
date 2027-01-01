@@ -14,6 +14,7 @@
 #include <thread>
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <jni.h>
 #elif defined(__linux__) || defined(__APPLE__)
 #define OWN_CRASH_REPORTS // Android writes its own, with the native stack, in its log
 #include <csignal>
@@ -148,6 +149,24 @@ void plat_text_input(bool is_on) {
 static void tell_letters(const char* utf8) {
     while (const Uint32 letter = SDL_StepUTF8(&utf8, nullptr)) chat_letter(letter);
 }
+#ifdef __ANDROID__
+extern "C" JNIEXPORT void JNICALL Java_it_tbonline_battles_BattleActivity_nativeScreenEdges(JNIEnv*, jclass, jint left, jint top, jint right, jint bottom) {
+    screen_edges_are({left, top, right, bottom});
+}
+#endif
+
+// Android's own answer has the corners in it, which SDL's for that system has not (BattleActivity.java)
+static void safe_area_event() {
+#ifdef SDL_PLATFORM_IOS
+    SDL_Rect safe;
+    int w = 0, h = 0;
+    if (!s_window || !SDL_GetWindowSafeArea(s_window, &safe) || !SDL_GetWindowSize(s_window, &w, &h)) return;
+    const float d = SDL_GetWindowPixelDensity(s_window); // from points
+    const auto pixels = [&](int points) { return (int)((float)points * d); };
+    screen_edges_are({pixels(safe.x), pixels(safe.y), pixels(w - safe.x - safe.w), pixels(h - safe.y - safe.h)});
+#endif
+}
+
 static void finger_event(const SDL_TouchFingerEvent& f, touch_pad::Finger what) {
     if (!touch_pad::A_PHONE) return;
     int w = 0, h = 0;
@@ -167,6 +186,7 @@ static void handle_event(const SDL_Event& e) {
         s_fullscreen = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
         g_settings.display = s_fullscreen ? s_full_mode : DISPLAY_WINDOW; // saved at exit, like the game's own switch
         break;
+    case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED: safe_area_event(); break;
     case SDL_EVENT_KEYMAP_CHANGED: map_keys(); break;
     case SDL_EVENT_MOUSE_WHEEL: { // whole notches; a touchpad's small steps add up to them
         static float acc = 0;

@@ -1,6 +1,6 @@
 // touch_pad.h - a controller on the screen of a phone or a tablet: a stick for the left thumb and buttons for the right one.
 // touch_pad.cpp has the fingers and what they press, game/hud/touch_pad_drawing.cpp how it looks. It is player 1's pad, like the keyboard,
-// and is there until a real controller is used; a touch brings it back.
+// and is there as Settings::touch_controls says: at first, while no real controller is connected.
 #pragma once
 #include "game/console/psx.h"
 #include "platform_common.h"
@@ -17,11 +17,11 @@ const bool A_PHONE = false;
 enum class Finger { DOWN, MOVED, UP };
 void finger(long long id, Finger what, int x, int y);   // from the platform's events, in window pixels
 void input(PadState& pad);                              // every frame: what the fingers do goes on this pad
-bool in_use();                                          // it was used last, not a controller: the prompts show its buttons
-void controller_used();                                 // a real one: this one goes
+bool has_screen();                                      // there are fingers here, so a controller for them too
+bool is_on();                                           // it is there now
 bool pointer(int& x, int& y);                           // a finger is on something of the HUD or of a menu, as a mouse held down there
 
-// Places are parts of the window's height: x from an edge or from the middle, y from the top
+// Places are parts of the window's height: x from an edge (where the screen's own corners end) or from the middle, y from the top
 enum class From { LEFT, MIDDLE, RIGHT };
 struct Place { From from; float x, y, radius; };
 struct Button { u16 bit; Place place; const char* word; };

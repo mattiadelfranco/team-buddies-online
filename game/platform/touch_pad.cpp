@@ -28,7 +28,8 @@ const Place STICK = {From::LEFT, 0.44f, 0.68f, 0.15f};
 
 Point middle_of(const Place& place, int window_w, int window_h) {
     const float x = place.x * (float)window_h, w = (float)window_w;
-    return {place.from == From::LEFT ? x : place.from == From::RIGHT ? w - x : w / 2 + x, place.y * (float)window_h};
+    const ScreenEdges edges = screen_edges();
+    return {place.from == From::LEFT ? (float)edges.left + x : place.from == From::RIGHT ? w - (float)edges.right - x : w / 2 + x, place.y * (float)window_h};
 }
 
 namespace {
@@ -46,7 +47,6 @@ struct Touch {
     bool left = false;      // it is gone: it goes with the frame that has seen it
 };
 std::vector<Touch> s_touches;
-bool s_in_use = A_PHONE;
 std::mutex s_mx;            // of the view, which the presenter reads
 View s_view;
 
@@ -89,10 +89,10 @@ void give_task(Touch& touch, bool played, int window_w, int window_h) {
     const Point at{touch.x, touch.y};
     if (!played) { touch.task = Task::POINTER; return; }
     if (hud_button_near(at, window_h, touch.origin)) { touch.task = Task::POINTER; return; }
-    touch.button = button_at(at, window_w, window_h, LANDS);
+    touch.button = is_on() ? button_at(at, window_w, window_h, LANDS) : -1;
     if (touch.button >= 0) { touch.task = Task::BUTTON; return; }
     if (order_pointer_takes_mouse()) { touch.task = Task::POINTER; touch.origin = {0, 0}; return; } // whom or what the order is about
-    if (at.x > LEFT_SIDE * (float)window_w) return;
+    if (!is_on() || at.x > LEFT_SIDE * (float)window_w) return;
     touch.task = Task::STICK;
     const Point rest = middle_of(STICK, window_w, window_h);
     const float size = STICK.radius * (float)window_h;
@@ -136,7 +136,6 @@ void scripted_fingers() {
             if (sscanf(p, "%d=%d,%d,%d", &s.frame, &s.id, &s.x, &s.y) == 4) steps.push_back(s);
             else if (sscanf(p, "%d=%d,%3[a-z]", &s.frame, &s.id, word) == 3 && !strcmp(word, "up")) { s.up = true; steps.push_back(s); }
         }
-        if (!steps.empty()) s_in_use = true;
     }
     for (; next < steps.size() && platform_input_frame() >= steps[next].frame; next++) {
         const Step& s = steps[next];
@@ -149,7 +148,6 @@ void scripted_fingers() {
 
 void finger(long long id, Finger what, int x, int y) {
     if (what == Finger::DOWN) {
-        s_in_use = true;
         Touch touch{};
         touch.id = id;
         touch.x = (float)x;
@@ -173,11 +171,11 @@ void input(PadState& pad) {
     const bool played = battle_is_played();
     const float SLIDES = 1.4f;
     View seen;
-    seen.shown = s_in_use && played;
+    seen.shown = is_on() && played;
     for (Touch& touch : s_touches) {
         if (touch.is_new) give_task(touch, played, window_w, window_h);
         touch.is_new = false;
-        if (!played && touch.task != Task::POINTER) touch.task = Task::NONE; // the controller went from under it
+        if (!seen.shown && touch.task != Task::POINTER) touch.task = Task::NONE; // the controller went from under it
         if (touch.task == Task::STICK) steer(touch, pad, seen, window_h);
         if (touch.task != Task::BUTTON) continue;
         touch.button = button_at({touch.x, touch.y}, window_w, window_h, SLIDES);
@@ -188,8 +186,15 @@ void input(PadState& pad) {
     s_view = seen;
 }
 
-bool in_use() { return s_in_use; }
-void controller_used() { if (s_touches.empty()) s_in_use = false; }
+bool has_screen() {
+    static const bool tested = getenv("TB_TOUCH") != nullptr;
+    return A_PHONE || tested;
+}
+
+bool is_on() {
+    const int asked = g_settings.touch_controls;
+    return has_screen() && (asked == TOUCH_ALWAYS || (asked == TOUCH_AUTO && gamepad_count() == 0));
+}
 
 bool pointer(int& x, int& y) {
     for (const Touch& touch : s_touches) {
