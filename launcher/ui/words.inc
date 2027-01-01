@@ -1459,3 +1459,7 @@ PHONE(L"Frames per second in the top left, next to the game's own rate (Shift+F1
 PHONE(L"Not on this computer", L"Not on this device", L"Non è su questo dispositivo", L"No está en este dispositivo")
 PHONE(L"It goes away from this computer. You can get it again from the Community.", L"It goes away from this device. You can get it again from the Community.", L"Sparisce da questo dispositivo. Puoi scaricarla di nuovo dalla Community.", L"Desaparece de este dispositivo. Puedes volver a bajarlo de la Comunidad.")
 PHONE(L"{0} isn't on this computer", L"{0} isn't on this device", L"{0} non è su questo dispositivo", L"{0} no está en este dispositivo")
+PHONE(L"What your PC is made of", L"What your device is made of", L"Com'è fatto il tuo dispositivo", L"Cómo es tu dispositivo")
+PHONE(L"Nickname, account, the name of your PC's user", L"Nickname and account", L"Nickname e account", L"Apodo y cuenta")
+PHONE(L"Monitor · ", L"Screen · ", L"Schermo · ", L"Pantalla · ")
+PHONE(L"Point at one to see what it is like.", L"Touch one to choose it.", L"Toccane uno per sceglierlo.", L"Toca uno para elegirlo.")

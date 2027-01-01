@@ -1,4 +1,4 @@
-// The battles as an Android app: SDL's own Activity, the game as a library, and the folders a battle is read from as assets.
+// Team Buddies as an Android app: the launcher and the game as libraries that SDL's Activity loads, and the folders a battle is read from as assets.
 // ../build_android.sh starts it and says where SDL's sources are (sdl3Source) and which processor it is for (abi).
 plugins {
     id "com.android.application"
@@ -26,13 +26,13 @@ android {
         applicationId = "it.tbonline.battles"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "prova-3"
+        versionCode = 4
+        versionName = "prova-4"
         ndk { abiFilters property("abi") }
         externalNativeBuild.cmake {
             // Release in the debug package too: that one is for its log, not for a slow game
             arguments "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static", "-DSDL3_SOURCE=$sdl3Source"
-            targets "main", "SDL3-shared"
+            targets "main", "launcher", "headless", "SDL3-shared"
         }
     }
     externalNativeBuild.cmake {
@@ -47,6 +47,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging.jniLibs.useLegacyPackaging = true // libheadless.so is a program: it has to be a file
     lint { abortOnError = false }
 }
 

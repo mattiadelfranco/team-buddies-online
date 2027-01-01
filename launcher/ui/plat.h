@@ -102,6 +102,7 @@ void app_key_enter();
 // ui::in.escape); true when the pop-up is open and took it
 enum NavKey { NK_NEXT, NK_PREV, NK_LEFT, NK_RIGHT, NK_UP, NK_DOWN, NK_PAGE_UP, NK_PAGE_DOWN, NK_CHOOSE, NK_BACK };
 bool app_key_nav(int key);
+bool app_back();           // a phone's back button: closes what is open, or goes to the first page; false: there is nowhere to go back to
 // a key went down (key_info() index, -1 = not one keys.h knows; escape = Esc): true if the Buttons tab was waiting
 // for it, and nothing else may take it (Esc is a key it takes too)
 bool app_key_capture(int key, bool escape);

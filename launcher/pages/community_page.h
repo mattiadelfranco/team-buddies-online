@@ -29,6 +29,7 @@ struct CommunityApp {
 void community_draw(const CommunityApp& a);
 void community_dialog(const CommunityApp& a); // over the page
 void community_open(const std::string& share); // the page is about to show: Share yours, asking about this map; "" Get maps
+bool community_map_is_open();                 // a map's own page, over the list
 bool community_modal();                       // a question is open
 void community_leave();                       // another page was opened
 void community_timer();                       // TIMER_COMMUNITY

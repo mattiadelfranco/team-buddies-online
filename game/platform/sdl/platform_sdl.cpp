@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <thread>
 #ifdef __ANDROID__
+#include "battle_activity.h"
 #include <android/log.h>
 #include <jni.h>
 #elif defined(__linux__) || defined(__APPLE__)
@@ -58,6 +59,9 @@ void plat_error_box(const char* s) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERR
 void plat_exit(int code) {
     session_watch_end(code);
     fflush(stdout);
+#ifdef __ANDROID__
+    battle_activity::end(code);
+#endif
     _Exit(code); // no static destructors: the audio and watchdog threads are still running
 }
 bool plat_focused() { return s_window && s_focus; }
@@ -221,8 +225,23 @@ bool platform_pump_messages() {
     return !platform_quit_requested();
 }
 
+#ifdef __ANDROID__
+// Another app has the screen in the middle of a battle: nothing is heard, and a battle without others waits for the player
+static void wait_while_unseen() {
+    const bool away = s_window && !battle_activity::seen() && !(SDL_GetWindowFlags(s_window) & SDL_WINDOW_HIDDEN);
+    static bool was;
+    if (away != was) platform_audio_mute(was = away);
+    if (!away || netplay_active()) return;
+    while (!battle_activity::seen() && !platform_quit_requested()) SDL_WaitEventTimeout(nullptr, 200);
+    platform_audio_mute(was = false);
+}
+#else
+static void wait_while_unseen() {}
+#endif
+
 bool platform_pump() {
     platform_pump_messages();
+    wait_while_unseen();
     poll_input();
     platform_quit_if_requested();
     return true;
@@ -266,6 +285,9 @@ const char* present_backend() { return sdl_backend(); }
 
 void platform_show_window() {
     if (!s_window) return;
+#ifdef __ANDROID__
+    battle_activity::to_front();
+#endif
     SDL_ShowWindow(s_window);
     SDL_RaiseWindow(s_window);
     sdl_present_window();
@@ -279,6 +301,9 @@ void platform_hide_window() {
     if (!s_window) return;
     if (g_settings.display != DISPLAY_WINDOW) set_fullscreen(false); // it comes back as it was (platform_show_window)
     SDL_HideWindow(s_window);
+#ifdef __ANDROID__
+    battle_activity::behind_the_launcher();
+#endif
 }
 
 void platform_hold_frame() {
@@ -412,6 +437,7 @@ bool platform_init() {
     // test harness: hidden runs never open a window (the offscreen driver needs no display) and have no sound
     if (hidden) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // on a phone: never upright
+    SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"); // it goes on behind the launcher, and a match online behind anything
     if (touch_pad::A_PHONE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a finger is the touch pad's, not a mouse that shoots
     g_gamepad_events_external = true;
     gamepad_init();
@@ -421,6 +447,9 @@ bool platform_init() {
     }
     plog("sdl: %d.%d.%d, video %s\n", SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
          SDL_VERSIONNUM_MICRO(SDL_GetVersion()), SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?");
+#ifdef __ANDROID__
+    battle_activity::start();
+#endif
     map_keys();
     if (!hidden) {
         s_window = SDL_CreateWindow("Team Buddies", g_settings.window_w, g_settings.window_h,
@@ -448,6 +477,9 @@ bool platform_init() {
         s_full_mode = g_settings.display;
         set_fullscreen(true);
     }
+#ifdef __ANDROID__
+    if (launcher_background()) battle_activity::behind_the_launcher(); // the window is made: it is what needed the screen
+#endif
     audio_output_open();
     wide_picture::is_on = g_settings.widescreen;
     return true;

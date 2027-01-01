@@ -550,6 +550,7 @@ bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, boo
 
 // ---------------------------------------------------------------- dropdown
 bool popup_open() { return s_pop.open; }
+bool dialog_open() { return s_modal; }
 void close_popup() { s_pop.open = false; }
 
 // the choice made in id's menu since the last frame

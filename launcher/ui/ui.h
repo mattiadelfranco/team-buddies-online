@@ -166,6 +166,7 @@ void popups();                // call last: draws the open dropdown menu and han
 void set_modal(bool open);
 void modal_drawing(bool on);
 bool popup_open();
+bool dialog_open();           // set_modal's
 void close_popup();
 
 // test harness: draw frames into a PNG instead of the window (frame() runs begin/draw/end itself)

@@ -1,20 +1,30 @@
 package it.tbonline.battles;
 
+import android.content.ComponentName;
+import android.content.ServiceConnection;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
+import android.os.IBinder;
 import android.view.DisplayCutout;
 import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
-import java.io.IOException;
-import org.libsdl.app.SDLActivity;
 
-/** One battle on this phone, played on its screen or with a controller; when it is over the same one begins again. */
-public class BattleActivity extends SDLActivity {
-    /** The rules nest calls deeply: as much as main.cpp's raise_stack_limit asks for on the other systems. */
-    private static final long GAME_STACK_BYTES = 64L << 20;
-    private static final String DEFAULT_BATTLE = "players=1 map=6 cpus=3 again=1";
+/**
+ * The game, for the battles that the launcher asks for. It gets ready out of sight: it has to be in front for a moment, to have a
+ * window, then the launcher comes back until the battle has loaded. SDL's game/platform/sdl/battle_activity.cpp calls it.
+ */
+public class BattleActivity extends ProgramActivity {
+    static final String ARGUMENTS = "arguments";
+
+    private final ServiceConnection launcher = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {}
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {}
+    };
+    private boolean behind; // the launcher is to be seen
 
     @Override
     protected void onCreate(Bundle state) {
@@ -24,6 +34,13 @@ public class BattleActivity extends SDLActivity {
             tellScreenEdges(insets);
             return view.onApplyWindowInsets(insets);
         });
+        Alive.hold(this, Alive.OfLauncher.class, launcher);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (behind) toFront(LauncherActivity.class); // the player came back to the app while the game waits
     }
 
     /** What the camera and the rounded corners cover. A rounded corner hides nothing of a box that is this part of its radius from both sides. */
@@ -52,34 +69,30 @@ public class BattleActivity extends SDLActivity {
     /** In the game: platform_sdl.cpp. */
     private static native void nativeScreenEdges(int left, int top, int right, int bottom);
 
-    /** Another battle than the usual one: adb shell am start -n it.tbonline.battles/.BattleActivity --es battle "players=1 map=8" */
     @Override
     protected String[] getArguments() {
-        String asked = getIntent().getStringExtra("battle");
-        return ("--battle-now " + (asked != null ? asked : DEFAULT_BATTLE)).split(" ");
+        String[] asked = getIntent().getStringArrayExtra(ARGUMENTS);
+        return asked != null ? asked : new String[0];
     }
 
-    /** SDL calls this in a thread that has the system's small stack: the game runs in one of ours, and SDL's waits for it. */
     @Override
-    protected void main() {
-        Thread game = new Thread(null, this::play, "Game", GAME_STACK_BYTES);
-        game.start();
-        try {
-            game.join();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+    protected void ended() {
+        end(0);
+        Runtime.getRuntime().halt(0);
     }
 
-    private void play() {
-        try {
-            GameFiles.putInPlace(this);
-        } catch (IOException e) {
-            Log.e("TeamBuddies", "the game's files can't be put in place", e);
-            return;
-        }
-        nativeInitMainThread(); // the thread SDL answers to is this one
-        super.main();
-        nativeCleanupMainThread();
+    // ---- called by the game, in its thread
+    void inFront(boolean battle) {
+        runOnUiThread(() -> {
+            behind = !battle;
+            covered(behind);
+            toFront(battle ? BattleActivity.class : LauncherActivity.class);
+        });
+    }
+
+    /** The process ends right after this. */
+    void end(int code) {
+        BattleEnd.write(this, code);
+        finish();
     }
 }

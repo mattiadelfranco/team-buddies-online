@@ -3,6 +3,7 @@
 // command buffer (sdl_cmd), which is submitted here. Hidden test runs have no window: the frame is then drawn
 // only when a screenshot is due, into a texture that is read back.
 #include "game/platform/sdl_platform.h"
+#include "game/platform/sdl/battle_activity.h"
 #include "game/platform/platform_common.h"
 #include "game/renderer/shaders/shaders_spirv.inc"
 #ifdef _WIN32
@@ -493,7 +494,11 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
     }
     bool shown = !s_claimed; // hidden runs show nothing, but the frame counts as presented
     // minimised or fully covered: the acquire could wait for a frame nobody takes, and online the others with it
+#ifdef __ANDROID__
+    const bool unseen = !battle_activity::seen(); // and there is no surface to draw on
+#else
     const bool unseen = s_claimed && (SDL_GetWindowFlags(sdl_window()) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED));
+#endif
     if (s_claimed && !unseen) {
         SDL_GPUTexture* swap = nullptr;
         Uint32 sw = 0, sh = 0;

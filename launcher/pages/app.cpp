@@ -519,6 +519,7 @@ static void disc_follow() {
 
 // whether battles can be drawn here is asked while no game shows
 static void graphics_follow() {
+    if (frame::phone()) { graphics_check_set(GRAPHICS_FINE); return; } // it is installed only where they can
     graphics_check_follow(s_dir + game_name(), s_dir, !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
 }
 
@@ -3480,8 +3481,8 @@ static void stars_draw() {
     const RoomView& v = s_rv;
     const std::vector<StarTeam> teams = star_teams(v);
     const bool pick = room_picks(v) && room_live(v);
-    const float top = 48, bottom = 12;   // the title bar's buttons stay in reach
-    const float all = std::min(168 + 58.0f * teams.size() + 68, H - top - bottom), rh = std::min(58.0f, (all - 138 - 68) / teams.size()), ph = all, pw = std::min(W - frame::menu_w() - 48, 780.0f);
+    const float top = frame::phone() ? 12 : 48, bottom = 12;   // the title bar's buttons stay in reach
+    const float all = std::min(168 + 58.0f * teams.size() + 68, H - top - bottom), least = frame::phone() ? 46.0f : 0.0f, rh = std::clamp((all - 138 - 68) / teams.size(), least, 58.0f), ph = all, pw = std::min(W - frame::menu_w() - 48, 780.0f);
     look::scrim();
     const Rc p = {frame::menu_w() + (W - frame::menu_w() - pw) / 2, std::max(top, (H - ph) / 2), pw, ph};
     look::board(p, 20);
@@ -3493,7 +3494,11 @@ static void stars_draw() {
     const float star = std::min(34.0f, rh - 12), sx = p.x + 250, dx = sx + 6 * (34 + 4) + 22;   // many teams: lower rows, smaller stars
     text(T(L"Stars"), {sx, p.y + 114, 200, 18}, F_LABEL_SMALL, col::on_surface_variant);
     text(T(L"Damage its buddies take"), {dx, p.y + 114, p.r() - dx - 20, 18}, F_LABEL_SMALL, col::on_surface_variant);
-    float y = p.y + 138;
+    static float scroll; // on a phone the lines keep a finger's height
+    const Rc lines = {p.x + 12, p.y + 136, pw - 24, ph - 138 - 66};
+    scroll_area(lines, rh * (float)teams.size(), scroll);
+    push_clip(lines);
+    float y = p.y + 138 - scroll;
     for (const StarTeam& t : teams) {
         const Rc row = {p.x + 20, y, pw - 40, rh - 8};
         y += rh;
@@ -3526,6 +3531,7 @@ static void stars_draw() {
         }
         text(std::to_wstring(k_part[show]) + L"%", {row.r() - 56, row.y, 46, row.h}, F_LABEL, col::on_surface, A_RIGHT);
     }
+    pop_clip();
     // the same in shots: a grenade does 20, an Infuntry has 80
     text(T(L"To knock out an Infuntry: 4 grenades with no stars, 8 with one, 14 with two, 27 with five. Every hit takes at least one point."),
          {p.x + 28, p.b() - 62, pw - 56 - (pick ? 280 : 130), 44}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
@@ -3711,18 +3717,21 @@ static bool battle_map(Rc r, int map, const std::wstring& name, const Places& at
         if (pick) icon(ic::chevron, {r.r() - 30, r.y, 20, r.h}, col::on_surface);
     } else {
         const Rc low = {r.x + 2, r.b() - 46, r.w - 4, 44};
+        const bool narrow = r.w < 340; // the name has a line of its own, over the rest
+        const float over = narrow ? 52 : 20;
         if (!map_banner(r, map, 12)) { // not drawn yet: the game makes them the first time
             fill(r, kInk, 12);
             fill(r.inset(2, 2), col::surface_low, 10);
-            icon(ic::map, {r.x, r.y, r.w, r.h - 46}, col::on_surface_variant, F_ICON_LARGE);
+            icon(ic::map, {r.x, r.y, r.w, r.h - 26 - over}, col::on_surface_variant, F_ICON_LARGE);
         }
-        push_clip(low);
-        fill({low.x, low.y - 20, low.w, low.h + 20}, 0xCC0B1230, 10);
+        push_clip({low.x, low.y + 20 - over, low.w, low.h + over - 20});
+        fill({low.x, low.y - over, low.w, low.h + over}, 0xCC0B1230, 10);
         pop_clip();
         const std::wstring who = by.empty() ? L"" : TF(L"{0} picks", {by});
         const float w = low.w - (pick ? 150 : by.empty() ? 28 : std::min(text_width(who, F_LABEL_SMALL), 130.0f) + 40), bw = at.bases ? text_width(bases, F_LABEL) + 22 : 0;
-        const float nw = std::min(text_width(name, F_TITLE_LARGE) + 2, w - bw - 10);
-        text(name, {low.x + 14, low.y, nw, low.h}, F_TITLE_LARGE, 0xFFFFFFFF);
+        const float nw = narrow ? -10 : std::min(text_width(name, F_TITLE_LARGE) + 2, w - bw - 10);
+        if (narrow) text(name, {low.x + 14, low.y - 30, low.w - 24, 34}, F_TITLE, 0xFFFFFFFF);
+        else text(name, {low.x + 14, low.y, nw, low.h}, F_TITLE_LARGE, 0xFFFFFFFF);
         if (at.bases) {
             const Rc b = {low.x + 14 + nw + 10, low.y + 10, bw, 24};
             fill(b, at.too_many() ? 0xFFFFD9D2 : 0x33FFFFFF, 8);
@@ -7219,6 +7228,13 @@ bool app_key_nav(int key) {
     ui::pad_in_use(false);
     ui::move(moves[key]);
     plat::redraw();
+    return true;
+}
+
+bool app_back() {
+    if (ui::popup_open() || ui::dialog_open() || ui::keyboard_open() || (s_page == 6 && community_map_is_open())) ui::move(ui::MV_BACK);
+    else if (s_page != 3) go_page(3);
+    else return false;
     return true;
 }
 

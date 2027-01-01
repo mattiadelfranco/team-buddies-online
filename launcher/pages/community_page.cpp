@@ -537,6 +537,7 @@ void community_open(const std::string& share) {
     s_here = false;
 }
 
+bool community_map_is_open() { return !s_open.empty(); }
 bool community_modal() {
     if (s_dialog != D_NONE) return true;
     const View v = community::view();

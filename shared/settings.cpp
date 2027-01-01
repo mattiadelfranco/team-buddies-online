@@ -149,7 +149,6 @@ static std::string battle_options_lines(const BattleOptions& options) {
     return f.str();
 }
 
-static const char* const kTouchControls[] = {"auto", "always", "never"}; // as TouchControls
 static const char* const kMapsOrders[] = {"creation", "update", "played", "name"}; // as MapsOrder
 static const char* const kLauncherSizes[] = {"auto", "normal", "large", "larger"}; // as LauncherSize
 
@@ -238,7 +237,6 @@ void settings_load(const std::string& path) {
     s.battle_chosen = kv.count("battle_vibration") != 0;
     parse_battle_options(kv, s.battle);
     B("analog_stick", s.analog_stick);
-    for (int i = 0; i < (int)std::size(kTouchControls); i++) if (kv["touch_controls"] == kTouchControls[i]) s.touch_controls = i;
     B("mouse_aim", s.mouse_aim);
     if (ini_version < 7) s.mouse_aim = false; // 7: off by default; only builds before a release had written it, as on
     B("aim_assist", s.aim_assist);
@@ -445,8 +443,6 @@ bool settings_save(const std::string& path) {
         if (s.battle_chosen) f << battle_options_lines(battle_options_kept(s.battle));
         f << "; the controller's left stick steers in any direction (off: like the d-pad, 8 directions)\n";
         f << "analog_stick = " << b(s.analog_stick) << "\n";
-        f << "; a phone's controller on the screen: auto (gone while a real one is connected), always or never\n";
-        f << "touch_controls = " << kTouchControls[std::clamp(s.touch_controls, 0, (int)std::size(kTouchControls) - 1)] << "\n";
         f << "; battle, keyboard and mouse: the buddy looks where the mouse points; aim_assist = false: he does not look for a\n";
         f << "; target, he fires where he looks; move_to_aim: up walks to the pointer, left and right are side steps\n";
         f << "mouse_aim = " << b(s.mouse_aim) << "\n";

@@ -99,7 +99,6 @@ void graphics_end(GameExit code, const char* fmt, ...) {
     vsnprintf(why, sizeof why, fmt, ap);
     va_end(ap);
     plog("gpu: the game ends, it can't be drawn: %s (exit code %d)\n", why, code);
-    if (touch_pad::A_PHONE) plat_error_box(why); // no launcher is there to tell the player
     plat_exit(code);
 }
 
