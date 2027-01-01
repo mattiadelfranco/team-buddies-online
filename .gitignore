@@ -60,3 +60,7 @@ __pycache__/
 /android/app/.cxx/
 /android/build/
 /android/.gradle/
+
+# signing keys
+*.keystore
+*.keystore.password

@@ -242,6 +242,7 @@ void settings_load(const std::string& path) {
     B("aim_assist", s.aim_assist);
     B("move_to_aim", s.move_to_aim);
     B("skip_intro", s.skip_intro);
+    s.language_chosen = kv.count("language") != 0;
     if (kv.count("language")) { // anything else keeps the default
         const std::string& v = kv["language"];
         if (v == "english") s.language = 0;

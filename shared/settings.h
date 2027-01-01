@@ -106,6 +106,7 @@ struct Settings {
     bool move_to_aim = false;  // with mouse_aim: up walks to the pointer, left and right sidestep; false: the screen's ways
     bool skip_intro = true;    // the story opens at the main menu, its logos and intro movies unseen (battles always do)
     int language = 0;          // the European disc's language: 0 English, 1 Italian, 2 Spanish
+    bool language_chosen = false; // the file says it; if not, the launcher takes the system's
     bool fast_loading = true;  // while the game reads the disc it runs unpaced (the loading screens go by quickly)
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size

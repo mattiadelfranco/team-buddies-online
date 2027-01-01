@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Team Buddies</string>
+    <string name="app_name">TB Online</string>
     <color name="night">#0B1F66</color> <!-- the launcher's ground (look.cpp) -->
     <style name="Program" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@color/night</item>

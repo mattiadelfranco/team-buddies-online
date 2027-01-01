@@ -88,6 +88,10 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 with the PCs of a release, build from its tag with only the phone's commits on top: the rooms compare the version, `PROTO` and the
 texts, and `--online-ids` of the two builds must print the same.
 
+`KIND=release` makes the players' package, not signed. `tools/sign_android.sh` signs it, on any computer that has the SDK's build tools,
+with a key that stays offline like the one of the updates, and its password in a file beside it. Every later version has to be signed
+with the same key: Android installs no update signed with another, and a lost key can't be made again.
+
 ## Layout
 
 | Folder | What it is |

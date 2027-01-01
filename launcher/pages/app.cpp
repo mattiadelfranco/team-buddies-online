@@ -7087,9 +7087,8 @@ void app_init(const AppStart& st) {
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
     s_taken_over = earlier_install_take_over(fs_path(st.dir));
-    const bool first = !exists(plat::from_ini_path(s_ini));
     settings_load(s_ini);
-    if (first) g_settings.language = system_language();
+    if (!g_settings.language_chosen) g_settings.language = system_language();
     if (!g_settings.aa_chosen) { // once: the HD look's shapes are all edges
         if (g_settings.anti_aliasing == AA_OFF) g_settings.anti_aliasing = recommended_aa();
         g_settings.aa_chosen = true;

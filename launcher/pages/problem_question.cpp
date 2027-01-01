@@ -63,7 +63,7 @@ ProblemAnswer problem_question_draw() {
     static float scroll; // a phone's screen is lower than the lists
     const Rc view = {0, y, W, std::min(height, H - y - 106)};
     scroll_area(view, height, scroll);
-    push_clip(view);
+    push_clip({view.x, view.y - 2, view.w, view.h + 4}); // the boards' outlines are around them
     list_board({x, y - scroll, width, height}, ic::send, T(L"In a report"), question::YES, holds);
     list_board({x + width + gap, y - scroll, width, height}, ic::lock, T(L"Never in a report"), question::NO, never);
     pop_clip();

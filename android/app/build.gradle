@@ -7,6 +7,12 @@ plugins {
 def repository = rootDir.parentFile
 def sdl3Source = file(property("sdl3Source"))
 
+// The version is the newest of CHANGELOG.md, as on a computer. Android compares versions by one number: 0.20.0-beta4 is 200004,
+// and a definitive version, 0.20.0, the last of its own.
+def newest = (new File(repository, "CHANGELOG.md").text =~ /(?m)^## ((\d+)\.(\d+)\.(\d+)(?:-beta(\d+))?) /)
+if (!newest.find()) throw new GradleException("CHANGELOG.md names no version")
+def (major, minor, fix, beta) = (2..5).collect { newest.group(it) == null ? 99 : newest.group(it) as int }
+
 // what the other builds put beside the game
 def gameFiles = tasks.register("gameFiles", Sync) {
     into layout.buildDirectory.dir("gameFiles")
@@ -16,6 +22,8 @@ def gameFiles = tasks.register("gameFiles", Sync) {
             exclude "**/*.md"
         }
     }
+    from(new File(repository, "licenses")) { into "game/licenses" }
+    from(new File(repository, "LICENSE")) { into "game" }
 }
 
 android {
@@ -26,11 +34,11 @@ android {
         applicationId = "it.tbonline.battles"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "prova-5"
+        versionCode = ((major * 100 + minor) * 100 + fix) * 100 + beta
+        versionName = newest.group(1)
         ndk { abiFilters property("abi") }
         externalNativeBuild.cmake {
-            // Release in the debug package too: that one is for its log, not for a slow game
+            // Release in the debug package too: that one is for trials, not for a slow game
             arguments "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static", "-DSDL3_SOURCE=$sdl3Source"
             targets "main", "launcher", "headless", "SDL3-shared"
         }
