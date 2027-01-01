@@ -1243,6 +1243,12 @@ static void page_header(const wchar_t* title, const wchar_t* sub) {
     else text(sub, {content_x(), y + 46, content_w() - 40, 40}, F_BODY, col::on_surface_variant, A_LEFT, true);
 }
 
+// The game's logo, which a computer has over its menu: on a phone the menu has no room for it, so it is at the right of the titles
+// of the pages to play from, where there are no buttons
+static void phone_logo() {
+    if (frame::phone()) look::art("logo", {content_x() + content_w() - 64, 5, 64, 44});
+}
+
 // one settings row: title + supporting text on the left, the control's rect returned on the right
 // refresh rate of the monitor the launcher is on (the game follows the one its own window is on)
 static int monitor_hz() { return plat::monitor_hz(); }
@@ -1516,6 +1522,7 @@ static void page_solo() {
     if (s_room) sub = T(L"An online room is open. Leave it first to play here.");
     else if (s_game) sub = T(L"Team Buddies is up and running. Have fun!");
     page_header(T(L"Offline Battle"), sub.c_str());
+    phone_logo();
     const Rc c = {content_x(), frame::top(), content_w(), 176};
     look::board(c);
     // who can play on this PC right now: the keyboard and every controller, up to four
@@ -4659,6 +4666,7 @@ static void page_online() {
     if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
     const std::wstring cannot = graphics_notice_line();
     page_header(T(L"Online"), cannot.empty() ? T(L"Up to four players over the internet, up to six on custom maps with enough bases.") : cannot.c_str());
+    phone_logo();
 
     online_ways(cx - 8, cw + 16, frame::top(), ready && server);
     // the server's listed rooms
@@ -5637,6 +5645,7 @@ static void maps_make(Rc r, bool can_edit) {
 static void page_maps() {
     using namespace ui;
     page_header(T(L"Maps"), can_make() ? T(L"Make your own maps, and play them alone or online.") : T(L"Your maps, to play alone or online."));
+    phone_logo();
     const float x = content_x(), w = content_w();
     if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
@@ -5863,6 +5872,7 @@ static void page_weapons() {
     using namespace ui;
     pics_tick({});
     page_header(T(L"Weapons"), can_make() ? T(L"Make your own weapons, and bring them into your battles.") : T(L"Your weapons, and the sets that bring them into your battles."));
+    phone_logo();
     const float x = content_x(), w = content_w();
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING, running = s_ed == ED_RUNNING;
     const bool can_edit = (!s_game && !busy) || running, open_now = running && s_ed_weapons;
@@ -6071,7 +6081,7 @@ static CommunityApp community_app() {
 static AccountApp account_app() {
     AccountApp a;
     a.page = {content_x(), 0, content_w(), ui::H - frame::foot_h()};
-    a.header = page_header;
+    a.header = [](const wchar_t* title, const wchar_t* sub) { page_header(title, sub); phone_logo(); };
     a.fit = text_fit;
     a.save = save;
     return a;
