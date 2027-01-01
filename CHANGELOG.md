@@ -3,6 +3,9 @@
 ## 0.20.0-beta4 - 2027-01-02
 
 ### Added
+- **TB Online, the app for Android phones**, the first: the same launcher laid out for a phone, and the battles, offline and online with the
+  PCs of this version. A controller is drawn on the screen while no real one is connected (Settings can keep it always or never there). Android 8
+  or newer, with Vulkan. It has no Story Mode, Level Editor or updates of its own.
 - **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
   begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
 
