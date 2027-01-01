@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta4 - 2026-12-31
 
 ### Added
 - **Without the server's referee your own buddy moves at once too**, however far the others are, and you see them sooner: with 300 ms
@@ -13,14 +13,6 @@
   match server, and tells the host above the chat when the other choice would clearly play better, with how much would be gained. One
   button does it, the X closes the advice for that room. It is measured again when somebody comes or goes. Online: every player needs
   this version.
-
-### Fixed
-- **With a ping of about 300 ms or more, your own moves no longer come late with the referee on.** The game took the time it spends
-  putting the others' moves right for a wait, and never got far enough ahead of the match server for your moves to be there in time.
-
-## 0.20.0-beta4 - 2026-12-31
-
-### Added
 - **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
   begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
 
@@ -28,6 +20,8 @@
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
 
 ### Fixed
+- **With a ping of about 300 ms or more, your own moves no longer come late with the referee on.** The game took the time it spends
+  putting the others' moves right for a wait, and never got far enough ahead of the match server for your moves to be there in time.
 - **The game no longer stops when a pile of your set builds the Frozen Scientist.** He is only in the story's missions and no crate can give him:
   the choice of a set's toys no longer shows him, and a set or a level that has him gives a plain Buddy. Online: every player needs this version.
 - **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of
