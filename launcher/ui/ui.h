@@ -51,6 +51,8 @@ struct Input {
     bool released = false;    // went up this frame
     float wheel = 0;          // notches this frame
     bool enter = false, escape = false;
+    bool touch = false;       // the mouse is a finger on a screen (ui.cpp, Finger)
+    bool cancelled = false;   // the system took this frame's finger for a gesture of its own, as Back from the edge: it touched nothing
 };
 extern Input in;
 extern float W, H;            // window size in DIPs
@@ -150,6 +152,7 @@ struct Field {
 };
 enum { TYPED = 1, ENTERED = 2 };        // what text_field() returns: its text changed; Enter or Done on it
 int text_field(int id, Rc r, std::string& value, const Field& how = {});
+Rc typing_at();               // where the field typed in is
 bool typing();                // a field is being typed in: the platform's text input follows this
 void type_in(int id);         // this one from now on; 0: none
 void type_char(wchar_t c);    // a typed character, for the field typed in; L'\b' erases
@@ -164,6 +167,7 @@ void popups();                // call last: draws the open dropdown menu and han
 void set_modal(bool open);
 void modal_drawing(bool on);
 bool popup_open();
+bool dialog_open();           // set_modal's
 void close_popup();
 
 // test harness: draw frames into a PNG instead of the window (frame() runs begin/draw/end itself)

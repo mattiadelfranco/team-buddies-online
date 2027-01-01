@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Program"
+        android:appCategory="game"
+        android:allowBackup="false">
+        <activity
+            android:name=".OpenActivity"
+            android:exported="true"
+            android:alwaysRetainTaskState="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- configChanges: SDL handles all of these itself; without them a controller that connects would start the game again -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="false"
+            android:alwaysRetainTaskState="true"
+            android:windowSoftInputMode="adjustPan"
+            android:screenOrientation="userLandscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density|touchscreen|colorMode" />
+        <activity
+            android:name=".BattleActivity"
+            android:exported="false"
+            android:process=":game"
+            android:windowSoftInputMode="adjustPan"
+            android:screenOrientation="userLandscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density|touchscreen|colorMode" />
+        <!-- two processes: see Alive.java -->
+        <service android:name=".Alive$OfLauncher" android:exported="false" />
+        <service android:name=".Alive$OfBattle" android:exported="false" android:process=":game" />
+    </application>
+</manifest>

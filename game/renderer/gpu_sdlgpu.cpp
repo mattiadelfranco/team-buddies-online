@@ -247,6 +247,7 @@ struct SdlGpuRenderer : HwRenderer {
         pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         pi.rasterizer_state.cull_mode = faces == ALL_FACES ? SDL_GPU_CULLMODE_NONE : faces == CLOCKWISE_FACES ? SDL_GPU_CULLMODE_FRONT : SDL_GPU_CULLMODE_BACK;
+        pi.rasterizer_state.enable_depth_clip = !sdl_card_abilities().depth_clamp;
         pi.multisample_state.sample_count = sample_count(ms);
         pi.target_info.color_target_descriptions = &ct;
         pi.target_info.num_color_targets = 1;
@@ -540,7 +541,7 @@ struct SdlGpuRenderer : HwRenderer {
         si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
         si.address_mode_u = across;
         si.address_mode_v = si.address_mode_w = down;
-        si.enable_anisotropy = true;
+        si.enable_anisotropy = sdl_card_abilities().anisotropy;
         si.max_anisotropy = 8;
         si.max_lod = 1000;
         return SDL_CreateGPUSampler(dev, &si);

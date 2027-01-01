@@ -231,6 +231,15 @@ bool changed(Slot& s, const Key& k) {
 // How far below its top edge a view has its scores: under the pods, however many rows of them there are
 static float scores_from(const View& v, float u) { return 34 * u + hd_pods_high(u, (int)v.team.pods.size()) + 14 * u; }
 
+// The part of a place of the window that no corner of a phone's screen nor its camera covers
+static void keep_in_sight(float& left, float& top, float& right, float& bottom, float window_w, float window_h) {
+    const ScreenEdges edges = screen_edges();
+    left = std::max(left, (float)edges.left);
+    top = std::max(top, (float)edges.top);
+    right = std::min(right, window_w - (float)edges.right);
+    bottom = std::min(bottom, window_h - (float)edges.bottom);
+}
+
 const float MAP_HALF = 122, MAP_RIM = 22;             // of the map that three or four views share, and what its picture has around it
 
 int hud_view_rows() { return s_rows; }
@@ -257,8 +266,10 @@ ListPlace hud_view_list_place(int px0, int py0, double vw, double vh, int rows) 
     const float middle = (float)py0 + (float)vh / 2;
     ListPlace place;
     place.unit = rows > FEW_ROWS ? MANY_ROWS_UNIT * u0 : u0;
-    place.x = (float)px0 + (float)vw - margin;
-    place.bottom = (float)py0 + (float)vh - margin;
+    float left = (float)px0, top_edge = (float)py0, right = left + (float)vw, bottom = top_edge + (float)vh;
+    keep_in_sight(left, top_edge, right, bottom, 2 * left + (float)vw, 2 * top_edge + (float)vh);
+    place.x = right - margin;
+    place.bottom = bottom - margin;
     const auto fits_below = [&](float top) { place.unit = std::min(place.unit, (place.bottom - top) / hd_players_high(rows)); };
     const View* last = nullptr;
     for (const View& v : s_shown) if (!v.map) last = &v;
@@ -302,7 +313,8 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         layout = s_layout = v.layout;
         const bool boxes = views == 1 && build_hud_boxes_shown(); // the first player's (build_hud.cpp)
         const float u = unit(v.h);
-        const float X0 = px0 + v.x * (float)vw, Y0 = py0 + v.y * (float)vh, X1 = X0 + v.w * (float)vw, Y1 = Y0 + v.h * (float)vh;
+        float X0 = px0 + v.x * (float)vw, Y0 = py0 + v.y * (float)vh, X1 = X0 + v.w * (float)vw, Y1 = Y0 + v.h * (float)vh;
+        keep_in_sight(X0, Y0, X1, Y1, 2 * (float)px0 + (float)vw, 2 * (float)py0 + (float)vh);
         const bool left = v.w < 0.9f && v.x < 0.25f; // of 3 or 4: the pods at the outer edge, clear of the map
         const bool right = v.w < 0.9f && !left;      // and the counters too
         if (v.radar) {

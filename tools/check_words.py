@@ -14,6 +14,7 @@ ONE = r'L"(?:[^"\\\n]|\\.)*"'
 LITERAL = ONE + r"(?:\s*" + ONE + ")*"  # C++ joins neighbours
 USE = re.compile(r"\b(?:T|TF|N_)\(\s*(" + LITERAL + ")")
 ROW = re.compile(r"^(W|SAID)\((" + ONE + "), (" + ONE + "), (" + ONE + r")\)$")
+PHONE = re.compile(r"^PHONE\((" + ONE + "), (" + ONE + "), (" + ONE + "), (" + ONE + r")\)$")
 
 
 def text(literal):
@@ -29,6 +30,11 @@ def main():
     bad, rows, used = [], {}, {}
     for n, line in enumerate((LAUNCHER / "ui/words.inc").read_text(encoding="utf-8").splitlines(), 1):
         if not line or line.startswith("//"):
+            continue
+        if phone := PHONE.match(line):  # said otherwise on a phone: of a word above
+            code, *says = map(text, phone.groups())
+            if code not in rows or any(not say.strip() or shape(say) != shape(code) for say in says):
+                bad.append(f"words.inc:{n}: not a word of the lines above, or not with its {{0}}, \\n and spaces at the ends: {code}")
             continue
         row = ROW.match(line)
         if not row:

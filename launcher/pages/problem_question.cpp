@@ -1,5 +1,6 @@
 // problem_question.cpp - see problem_question.h
 #include "problem_question.h"
+#include "launcher/ui/frame.h"
 #include "launcher/ui/look.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
@@ -59,9 +60,14 @@ ProblemAnswer problem_question_draw() {
     const float y = question::head(T(L"Tell us when something goes wrong?"),
                                    T(L"If the game crashes, freezes or runs slowly, the launcher can send us a report by itself: it helps us fix it. The game works the same either way."), top);
     const float gap = 24, width = std::min(470.0f, (W - 48 - gap) / 2), x = std::round((W - 2 * width - gap) / 2), height = 338;
-    list_board({x, y, width, height}, ic::send, T(L"In a report"), question::YES, holds);
-    list_board({x + width + gap, y, width, height}, ic::lock, T(L"Never in a report"), question::NO, never);
-    const float by = y + height + 20;
+    static float scroll; // a phone's screen is lower than the lists
+    const Rc view = {0, y, W, std::min(height, H - y - 106)};
+    scroll_area(view, height, scroll);
+    push_clip({view.x, view.y - 2, view.w, view.h + 4}); // the boards' outlines are around them
+    list_board({x, y - scroll, width, height}, ic::send, T(L"In a report"), question::YES, holds);
+    list_board({x + width + gap, y - scroll, width, height}, ic::lock, T(L"Never in a report"), question::NO, never);
+    pop_clip();
+    const float by = y + view.h + 20;
     look::use_night();
     const bool yes = s_answers.button(0, {x, by, width, 48}, T(L"Yes, send them"), ic::check, true);
     const bool no = s_answers.button(1, {x + width + gap, by, width, 48}, T(L"No, thanks"), ic::close, true);

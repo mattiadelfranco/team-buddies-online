@@ -27,7 +27,7 @@ bool bind_mouse_held(int a);          // the same, of its mouse buttons alone (n
 extern bool g_pad_fast;               // a controller holds the fast-forward button (gamepad_poll)
 
 // ---------------------------------------------------------------- shared (platform_common.cpp)
-[[noreturn]] void graphics_end(GameExit code, const char* fmt, ...); // the game can't be drawn: why goes to the log, the launcher tells the player
+[[noreturn]] void graphics_end(GameExit code, const char* fmt, ...); // the game can't be drawn: why goes to the log, the launcher tells the player (on a phone, a box)
 bool hidden_run();                    // TB_HIDDEN: no window, sound or message boxes (test harness)
 bool undrawn_run();                   // TB_RENDERER=software: nothing is drawn (tests on a machine without a graphics card)
 // What is typed while the online chat is being written (game/hud/chat_box.cpp), as the window gets it. key: key_info(), keys.h, -1
@@ -52,6 +52,11 @@ void audio_output_open();                 // a hidden run has none
 bool shot_due();                      // a screenshot of the frame being presented is wanted (F12, TB_SHOT_*)
 void shot_save(const u8* rgba, int w, int h, int pitch); // RGBA rows, to screenshots/ (or TB_SHOT_DIR)
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh); // size inside the window (aspect)
+// How much of each side of the window a phone's rounded corners and its camera cover, in pixels (none on a PC): the picture goes under
+// them, what is read or pressed does not. The platform tells it, from any thread; TB_EDGES="left,top,right,bottom" in its place (test harness)
+struct ScreenEdges { int left = 0, top = 0, right = 0, bottom = 0; };
+void screen_edges_are(const ScreenEdges& edges);
+ScreenEdges screen_edges();
 void update_widescreen_factor(int ww, int wh);
 void update_screen_scale(int ww, int wh);     // resolution_scale = screen: every frame, with the window's size
 void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch);
@@ -99,7 +104,7 @@ bool chat_box_is_open();                                         // this player 
 void chat_box_open(bool by_pad);                                 // from the battle's menu; by_pad: the first phrase is chosen
 const FpsOverlay* chat_overlay(int window_w, int window_h);      // nullptr while there is nothing to show
 bool battle_over();                                              // the battle has ended, its last screen is up
-bool hud_mouse(int& x, int& y, bool& left);                      // plat_mouse, or the test harness's TB_MOUSE
+bool hud_mouse(int& x, int& y, bool& left);                      // plat_mouse, a finger on a touch screen, or the test harness's TB_MOUSE
 bool menu_button_under(int x, int y);                            // the MENU button is under window pixel x, y
 
 // What the pads of all players carry besides the game's own buttons, online the same on every machine: where each mouse

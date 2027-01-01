@@ -1,5 +1,6 @@
 // words.cpp - see words.h.
 #include "words.h"
+#include "frame.h"
 #include "plat.h"
 #include <atomic>
 #include <cstring>
@@ -11,16 +12,29 @@ struct Row { const wchar_t* in[3]; }; // English, Italian, Spanish
 const Row k_words[] = {
 #define W(en, it, es) {{en, it, es}},
 #define SAID(en, it, es)
+#define PHONE(code, en, it, es)
 #include "words.inc"
 #undef W
 #undef SAID
+#undef PHONE
 };
 const Row k_said[] = {
 #define W(en, it, es)
 #define SAID(en, it, es) {{en, it, es}},
+#define PHONE(code, en, it, es)
 #include "words.inc"
 #undef W
 #undef SAID
+#undef PHONE
+};
+const struct { const wchar_t* code; Row says; } k_phone[] = { // what a phone says in place of the code's words
+#define W(en, it, es)
+#define SAID(en, it, es)
+#define PHONE(code, en, it, es) {code, {{en, it, es}}},
+#include "words.inc"
+#undef W
+#undef SAID
+#undef PHONE
 };
 std::atomic<int> s_language{0}; // the editor's and the updates' threads write sentences too
 
@@ -29,6 +43,8 @@ const wchar_t* find(const std::wstring_view en, int language) { // nullptr: not 
         std::unordered_map<std::wstring_view, const Row*> m;
         for (const Row& r : k_words) m[r.in[0]] = &r;
         for (const Row& r : k_said) m[r.in[0]] = &r;
+        if (frame::phone())
+            for (const auto& p : k_phone) m[p.code] = &p.says;
         return m;
     }();
     const auto at = rows.find(en);
@@ -70,7 +86,7 @@ void words_language(int language) { s_language = language >= 0 && language < 3 ?
 
 const wchar_t* T(const wchar_t* english) {
     const int l = s_language;
-    const wchar_t* const w = l ? find(english, l) : nullptr;
+    const wchar_t* const w = l || frame::phone() ? find(english, l) : nullptr;
     return w ? w : english;
 }
 

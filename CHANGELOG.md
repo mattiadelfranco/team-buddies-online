@@ -3,6 +3,9 @@
 ## 0.20.0-beta4 - 2027-01-02
 
 ### Added
+- **TB Online, the app for Android phones**, the first: the same launcher laid out for a phone, and the battles, offline and online with the
+  PCs of this version. A controller is drawn on the screen while no real one is connected (Settings can keep it always or never there). Android 8
+  or newer, with Vulkan. It has no Story Mode, Level Editor or updates of its own.
 - **Without the server's referee your own buddy moves at once too**, however far the others are, and you see them sooner: with 300 ms
   between two players, everyone's moves used to wait about 180 ms. The game guesses what the others do and puts it right when their moves
   arrive, as it did with the referee only. Online: every player needs this version.

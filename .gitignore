@@ -29,6 +29,7 @@ game_data.new/
 
 # settings, logs and saves of a local run
 teambuddies.ini
+!/android/app/src/main/assets/game/teambuddies.ini
 teambuddies.ini.tmp
 teambuddies.log
 savedata/
@@ -54,3 +55,12 @@ desktop.ini
 /build-macos/
 /build-macos-*/
 __pycache__/
+/build-android/
+/android/app/build/
+/android/app/.cxx/
+/android/build/
+/android/.gradle/
+
+# signing keys
+*.keystore
+*.keystore.password

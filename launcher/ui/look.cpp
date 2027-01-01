@@ -215,7 +215,8 @@ void land_with(const LandKey& k, const std::vector<Pt>& corners) {
 } // namespace
 
 void land(Rc tab, float menu_w, float bar_h) {
-    const float W = ui::W, H = ui::H, low = H - bar_h, out = 40; // out: past the window, where there is no edge to see
+    const float W = ui::W, H = ui::H, out = 40; // out: past the window, where there is no edge to see
+    const float low = bar_h > 0 ? H - bar_h : H + out;
     const LandKey k = {s_ground, W, H, ui::pixel_scale(), tab.y, tab.h, tab.x};
     std::vector<Pt> p = {{menu_w, -out}};
     if (tab.w > 0) { // out to the menu's item and back, cut at 45 degrees

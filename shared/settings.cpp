@@ -243,6 +243,7 @@ void settings_load(const std::string& path) {
     B("aim_assist", s.aim_assist);
     B("move_to_aim", s.move_to_aim);
     B("skip_intro", s.skip_intro);
+    s.language_chosen = kv.count("language") != 0;
     if (kv.count("language")) { // anything else keeps the default
         const std::string& v = kv["language"];
         if (v == "english") s.language = 0;
@@ -273,6 +274,10 @@ void settings_load(const std::string& path) {
     if (kv.count("button_icons")) {
         const std::string& v = kv["button_icons"];
         s.button_icons = v == "playstation" ? 1 : v == "xbox" ? 2 : v == "keyboard" ? 3 : 0;
+    }
+    if (kv.count("touch_controls")) {
+        const std::string& v = kv["touch_controls"];
+        s.touch_controls = v == "always" ? TOUCH_ALWAYS : v == "never" ? TOUCH_NEVER : TOUCH_AUTO;
     }
     if (kv.count("online_address")) s.online_address = kv["online_address"];
     I("online_port", s.online_port);
@@ -477,6 +482,8 @@ bool settings_save(const std::string& path) {
         f << "discord_presence = " << b(s.discord) << "\n";
         f << "; button prompts: auto (follow the device in use), playstation, xbox or keyboard\n";
         f << "button_icons = " << (s.button_icons == 1 ? "playstation" : s.button_icons == 2 ? "xbox" : s.button_icons == 3 ? "keyboard" : "auto") << "\n";
+        f << "; on a phone, the controller drawn on the screen: auto (while no real one is connected), always or never\n";
+        f << "touch_controls = " << (s.touch_controls == TOUCH_ALWAYS ? "always" : s.touch_controls == TOUCH_NEVER ? "never" : "auto") << "\n";
         f << "; online play (F9): last address joined and the UDP port\n";
         f << "online_address = " << s.online_address << "\n";
         f << "online_port = " << s.online_port << "\n";

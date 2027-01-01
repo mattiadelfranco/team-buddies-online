@@ -1,6 +1,7 @@
 // ui.cpp - input routing, animation and the widgets of the launcher (their look is the web site's, look.h), on the drawing primitives of a
 // backend (ui_d2d.cpp: Direct2D on Windows; ui_soft.cpp: software drawing on Linux).
 #include "ui_backend.h"
+#include "frame.h"
 #include "look.h"
 #include "words.h"
 #include <algorithm>
@@ -246,8 +247,77 @@ void selection_ring() {
     pop_clip();
 }
 
+// ---------------------------------------------------------------- a finger (in.touch)
+// It is wider than a mouse's point and never quite still: what it lands beside is taken as touched, and until it has gone
+// some way it is where it landed. Once it has, up or down, it moves the list it is on; let go in motion, the list runs on
+static const float kFingerBeside = 14, kFingerStill = 10; // DIPs
+struct Finger {
+    float from_x = 0, from_y = 0; // where it landed
+    float at_x = 0, at_y = 0;     // what it touched: the same, or the nearest thing beside
+    float last_y = 0;             // the frame before's
+    bool moves = false, scrolls = false;
+    float speed = 0;              // of a list it moves, DIPs a second
+};
+static Finger s_finger;
+static struct { float x = 0, y = 0, speed = 0; } s_running; // the list that runs on, by its place
+
+static float beside(Rc r, float x, float y) { return std::hypot(std::max({r.x - x, x - r.r(), 0.0f}), std::max({r.y - y, y - r.b(), 0.0f})); }
+static void finger_start() {
+    if (!in.touch) return;
+    if (in.cancelled) {
+        in.pressed = in.released = false;
+        s_active = 0;
+        s_finger.scrolls = false;
+        return;
+    }
+    if (in.pressed) {
+        s_finger = {in.mx, in.my, in.mx, in.my, in.my};
+        s_running.speed = 0;
+        const Offer* best = nullptr;
+        float least = kFingerBeside;
+        if (!s_pop.open && !s_kb)
+            for (const Offer& o : s_before) {
+                const float away = beside(inside(o.r, o.clip), in.mx, in.my);
+                if (away < least || (best && away == least)) { best = &o; least = away; } // of two in one place, the one drawn over
+            }
+        if (best && least > 0) {
+            const Rc r = inside(best->r, best->clip);
+            s_finger.at_x = std::clamp(in.mx, r.x + 1, std::max(r.x + 1, r.r() - 2));
+            s_finger.at_y = std::clamp(in.my, r.y + 1, std::max(r.y + 1, r.b() - 2));
+        }
+    }
+    const float dx = in.mx - s_finger.from_x, dy = in.my - s_finger.from_y;
+    if (!s_finger.moves && std::hypot(dx, dy) > kFingerStill) {
+        s_finger.moves = true;
+        s_finger.scrolls = std::fabs(dy) > std::fabs(dx);
+    }
+    if (!s_finger.moves) { in.mx = s_finger.at_x; in.my = s_finger.at_y; }
+}
+static void finger_end() {
+    if (!in.touch) return;
+    s_finger.last_y = in.my;
+    if (!in.down) in.mx = in.my = -1; // nothing stays lit under a finger that is gone
+}
+static void finger_scroll(Rc view, float most, float& scroll) {
+    if (most <= 0) return;
+    if (s_running.speed != 0 && s_running.x == view.x && s_running.y == view.y) {
+        scroll -= s_running.speed * (float)s_dt;
+        s_running.speed *= (float)std::exp(-3.5 * s_dt);
+        if (std::fabs(s_running.speed) < 20 || scroll < 0 || scroll > most) s_running.speed = 0;
+        request_frame();
+    }
+    if (!in.touch || !s_finger.scrolls || (!in.down && !in.released) || !view.in(s_finger.from_x, s_finger.from_y)) return;
+    s_active = 0; // not a press of what is under it
+    const float by = in.my - s_finger.last_y;
+    scroll -= by;
+    if (in.released) s_running = {view.x, view.y, std::fabs(s_finger.speed) > 60 ? s_finger.speed : 0};
+    else s_finger.speed += ((float)(by / std::max(s_dt, 0.001)) - s_finger.speed) * 0.4f;
+    request_frame();
+}
+
 float scroll_area(Rc view, float content, float& scroll, float wheel_step) {
     const float most = std::max(0.0f, content - view.h);
+    if (!blocked()) finger_scroll(view, most, scroll);
     if (hovered(view)) scroll -= in.wheel * wheel_step;
     Move m;
     if (stray(m) && most > 0 && !blocked()) {
@@ -276,6 +346,7 @@ void detail::frame_start(double dt, bool snap) {
     if ((in.mx >= 0 && (in.mx != s_last_mx || in.my != s_last_my)) || in.pressed || in.wheel != 0) s_keys = s_pad = false;
     s_last_mx = in.mx;
     s_last_my = in.my;
+    finger_start();
     const int was = s_selected, cursor_was = s_pop.cursor;
     take_move();
     if (in.escape) s_heard = std::max(s_heard, (int)HEARD_BACK);
@@ -305,8 +376,9 @@ bool detail::frame_finish() {
         s_adjustable_before = s_adjustable;
     }
     typing_frame(true);
+    finger_end();
     if (in.released) s_active = 0;
-    in.pressed = in.released = in.enter = in.escape = false;
+    in.pressed = in.released = in.cancelled = in.enter = in.escape = false;
     in.wheel = 0;
     return s_animating || s_again;
 }
@@ -484,6 +556,7 @@ bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, boo
 
 // ---------------------------------------------------------------- dropdown
 bool popup_open() { return s_pop.open; }
+bool dialog_open() { return s_modal; }
 void close_popup() { s_pop.open = false; }
 
 // the choice made in id's menu since the last frame
@@ -583,6 +656,7 @@ void popups() {
     if (m.b() > H - 8) m.y = s_pop.anchor.y - 4 - mh; // no room below: open upwards
     m.y = std::max(8.0f, m.y);
     if (s_pop.scroll < 0) s_pop.scroll = std::clamp(8 + ih * s_pop.selected + ih / 2 - mh / 2, 0.0f, maxs);
+    finger_scroll(m, maxs, s_pop.scroll);
     if (maxs > 0 && m.in(in.mx, in.my)) s_pop.scroll = std::clamp(s_pop.scroll - in.wheel * ih * 2, 0.0f, maxs);
     if (s_keys && maxs > 0) // the keys' item stays in sight
         s_pop.scroll = std::clamp(s_pop.scroll, 8 + ih * (s_pop.cursor + 1) - mh + 8, std::max(8 + ih * (s_pop.cursor + 1) - mh + 8, std::min(maxs, 8 + ih * s_pop.cursor - 8)));
@@ -696,6 +770,7 @@ static void field_drop(std::string& value) {
 }
 
 bool typing() { return s_typing != 0; }
+Rc typing_at() { return s_typing ? last_rect(s_typing) : Rc{}; }
 void type_in(int id) {
     s_typing = id;
     s_kb = 0;
@@ -736,6 +811,7 @@ static void typing_frame(bool end) {
 
 int text_field(int id, Rc r, std::string& value, const Field& how) {
     const bool can = how.enabled && !(s_modal && !s_modal_drawing); // not under a dialog
+    const bool always = how.always && !frame::phone(); // there the keys come up over the page: only for a field that was chosen
     if (s_typing == id && !can) type_in(0);
     if (can && clicked(id, r)) {
         type_in(id);
@@ -745,14 +821,16 @@ int text_field(int id, Rc r, std::string& value, const Field& how) {
         }
         request_frame();
     }
-    if (can && how.always && !s_typing) s_typing = id;
-    // one that was chosen is left by a press elsewhere, or when the selection goes away from it
-    if (s_typing == id && !how.always && !s_kb && !s_kb_left &&
-        ((in.pressed && !inside(r, clip_now()).in(in.mx, in.my)) || (s_keys && s_selected != id))) type_in(0);
+    if (can && always && !s_typing) s_typing = id;
+    // one that was chosen is left by a press elsewhere, or when the selection goes away from it. A finger's is one when it goes up: it can
+    // be there to move the page, or for a gesture of the system
+    const bool press = in.touch ? in.released && !s_finger.moves : in.pressed;
+    if (s_typing == id && !always && !s_kb && !s_kb_left &&
+        ((press && !inside(r, clip_now()).in(in.mx, in.my)) || (s_keys && s_selected != id))) type_in(0);
     int did = 0;
     if (s_typing == id) {
         s_typing_seen = true;
-        s_typing_always = how.always;
+        s_typing_always = always;
         if (s_has_phrase) {
             value.clear();
             for (const wchar_t c : s_phrase) field_add(value, how, c);
@@ -768,7 +846,7 @@ int text_field(int id, Rc r, std::string& value, const Field& how) {
         s_has_phrase = false;
         if (s_kb_left && !s_kb) { // the keyboard went: so does the typing, if the field is not one always typed in
             s_kb_left = false;
-            if (!how.always) s_typing = 0;
+            if (!always) s_typing = 0;
         }
         if (did) request_frame();
     }

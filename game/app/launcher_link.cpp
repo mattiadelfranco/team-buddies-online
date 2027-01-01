@@ -41,7 +41,9 @@
 #include <unistd.h>
 #endif
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -94,7 +96,11 @@ bool launcher_has_ended() { return s_launcher && WaitForSingleObject(s_launcher,
 #else
 pid_t s_launcher = 0;
 void launcher_is(int number) { s_launcher = (pid_t)number; }
+#ifdef __ANDROID__ // it is no child there: the system starts both
+bool launcher_has_ended() { return s_launcher && kill(s_launcher, 0) != 0 && errno == ESRCH; }
+#else
 bool launcher_has_ended() { return s_launcher && getppid() != s_launcher; }
+#endif
 #endif
 
 } // namespace

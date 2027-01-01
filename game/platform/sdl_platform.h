@@ -4,11 +4,18 @@
 #include <SDL3/SDL.h>
 #include "game/console/psx.h"
 #include "platform_common.h"
+#include "touch_pad.h"
 
 SDL_Window* sdl_window();   // nullptr in hidden test runs (not on Windows: there the game's own window, wrapped)
 SDL_GPUDevice* sdl_gpu();   // nullptr when no GPU device could be made (tests without a card)
 void sdl_present_init(bool d3d12 = false); // else Vulkan; sdl_gpu() is nullptr after it when that did not work
 void sdl_present_window();  // the window shows for the first time (--background): from here on it is drawn to
+// What a graphics card may lack (the Vulkan of some phones); known once sdl_gpu() is there
+struct CardAbilities {
+    bool anisotropy = true;  // pictures seen at a slant are read sharper
+    bool depth_clamp = true; // what is nearer than the nearest depth is still drawn, instead of being cut there
+};
+const CardAbilities& sdl_card_abilities();
 const char* sdl_backend();  // "VULKAN", "DX12"
 double sdl_vram_budget();   // the video memory this process may use, in bytes; 0: not known (each platform layer)
 Renderer* renderer_create_sdlgpu();
@@ -28,5 +35,5 @@ void sdl_submit(bool wait);
 // a shader from shaders_spirv.inc by name (nullptr, logged, if it cannot be made); the caller releases it
 SDL_GPUShader* sdl_shader(const char* name);
 // what is drawn over the picture, in its order; places may be nullptr
-const int SDL_OVERLAYS = 12 + HUD_OVERLAYS + ORDER_OVERLAYS;
+const int SDL_OVERLAYS = 12 + HUD_OVERLAYS + ORDER_OVERLAYS + touch_pad::OVERLAYS;
 void sdl_overlays(int ww, int wh, const FpsOverlay** out);

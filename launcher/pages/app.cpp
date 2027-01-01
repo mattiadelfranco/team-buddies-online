@@ -3,6 +3,7 @@
 // The launcher only edits the ini (atomically, through shared/settings.cpp) and starts the game; it hides while
 // the game runs and comes back, re-reading the ini, when the game exits.
 #include "launcher/ui/find_words.h"
+#include "launcher/ui/frame.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
 #include "launcher/ui/look.h"
@@ -64,7 +65,6 @@ static const wchar_t* const kFacebookUrl = L"https://www.facebook.com/teambuddie
 static const wchar_t* const kSiteUrl = L"https://www.tbonline.it"; // the project's site
 static const wchar_t* const kGameRepoUrl = L"https://github.com/mattiadelfranco/team-buddies-online"; // the code: this game's, and the level editor's
 static const wchar_t* const kEditorRepoUrl = L"https://github.com/mattiadelfranco/teambuddies-level-editor";
-static const float kNavW = 248, kFooterH = 80;
 enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_TEST, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR, TIMER_MUSIC, TIMER_PAD };
 
 // ---------------------------------------------------------------- text helpers
@@ -519,6 +519,7 @@ static void disc_follow() {
 
 // whether battles can be drawn here is asked while no game shows
 static void graphics_follow() {
+    if (frame::phone()) { graphics_check_set(GRAPHICS_FINE); return; } // it is installed only where they can
     graphics_check_follow(s_dir + game_name(), s_dir, !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
 }
 
@@ -787,7 +788,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE, ID_LAUNCHER_SIZE, ID_LAUNCHER_FULL,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_LAUNCHER_SOUNDS, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
+    ID_TOUCH_CONTROLS = 69, ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -822,21 +823,22 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC, ID_MUSIC_VOLUME,                                                          // the footer's HD switch, the story's
 };
 
-static float content_w() { return std::min(ui::W - kNavW - 80, 980.0f); } // on a large window: a column in the middle
-static float content_x() { return kNavW + (ui::W - kNavW - content_w()) / 2; }
+static float page_room_w() { return ui::W - frame::menu_w() - frame::edges().right; }
+static float content_w() { return std::min(page_room_w() - (frame::phone() ? 56 : 80), 980.0f); } // on a large window: a column in the middle
+static float content_x() { return frame::menu_w() + (page_room_w() - content_w()) / 2; }
 
 // bottom of the navigation rail: this build's version, and the update check; a newer release shows as a
 // board with the way to get it
 static void update_panel() {
     using namespace ui;
-    const float bottom = H - kFooterH - 58; // the account's card is below
+    const float bottom = H - frame::foot_h() - 58; // the account's card is below
     const std::wstring date = plat::from_utf8(__DATE__); // "Nov  1 2026"
     const std::wstring ver = (s_version.empty() ? L"" : L"v" + s_version + L" · ") +
                              TF(L"built {0} {1} {2}", {T(date.substr(0, 3).c_str()), date.substr(date[4] == L' ' ? 5 : 4, date[4] == L' ' ? 1 : 2), date.substr(7)});
     const bool card = s_update == UPD_AVAILABLE || s_update == UPD_INSTALLING || s_update == UPD_RESTARTING || s_update == UPD_INSTALL_FAILED;
-    if (!card) text(ver, {28, bottom - 32, kNavW - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f)); // a card needs its room
+    if (!card) text(ver, {28, bottom - 32, frame::menu_w() - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f)); // a card needs its room
     if (s_update == UPD_AVAILABLE) {
-        Rc c = {16, bottom - 114, kNavW - 32, 106};
+        Rc c = {16, bottom - 114, frame::menu_w() - 32, 106};
         look::board(c);
         text(TF(L"Version {0} is out", {s_update_tag}), {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, col::on_surface);
         text(s_version.empty() ? T(L"A newer version") : TF(L"You have {0}", {s_version}), {c.x + 16, c.y + 32, c.w - 32, 20}, F_BODY_SMALL, col::on_surface_variant);
@@ -845,7 +847,7 @@ static void update_panel() {
     }
     if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) {
         // M3 linear progress: the download's share, then full while the files are checked and swapped
-        Rc c = {16, bottom - 100, kNavW - 32, 92};
+        Rc c = {16, bottom - 100, frame::menu_w() - 32, 92};
         look::board(c);
         const int phase = s_progress.phase;
         const long long done = s_progress.done, total = s_progress.total;
@@ -864,7 +866,7 @@ static void update_panel() {
     }
     if (s_update == UPD_INSTALL_FAILED) {
         // nothing was changed: try again, or take the release by hand
-        Rc c = {16, bottom - 152, kNavW - 32, 148}; // the navigation ends right above
+        Rc c = {16, bottom - 152, frame::menu_w() - 32, 148}; // the navigation ends right above
         look::board(c);
         text(T(L"Update failed"), {c.x + 16, c.y + 4, c.w - 32, 24}, F_LABEL, col::error);
         text(s_update_error + T(L". Your files are unchanged."), {c.x + 16, c.y + 25, c.w - 32, 57}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
@@ -876,8 +878,8 @@ static void update_panel() {
     const std::wstring label = busy ? T(L"Checking…") : T(L"Check for updates");
     if (button_text(ID_UPDATE, {16, bottom - 90, text_width(label, F_LABEL) + 18 + 8 + 32, 36}, label, ic::sync, !busy)) check_updates();
     if (s_update == UPD_LATEST)
-        text(T(L"You're up to date"), {28, bottom - 50, kNavW - 40, 20}, F_BODY_SMALL, col::success);
-    else if (s_update == UPD_FAILED) text(T(L"Couldn't reach GitHub"), {28, bottom - 50, kNavW - 40, 20}, F_BODY_SMALL, col::error);
+        text(T(L"You're up to date"), {28, bottom - 50, frame::menu_w() - 40, 20}, F_BODY_SMALL, col::success);
+    else if (s_update == UPD_FAILED) text(T(L"Couldn't reach GitHub"), {28, bottom - 50, frame::menu_w() - 40, 20}, F_BODY_SMALL, col::error);
 }
 
 static void maps_scan(); // the Maps page
@@ -893,6 +895,8 @@ static look::Ground page_ground() {
 
 // The side bar's sections, as it lists them: s_page's value for each
 static const int kSections[] = {3, 5, 4, 8, 6, 0, 1, 2};
+// Story Mode is a computer's: its game is made there, from the player's disc
+static bool has_section(int page) { return page != 0 || !frame::phone(); }
 static void go_page(int page) {
     s_page = page;
     s_notes_scroll = 0;
@@ -905,16 +909,59 @@ static void go_page(int page) {
 }
 // The section before or after this one (a controller's shoulder buttons), the selection with it
 static void go_section(int step) {
-    const int count = (int)(sizeof kSections / sizeof kSections[0]);
-    int at = 0;
-    while (at < count && kSections[at] != s_page) at++;
+    std::vector<int> all;
+    for (const int page : kSections) if (has_section(page)) all.push_back(page);
+    const int count = (int)all.size(), at = (int)(std::find(all.begin(), all.end(), s_page) - all.begin());
     const int to = at == count ? 0 : std::clamp(at + step, 0, count - 1);
-    if (kSections[to] != s_page) go_page(kSections[to]);
-    ui::select(ID_NAV + kSections[to]);
+    if (all[(size_t)to] != s_page) go_page(all[(size_t)to]);
+    ui::select(ID_NAV + all[(size_t)to]);
+}
+
+static void go_account() {
+    s_page = 7;
+    ui::close_popup();
+    community_leave();
+    account_leave();
+    ui::request_frame();
+}
+// a section's news, in numbers: the player's maps that wait for them
+static void waiting_mark(int waiting, Rc r) {
+    ui::fill(r, col::tertiary_container, 10);
+    ui::text(std::to_wstring(waiting), r, F_LABEL_SMALL, col::on_tertiary_container, A_CENTER);
+}
+
+// A phone's menu: every section in one column, a picture with its name under it, each as tall as a finger needs
+static void phone_menu() {
+    using namespace ui;
+    const struct { const wchar_t* label; const char* art; int page; } items[] = {
+        {T(L"Online"), "online", 3}, {T(L"Offline"), "offline", 5}, {T(L"Maps"), "maps", 4}, {T(L"Weapons"), "weapons", 8},
+        {T(L"Community"), "community", 6}, {T(L"Settings"), "settings", 1}, {T(L"Patch notes"), "notes", 2}, {T(L"Account"), nullptr, 7}};
+    const int count = (int)(sizeof items / sizeof items[0]);
+    const float left = frame::edges().left + 6, w = frame::menu_w() - left, pitch = (H - 12) / count;
+    const auto place = [&](int i) { return Rc{left, 6 + pitch * (float)i, w, pitch - 2}; };
+    Rc chosen;
+    for (int i = 0; i < count; i++) if (items[i].page == s_page) chosen = place(i);
+    look::land(chosen, frame::menu_w(), frame::foot_h());
+    for (int i = 0; i < count; i++) {
+        const auto& it = items[i];
+        const Rc r = place(i), pic = {r.x + (r.w - 46) / 2, r.y + 4, 46, r.h - 29};
+        const bool sel = it.page == s_page;
+        if (sel) look::use_ground();
+        else look::use_night();
+        if (!sel) state_layer(r, ID_NAV + it.page, col::on_surface, 12);
+        if (it.art) look::art(it.art, pic);
+        else look::buddy(account_kind() == ACC_PLAYER ? 0 : account_kind() == ACC_GUEST ? 1 : -1, pic);
+        text(it.label, {r.x, r.b() - 24, r.w, 18}, F_LABEL_SMALL, col::on_surface, A_CENTER);
+        if (const int waiting = it.page == 6 ? community::waiting_for_update() : 0) waiting_mark(waiting, {pic.r() - 4, r.y + 4, 24, 20});
+        if (!clicked(ID_NAV + it.page, r) || sel) continue;
+        if (it.page != 7) go_page(it.page);
+        else if (!s_room) go_account();
+    }
 }
 
 static void nav() {
     using namespace ui;
+    if (frame::phone()) { phone_menu(); return; }
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
     struct Item { const wchar_t* label; const char* art; int page; bool main; } items[] = { // in kSections' order
         {T(L"Online"), "online", 3, true}, {T(L"Offline Battle"), "offline", 5, true}, {T(L"Maps"), "maps", 4, true},
@@ -923,7 +970,7 @@ static void nav() {
     // it ends above update_panel()'s cards: a low window has it tighter
     const float roomy = std::clamp((H - kWinH) / 84.0f, 0.0f, 1.0f), main_pitch = std::round(36 + 6 * roomy), main_h = main_pitch - 1,
                 other_pitch = std::round(26 + 4 * roomy), other_h = other_pitch - 1, main_y = std::round(110 + 6 * roomy);
-    const Rc account = {12, H - kFooterH - 64, kNavW - 12, 54};
+    const Rc account = {12, H - frame::foot_h() - 64, frame::menu_w() - 12, 54};
     float y = main_y;
     const int count = (int)(sizeof items / sizeof items[0]);
     int first_other = 0;   // the first under the line
@@ -931,14 +978,14 @@ static void nav() {
     Rc rects[sizeof items / sizeof items[0]], at = account;
     for (int i = 0; i < count; i++) {
         if (i && items[i - 1].main && !items[i].main) y += std::round(10 + 4 * roomy);
-        rects[i] = {12, y, kNavW - 12, items[i].main ? main_h : other_h};
+        rects[i] = {12, y, frame::menu_w() - 12, items[i].main ? main_h : other_h};
         y += items[i].main ? main_pitch : other_pitch;
         if (items[i].page == s_page) at = rects[i];
     }
-    look::land(at, kNavW, kFooterH); // the page's ground comes out to its item
+    look::land(at, frame::menu_w(), frame::foot_h()); // the page's ground comes out to its item
     look::use_night();
     look::art("logo", {12, 6, 224, 98});
-    line(32, rects[first_other].y - 5.5f - 2 * roomy, kNavW - 32, rects[first_other].y - 5.5f - 2 * roomy, col::outline_variant, 2);
+    line(32, rects[first_other].y - 5.5f - 2 * roomy, frame::menu_w() - 32, rects[first_other].y - 5.5f - 2 * roomy, col::outline_variant, 2);
     for (int i = 0; i < count; i++) {
         const Item& it = items[i];
         const Rc r = rects[i];
@@ -948,25 +995,15 @@ static void nav() {
         const float pic = it.main ? 34.0f : 22.0f;
         look::art(it.art, {r.x + 30 - 20, r.y + (r.h - pic) / 2, 40, pic});
         text(it.label, {r.x + 60, r.y, r.w - 64, r.h}, it.main ? F_HEAD : F_LABEL, col::on_surface);
-        if (const int waiting = it.page == 6 ? community::waiting_for_update() : 0) { // the player's maps that wait for them
-            const Rc c = {r.r() - 46, r.y + (r.h - 20) / 2, 24, 20};
-            fill(c, col::tertiary_container, 10);
-            text(std::to_wstring(waiting), c, F_LABEL_SMALL, col::on_tertiary_container, A_CENTER);
-        }
+        if (const int waiting = it.page == 6 ? community::waiting_for_update() : 0) waiting_mark(waiting, {r.r() - 46, r.y + (r.h - 20) / 2, 24, 20});
         if (sel) look::use_night();
         if (clicked(ID_NAV + it.page, r) && !sel) go_page(it.page);
     }
-    if (account_card(account, s_page == 7) && s_page != 7 && !s_room) {
-        s_page = 7;
-        close_popup();
-        community_leave();
-        account_leave();
-        request_frame();
-    }
+    if (account_card(account, s_page == 7) && s_page != 7 && !s_room) go_account();
     // the project's pages, in the browser: smaller, in a box of their own (the card of a failed update needs the room)
     if (s_update != UPD_INSTALL_FAILED) {
         const float row = std::round(24 + 3 * roomy), pad = std::round(3 + 4 * roomy), head = roomy == 1 ? 22.0f : 0.0f;
-        const Rc box = {16, y + std::round(2 + 8 * roomy), kNavW - 32, 2 * pad + head + 3 * row};
+        const Rc box = {16, y + std::round(2 + 8 * roomy), frame::menu_w() - 32, 2 * pad + head + 3 * row};
         fill(box, 0x33000820, 12);
         stroke(box, col::outline_variant, 12, 1);
         const float x = box.x + 6, w = box.w - 12, half = 96;
@@ -1040,6 +1077,7 @@ static void music_controls(Rc r) {
 
 static void title_bar() {
     using namespace ui;
+    if (frame::phone()) return; // no window to move: the song's switch is in the settings
     look::use_ground();
     if (music_can()) music_controls({W - winsize::kTitleButtons + 4, 6, 196, 30}); // none on a PC without sound
     if (icon_button(ID_MIN, {W - 144, 0, 48, 40}, ic::minimize, kInk)) plat::minimize();
@@ -1160,7 +1198,8 @@ static void keyboard_draw() {
 
 static void footer() {
     using namespace ui;
-    Rc f = {0, H - kFooterH, W, kFooterH};
+    if (frame::foot_h() == 0) return;
+    Rc f = {0, H - frame::foot_h(), W, frame::foot_h()};
     look::use_night();
     const bool story = s_page == 0, have = s_disc.state == 1; // chosen: changing it is no longer the thing to do
     std::wstring t = s_disc.title, d = s_disc.detail;
@@ -1190,8 +1229,8 @@ static void footer() {
 static void snackbar() {
     using namespace ui;
     if (s_snack.empty() || plat::ticks_ms() > s_snack_until) return;
-    float w = std::min(text_width(s_snack, F_BODY) + 32, W - kNavW - 48);
-    Rc r = {kNavW + (W - kNavW - w) / 2, H - kFooterH - 64, w, 48};
+    float w = std::min(text_width(s_snack, F_BODY) + 32, W - frame::menu_w() - 48);
+    Rc r = {frame::menu_w() + (W - frame::menu_w() - w) / 2, H - frame::foot_h() - 64, w, 48};
     look::plate(r, 0xFF1D3A9E, 0xFF0B2470, 12);
     text(s_snack, {r.x + 16, r.y, r.w - 32, r.h - 4}, F_BODY, 0xFFFFFFFF);
 }
@@ -1199,21 +1238,34 @@ static void snackbar() {
 static void page_header(const wchar_t* title, const wchar_t* sub) {
     using namespace ui;
     look::use_ground();
-    text(title, {content_x(), 36, content_w() - 140, 44}, F_HEADLINE, col::on_surface);
-    text(sub, {content_x(), 82, content_w() - 40, 40}, F_BODY, col::on_surface_variant, A_LEFT, true);
+    const float y = frame::title_y();
+    text(title, {content_x(), y, content_w() - 140, 44}, F_HEADLINE, col::on_surface);
+    if (frame::phone()) text(sub, {content_x(), y + 41, content_w(), 20}, F_BODY_SMALL, col::on_surface_variant); // one line
+    else text(sub, {content_x(), y + 46, content_w() - 40, 40}, F_BODY, col::on_surface_variant, A_LEFT, true);
+}
+
+// The game's logo, which a computer has over its menu: on a phone the menu has no room for it, so it is at the right of the titles
+// of the pages to play from, where there are no buttons
+static void phone_logo() {
+    if (frame::phone()) look::art("logo", {content_x() + content_w() - 64, 5, 64, 44});
 }
 
 // one settings row: title + supporting text on the left, the control's rect returned on the right
 // refresh rate of the monitor the launcher is on (the game follows the one its own window is on)
 static int monitor_hz() { return plat::monitor_hz(); }
 
-static const float kSetTop = 180; // the top of the settings' board
+static float settings_top() { return frame::phone() ? 114.0f : 180.0f; } // of the settings' board
 static int s_rows = 6; // rows on the settings tab being drawn
-static Rc row(int i, const std::wstring& title, const std::wstring& sub, float control_w, bool enabled = true) {
+static int s_row;      // the next of them
+static int s_rows_of;  // the tab they are of
+static const float kPhoneRow = 64;
+static float s_set_page_scroll;  // a phone's: its rows keep their height, and those that don't fit are further down
+static Rc row(const std::wstring& title, const std::wstring& sub, float control_w, bool enabled = true) {
     using namespace ui;
     // 66 DIPs per row; a tab with more rows than fit above the footer packs them closer
-    const float pitch = std::min(66.0f, std::floor((H - kFooterH - kSetTop - 30) / s_rows)), top = std::floor((pitch - 42) / 2);
-    const float y = kSetTop + 5 + i * pitch, ch = std::min(44.0f, pitch - 7);
+    const float pitch = frame::phone() ? kPhoneRow : std::min(66.0f, std::floor((H - frame::foot_h() - settings_top() - 30) / s_rows)), top = std::floor((pitch - 42) / 2);
+    const int i = s_row++;
+    const float y = settings_top() + 5 + i * pitch - s_set_page_scroll, ch = std::min(44.0f, pitch - 7);
     float cx = content_x(), cw = content_w();
     u32 a = enabled ? 0 : 1;
     text(title, {cx, y + top - 1, cw - control_w - 24, 24}, F_TITLE, a ? col::alpha(col::on_surface, 0.38f) : col::on_surface);
@@ -1471,7 +1523,8 @@ static void page_solo() {
     if (s_room) sub = T(L"An online room is open. Leave it first to play here.");
     else if (s_game) sub = T(L"Team Buddies is up and running. Have fun!");
     page_header(T(L"Offline Battle"), sub.c_str());
-    const Rc c = {content_x(), 122, content_w(), 176};
+    phone_logo();
+    const Rc c = {content_x(), frame::top(), content_w(), 176};
     look::board(c);
     // who can play on this PC right now: the keyboard and every controller, up to four
     const int ready = std::min(1 + (int)s_pads.size(), 4);
@@ -1488,7 +1541,7 @@ static void page_solo() {
              on ? col::on_surface : col::alpha(col::on_surface_variant, 0.6f), A_CENTER);
         if (on) icon(i ? ic::game : ic::keyboard, {sx + bw / 2 - 9, c.y + 132, 18, 18}, col::on_surface_variant);
     }
-    look::art("crates_pile", {c.r() - 260, H - kFooterH - 24 - 170, 240, 170});
+    if (!frame::phone()) look::art("crates_pile", {c.r() - 260, H - frame::foot_h() - 24 - 170, 240, 170});
 }
 
 static const struct { int w, h; } kSizes[] = {{960, 720}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440},
@@ -1536,7 +1589,7 @@ static void reset_tab() {
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; the language and the reports are the player's answers, not settings gone wrong
         s.volume = d.volume; s.launcher_sounds = d.launcher_sounds;
         s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
-    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
+    case 3: s.touch_controls = d.touch_controls; s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim;
             s.view_distance = d.view_distance; s.view_distance_large = d.view_distance_large; break;
     case 4: s.bind = d.bind; break;
@@ -1736,13 +1789,19 @@ static bool key_chip(int a, int i, Rc r) {
 static void tab_buttons() {
     using namespace ui;
     const float cx = content_x(), cw = content_w();
+    const float high = settings_top() + 14 - s_set_page_scroll;
     std::vector<std::wstring> dev = {T(L"Keyboard"), T(L"Controller")};
-    if (segmented(ID_BIND_DEV, {cx, 194, segmented_width(dev), 40}, dev, s_bind_dev)) s_cap_action = -1;
-    float tw = cw - segmented_width(dev) - 20;
+    float tx = cx;
+    if (frame::phone()) s_bind_dev = 1; // no keys there
+    else {
+        if (segmented(ID_BIND_DEV, {cx, high, segmented_width(dev), 40}, dev, s_bind_dev)) s_cap_action = -1;
+        tx += segmented_width(dev) + 20;
+    }
+    float tw = cx + cw - tx;
     if (s_bind_dev == 0) { // the two sets of keys: Modern (WASD and the mouse) and Classic (the game's first keys)
         const float wm = text_width(T(L"Modern"), F_LABEL) + 48, wc = text_width(T(L"Classic"), F_LABEL) + 48;
-        const bool modern = button_tonal(ID_BIND_MODERN, {cx + cw - wc - 8 - wm, 194, wm, 40}, T(L"Modern"));
-        const bool classic = button_tonal(ID_BIND_CLASSIC, {cx + cw - wc, 194, wc, 40}, T(L"Classic"));
+        const bool modern = button_tonal(ID_BIND_MODERN, {cx + cw - wc - 8 - wm, high, wm, 40}, T(L"Modern"));
+        const bool classic = button_tonal(ID_BIND_CLASSIC, {cx + cw - wc, high, wc, 40}, T(L"Classic"));
         if (modern || classic) {
             bind_keys_preset(g_settings.bind.key, classic);
             s_cap_action = -1;
@@ -1753,9 +1812,9 @@ static void tab_buttons() {
     }
     text(s_bind_dev == 0 ? T(L"Click a slot, then a key or mouse button.")
                          : T(L"Every controller plays with these; the left stick always walks."),
-         {cx + segmented_width(dev) + 20, 194, tw, 40}, F_BODY_SMALL, col::on_surface_variant);
+         {tx, high, tw, 40}, F_BODY_SMALL, col::on_surface_variant);
     // two columns: the d-pad, the face buttons and Start; Select, the shoulders and the sticks (fast-forward: ini only)
-    const float y0 = 244, pitch = std::min(40.0f, std::floor((H - kFooterH - 26 - y0) / 9)), colw = (cw - 32) / 2;
+    const float y0 = high + 50, pitch = frame::phone() ? 46.0f : std::min(40.0f, std::floor((H - frame::foot_h() - 26 - y0) / 9)), colw = (cw - 32) / 2;
     static const int order[2][9] = {{BA_UP, BA_DOWN, BA_LEFT, BA_RIGHT, BA_CROSS, BA_CIRCLE, BA_SQUARE, BA_TRIANGLE, BA_START},
                                     {BA_SELECT, BA_L1, BA_R1, BA_L2, BA_R2, BA_L3, BA_R3, BA_CHAT, -1}};
     bool hit = false;
@@ -1785,6 +1844,7 @@ static void tab_buttons() {
             if (dropdown(ID_BIND + a * 8 + 4, {x + colw - 176, cy - 1, 176, ch + 2}, items, v)) bind_pad(a, menu[v]);
         }
     }
+    s_row = (int)std::ceil((50 + 9 * pitch) / kPhoneRow);
     if (in.released && !hit && s_cap_action >= 0) s_cap_action = -1; // a click anywhere else: never mind
 }
 
@@ -1793,7 +1853,7 @@ static void tab_story() {
     using namespace ui;
     Settings& s = g_settings;
     bool hd = story_hd();
-    if (toggle(ID_STORY_HD, row(0, T(L"HD graphics (BETA)"), hd ? T(L"The new look, still in the works. Battles always have it") : T(L"Off: as on the PlayStation. Battles are always in HD"), 52), hd)) {
+    if (toggle(ID_STORY_HD, row(T(L"HD graphics (BETA)"), hd ? T(L"The new look, still in the works. Battles always have it") : T(L"Off: as on the PlayStation. Battles are always in HD"), 52), hd)) {
         s.story_hd = hd;
         story_look_changed();
     }
@@ -1802,13 +1862,13 @@ static void tab_story() {
     const std::wstring why = original ? T(L"Needs the hardware renderer") : T(L"For the original look: HD does without");
     const std::vector<std::wstring> renderers = {T(L"Hardware"), T(L"Software")};
     int renderer = s.story_renderer ? 0 : 1;
-    if (segmented(ID_RENDERER, row(1, T(L"Renderer"), original ? std::wstring(T(L"Hardware looks sharper (uses your GPU). Software is the plain original.")) : why,
+    if (segmented(ID_RENDERER, row(T(L"Renderer"), original ? std::wstring(T(L"Hardware looks sharper (uses your GPU). Software is the plain original.")) : why,
                                    segmented_width(renderers), original), renderers, renderer, original)) {
         s.story_renderer = renderer == 0;
         save();
     }
     bool super = aa_per_sample(s.anti_aliasing);   // SSAA, where battles have MSAA of as many samples (settings_aa)
-    if (toggle(ID_SSAA, row(2, T(L"Supersampling"), hw ? std::wstring(T(L"Anti-aliasing on textures too, not only on edges. The heavy one")) : why, 52, hw), super, hw)) {
+    if (toggle(ID_SSAA, row(T(L"Supersampling"), hw ? std::wstring(T(L"Anti-aliasing on textures too, not only on edges. The heavy one")) : why, 52, hw), super, hw)) {
         s.anti_aliasing = !super ? settings_aa(s) : settings_aa(s) == AA_MSAA4 ? (int)AA_SSAA4 : (int)AA_SSAA2;
         s.aa_chosen = true;
         save();
@@ -1819,41 +1879,43 @@ static void tab_story() {
                                                 N_(L"Redraws pixel art with clean edges. Heavy above 4x (F7)"),
                                                 N_(L"A small neural network on this PC repaints units and the ground. Nothing is sent (F7)")};
     int filter = std::clamp(s.texture_filter, 0, TEX_COUNT - 1);
-    if (segmented(ID_TEXFILTER, row(3, T(L"Texture filtering"), hw ? std::wstring(T(filter_sub[filter])) : why, segmented_width(filters), hw), filters, filter, hw)) {
+    if (segmented(ID_TEXFILTER, row(T(L"Texture filtering"), hw ? std::wstring(T(filter_sub[filter])) : why, segmented_width(filters), hw), filters, filter, hw)) {
         s.texture_filter = filter;
         save();
     }
-    if (toggle(ID_TRUECOLOR, row(4, T(L"True color"), hw ? std::wstring(T(L"Smoother shading, without the PlayStation's dotted pattern")) : why, 52, hw), s.true_color, hw))
+    if (toggle(ID_TRUECOLOR, row(T(L"True color"), hw ? std::wstring(T(L"Smoother shading, without the PlayStation's dotted pattern")) : why, 52, hw), s.true_color, hw))
         save();
     // the cache: pictures the AI texture filter drew, kept on disk (aicache/)
     const std::wstring kept = s_aic_bytes > 0 ? T(L"Pictures saved so they show up right away: ") + mb_text(s_aic_bytes)
                                               : T(L"Empty for now. Pictures land here once they're drawn.");
-    if (button_outlined(ID_AICLEAR, row(5, T(L"Cache"), kept, std::ceil(text_width(T(L"Clear cache"), F_LABEL)) + 48), T(L"Clear cache"), 0, s_aic_bytes > 0 && !s_game)) aicache_clear();
+    if (button_outlined(ID_AICLEAR, row(T(L"Cache"), kept, std::ceil(text_width(T(L"Clear cache"), F_LABEL)) + 48), T(L"Clear cache"), 0, s_aic_bytes > 0 && !s_game)) aicache_clear();
 }
 
 static void page_settings() {
     using namespace ui;
     Settings& s = g_settings;
+    const bool phone = frame::phone();
     page_header(T(L"Settings"), T(L"Changes save on their own. The game picks them up the next time it starts."));
-    if (button_text(ID_RESET, {content_x() + content_w() - 120, 40, 120, 40}, T(L"Reset tab"), ic::reset)) reset_tab();
+    if (button_text(ID_RESET, {content_x() + content_w() - 120, frame::title_y() + 4, 120, 40}, T(L"Reset tab"), ic::reset)) reset_tab();
     if (s_tab == 0) { // one click to a good picture for this machine
         const float w = text_width(T(L"Recommended"), F_LABEL) + 26 + 48;
-        if (button_tonal(ID_RECOMMEND, {content_x() + content_w() - 128 - w, 40, w, 40}, T(L"Recommended"), ic::check)) recommend();
+        if (button_tonal(ID_RECOMMEND, {content_x() + content_w() - 128 - w, frame::title_y() + 4, w, 40}, T(L"Recommended"), ic::check)) recommend();
     }
     // the tabs, on the board's edge: the chosen one is part of it
     const wchar_t* tabs[] = {T(L"Graphics"), T(L"Display"), T(L"Game"), T(L"Controls"), T(L"Buttons"), T(L"Story")};
     const int count = sizeof tabs / sizeof *tabs;
-    const Rc b = {content_x() - 20, kSetTop, content_w() + 40, H - kFooterH - 16 - kSetTop};
+    const Rc b = {content_x() - 20, settings_top(), content_w() + 40, H - frame::foot_h() - 16 - settings_top()};
     Rc rs[count];
     float tx = content_x();
     for (int i = 0; i < count; i++) {
-        rs[i] = {tx, kSetTop - 42, text_width(tabs[i], F_BUTTON) + 36, 42};
+        rs[i] = {tx, settings_top() - 42, text_width(tabs[i], F_BUTTON) + 36, 42};
         tx += rs[i].w + 4;
+        if (i == TAB_STORY && phone) break; // Story Mode is a computer's
         if (s_tab != i) {
             state_layer({rs[i].x, rs[i].y, rs[i].w, 38}, ID_TABS + i, col::on_surface, 10);
             text(tabs[i], rs[i], F_BUTTON, col::on_surface_variant, A_CENTER);
         }
-        if (clicked(ID_TABS + i, rs[i]) && s_tab != i) { s_tab = i; close_popup(); request_frame(); }
+        if (clicked(ID_TABS + i, rs[i]) && s_tab != i) { s_tab = i; s_set_page_scroll = 0; close_popup(); request_frame(); }
     }
     const Rc t = rs[s_tab];
     fill({t.x, t.y, t.w, 60}, kInk, 12);
@@ -1866,6 +1928,15 @@ static void page_settings() {
 #else
     s_rows = s_tab == 1 ? 10 : s_tab == 3 ? 8 : s_tab == 2 ? 8 : 6;
 #endif
+    const Rc view = b.inset(4, 4);
+    if (phone) {
+        static int tall[TAB_STORY]; // the rows each tab had
+        if (s_row) tall[s_rows_of] = s_row;
+        s_rows_of = s_tab;
+        scroll_area(view, kPhoneRow * (float)tall[s_tab] + 14, s_set_page_scroll);
+        push_clip(view);
+    }
+    s_row = 0;
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1879,13 +1950,13 @@ static void page_settings() {
         std::wstring scsub = s.scale != SCALE_SCREEN ? T(L"Higher is sharper, and heavier to run (F2/F3 in game)")
                            : TF(win ? N_(L"Just enough to fill the window: {0}x (F2/F3 in game)") : N_(L"Just enough to fill your screen: {0}x (F2/F3 in game)"),
                                  {std::to_wstring(fill)});
-        if (dropdown(ID_SCALE, row(0, T(L"Resolution"), scsub, 240), sc, sv)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
+        if (dropdown(ID_SCALE, row(T(L"Resolution"), scsub, 240), sc, sv)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
         std::vector<std::wstring> aa = {T(L"Off"), L"FXAA", L"MSAA 2x", L"MSAA 4x"};
         int aav = std::clamp(settings_aa(s), 0, AA_COUNT - 1);
         std::wstring aasub = aav == AA_OFF ? T(L"Takes the jaggies off edges (F1 in game)")
                            : aav == AA_FXAA ? T(L"A light blur over the whole picture. Text goes a bit soft.")
                            : T(L"Smooths 3D edges, text stays sharp");
-        if (dropdown(ID_AA, row(1, T(L"Anti-aliasing"), aasub, 240), aa, aav)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
+        if (dropdown(ID_AA, row(T(L"Anti-aliasing"), aasub, 240), aa, aav)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
         // frame rate: the game's own, fixed rates or the monitor's; a rate typed into the ini keeps an entry
         const int mhz = monitor_hz();
         std::vector<int> rv = {0, 60, 120, 144, 165, 240};
@@ -1898,54 +1969,56 @@ static void page_settings() {
                           : settings_vsync(s) && s.frame_rate > mhz
                                 ? TF(L"V-Sync caps it at your monitor's {0} Hz", {std::to_wstring(mhz)})
                           : T(L"Adds in-between frames, the game itself runs no faster (F10)");
-        if (dropdown(ID_FRAMERATE, row(2, T(L"Frame rate"), fsub, 240), fr, fv)) { s.frame_rate = rv[fv]; save(); }
+        if (dropdown(ID_FRAMERATE, row(T(L"Frame rate"), fsub, 240), fr, fv)) { s.frame_rate = rv[fv]; save(); }
         break;
     }
     case 1: {
-        std::vector<std::wstring> dm = {T(L"Window"), T(L"Borderless"), T(L"Fullscreen")};
+        if (!phone) { // there the game has the whole screen
+            std::vector<std::wstring> dm = {T(L"Window"), T(L"Borderless"), T(L"Fullscreen")};
 #ifdef __APPLE__ // macOS keeps F11 for itself
-        const wchar_t* const full_key = T(L"Option+Return flips it mid-game");
+            const wchar_t* const full_key = T(L"Option+Return flips it mid-game");
 #else
-        const wchar_t* const full_key = T(L"F11 or Alt+Enter flips it mid-game");
+            const wchar_t* const full_key = T(L"F11 or Alt+Enter flips it mid-game");
 #endif
-        if (segmented(ID_DISPLAY, row(0, T(L"Display"), full_key, segmented_width(dm)), dm, s.display)) save();
-        if (s.display == DISPLAY_WINDOW) {
-            std::vector<std::wstring> ws;
-            int wv = -1;
-            for (int k = 0; k < (int)(sizeof kSizes / sizeof kSizes[0]); k++) {
-                ws.push_back(size_label(kSizes[k].w, kSizes[k].h));
-                if (kSizes[k].w == s.window_w && kSizes[k].h == s.window_h) wv = k;
-            }
-            if (wv < 0) { ws.push_back(std::to_wstring(s.window_w) + L" × " + std::to_wstring(s.window_h) + T(L"  (your size)")); wv = (int)ws.size() - 1; }
-            if (dropdown(ID_WINSIZE, row(1, T(L"Window size"), T(L"How big the game window opens"), 240), ws, wv) &&
-                wv < (int)(sizeof kSizes / sizeof kSizes[0])) {
-                s.window_w = kSizes[wv].w;
-                s.window_h = kSizes[wv].h;
-                save();
-            }
-        } else {
-            // the screen's resolution: Fullscreen switches the monitor to it, Borderless keeps the desktop's
-            const ScreenModes& sm = screen_modes();
-            const bool ex = s.display == DISPLAY_FULLSCREEN;
-            std::vector<std::wstring> rs = {sm.desk_w > 0 ? T(L"Desktop · ") + std::to_wstring(sm.desk_w) + L" × " + std::to_wstring(sm.desk_h) : T(L"Desktop")};
-            std::vector<std::pair<int, int>> rv = {{0, 0}};
-            for (const auto& z : sm.sizes) { rs.push_back(size_label(z.first, z.second)); rv.push_back(z); }
-            int v = 0;
-            if (ex && s.fullscreen_w > 0 && !(s.fullscreen_w == sm.desk_w && s.fullscreen_h == sm.desk_h)) {
-                auto it = std::find(rv.begin(), rv.end(), std::make_pair(s.fullscreen_w, s.fullscreen_h));
-                if (it != rv.end()) v = (int)(it - rv.begin());
-                else {
-                    rs.push_back(std::to_wstring(s.fullscreen_w) + L" × " + std::to_wstring(s.fullscreen_h) + T(L"  (not on this screen)"));
-                    rv.push_back({s.fullscreen_w, s.fullscreen_h});
-                    v = (int)rv.size() - 1;
+            if (segmented(ID_DISPLAY, row(T(L"Display"), full_key, segmented_width(dm)), dm, s.display)) save();
+            if (s.display == DISPLAY_WINDOW) {
+                std::vector<std::wstring> ws;
+                int wv = -1;
+                for (int k = 0; k < (int)(sizeof kSizes / sizeof kSizes[0]); k++) {
+                    ws.push_back(size_label(kSizes[k].w, kSizes[k].h));
+                    if (kSizes[k].w == s.window_w && kSizes[k].h == s.window_h) wv = k;
                 }
-            }
-            const wchar_t* fssub = ex ? T(L"Your screen switches to this while you play")
-                                      : T(L"Borderless keeps your desktop's. Fullscreen can change it.");
-            if (dropdown(ID_FSRES, row(1, T(L"Screen resolution"), fssub, 240, ex), rs, v, ex)) {
-                s.fullscreen_w = rv[v].first;
-                s.fullscreen_h = rv[v].second;
-                save();
+                if (wv < 0) { ws.push_back(std::to_wstring(s.window_w) + L" × " + std::to_wstring(s.window_h) + T(L"  (your size)")); wv = (int)ws.size() - 1; }
+                if (dropdown(ID_WINSIZE, row(T(L"Window size"), T(L"How big the game window opens"), 240), ws, wv) &&
+                    wv < (int)(sizeof kSizes / sizeof kSizes[0])) {
+                    s.window_w = kSizes[wv].w;
+                    s.window_h = kSizes[wv].h;
+                    save();
+                }
+            } else {
+                // the screen's resolution: Fullscreen switches the monitor to it, Borderless keeps the desktop's
+                const ScreenModes& sm = screen_modes();
+                const bool ex = s.display == DISPLAY_FULLSCREEN;
+                std::vector<std::wstring> rs = {sm.desk_w > 0 ? T(L"Desktop · ") + std::to_wstring(sm.desk_w) + L" × " + std::to_wstring(sm.desk_h) : T(L"Desktop")};
+                std::vector<std::pair<int, int>> rv = {{0, 0}};
+                for (const auto& z : sm.sizes) { rs.push_back(size_label(z.first, z.second)); rv.push_back(z); }
+                int v = 0;
+                if (ex && s.fullscreen_w > 0 && !(s.fullscreen_w == sm.desk_w && s.fullscreen_h == sm.desk_h)) {
+                    auto it = std::find(rv.begin(), rv.end(), std::make_pair(s.fullscreen_w, s.fullscreen_h));
+                    if (it != rv.end()) v = (int)(it - rv.begin());
+                    else {
+                        rs.push_back(std::to_wstring(s.fullscreen_w) + L" × " + std::to_wstring(s.fullscreen_h) + T(L"  (not on this screen)"));
+                        rv.push_back({s.fullscreen_w, s.fullscreen_h});
+                        v = (int)rv.size() - 1;
+                    }
+                }
+                const wchar_t* fssub = ex ? T(L"Your screen switches to this while you play")
+                                          : T(L"Borderless keeps your desktop's. Fullscreen can change it.");
+                if (dropdown(ID_FSRES, row(T(L"Screen resolution"), fssub, 240, ex), rs, v, ex)) {
+                    s.fullscreen_w = rv[v].first;
+                    s.fullscreen_h = rv[v].second;
+                    save();
+                }
             }
         }
         std::vector<std::wstring> asp = {L"4:3", L"16:9", T(L"Wide"), T(L"Stretch")};
@@ -1956,30 +2029,30 @@ static void page_settings() {
         static const int asp_mode[] = {ASPECT_4_3, ASPECT_16_9, ASPECT_WIDE, ASPECT_STRETCH};
         int av = 0;
         for (int i = 0; i < (int)asp.size(); i++) if (asp_mode[i] == settings_aspect(s)) av = i;
-        if (segmented(ID_ASPECT, row(2, T(L"Aspect"), T(asp_sub[av]), segmented_width(asp)), asp, av)) { s.aspect = asp_mode[av]; save(); }
+        if (segmented(ID_ASPECT, row(T(L"Aspect"), T(asp_sub[av]), segmented_width(asp)), asp, av)) { s.aspect = asp_mode[av]; save(); }
         std::vector<std::wstring> scl = {T(L"Sharp"), T(L"Smooth")};
         int bv = s.bilinear ? 1 : 0;
         if (segmented(ID_SCALING,
-                      row(3, T(L"Scaling"), T(L"How the picture gets blown up to fit the window (F5)"),
+                      row(T(L"Scaling"), T(L"How the picture gets blown up to fit the window (F5)"),
                           segmented_width(scl)),
                       scl, bv)) {
             s.bilinear = bv == 1;
             save();
         }
         if (toggle(ID_WIDESCREEN,
-                   row(4, T(L"Widescreen"),
+                   row(T(L"Widescreen"),
                        T(L"A wider 3D view (F4). The HUD stays in the corners; things can pop in at the edges."), 52),
                    s.widescreen))
             save();
 #ifdef __APPLE__ // always on (settings_vsync): shown switched on and locked, the ini value stays as it is
         bool vs_on = true;
-        toggle(ID_VSYNC, row(5, L"V-Sync", T(L"Always on: macOS shows every window at the monitor's rate"), 52, false), vs_on, false);
+        toggle(ID_VSYNC, row(L"V-Sync", T(L"Always on: macOS shows every window at the monitor's rate"), 52, false), vs_on, false);
 #else
-        if (toggle(ID_VSYNC, row(5, L"V-Sync", T(L"Waits for your monitor, so the picture never tears"), 52), s.vsync))
+        if (toggle(ID_VSYNC, row(L"V-Sync", T(L"Waits for your monitor, so the picture never tears"), 52), s.vsync))
             save();
 #endif
         if (toggle(ID_SHOWFPS,
-                   row(6, T(L"FPS counter"),
+                   row(T(L"FPS counter"),
                        T(L"Frames per second in the top left, next to the game's own rate (Shift+F10)"), 52),
                    s.show_fps))
             save();
@@ -1989,52 +2062,54 @@ static void page_settings() {
             int hv = 1;
             for (int i = 0; i < 4; i++) if (hud_pct[i] == s.hud_scale) hv = i;
             if (s.hud_scale != hud_pct[hv]) { hs.push_back(std::to_wstring(s.hud_scale) + L"%"); hv = 4; }
-            if (segmented(ID_HUDSCALE, row(7, T(L"HUD size"), T(L"Health, ammo and the map, each in its corner"),
+            if (segmented(ID_HUDSCALE, row(T(L"HUD size"), T(L"Health, ammo and the map, each in its corner"),
                                          segmented_width(hs)), hs, hv) && hv < 4) {
                 s.hud_scale = hud_pct[hv];
                 save();
             }
         }
-        { // the launcher's own: one layout, drawn larger (window_size.h)
+        if (!phone) { // the launcher's own: one layout, drawn larger (window_size.h)
             const std::vector<std::wstring> sizes = {T(L"Automatic"), T(L"Normal"), T(L"Large"), T(L"Larger")};
             int v = std::clamp(s.launcher_size, 0, 3);
             const wchar_t* const sub = v == LAUNCHER_SIZE_AUTO ? T(L"Bigger by itself when the launcher fills a large screen, as a TV")
                                      : v == LAUNCHER_SIZE_NORMAL ? T(L"The launcher's own size, as it has always been")
                                      : T(L"Bigger text and buttons, for a TV or a screen far away");
-            if (dropdown(ID_LAUNCHER_SIZE, row(8, T(L"Launcher size"), sub, 200), sizes, v)) {
+            if (dropdown(ID_LAUNCHER_SIZE, row(T(L"Launcher size"), sub, 200), sizes, v)) {
                 s.launcher_size = v;
                 save();
                 plat::size_changed();
             }
         }
 #ifndef _WIN32
-        {
+        if (!phone) {
 #ifdef __APPLE__ // macOS keeps F11 for itself
             const wchar_t* const sub = T(L"The launcher takes the whole screen");
 #else
             const wchar_t* const sub = T(L"The launcher takes the whole screen (F11)");
 #endif
             bool full = s.launcher_fullscreen;
-            if (toggle(ID_LAUNCHER_FULL, row(9, T(L"Launcher in full screen"), sub, 52), full)) app_fullscreen(full);
+            if (toggle(ID_LAUNCHER_FULL, row(T(L"Launcher in full screen"), sub, 52), full)) app_fullscreen(full);
         }
 #endif
         break;
     }
     case 2: {
-        Rc dr = row(0, T(L"Disc image"),
-                    g_settings.disc.empty() ? T(L"Not picked yet: only Story Mode needs it") : plat::from_ini_path(g_settings.disc), 128);
-        if (button_tonal(ID_DISC_ROW, {dr.x, dr.y + 4, dr.w, 40}, T(L"Choose"), ic::folder)) choose_disc();
+        if (!phone) {
+            Rc dr = row(T(L"Disc image"),
+                        g_settings.disc.empty() ? T(L"Not picked yet: only Story Mode needs it") : plat::from_ini_path(g_settings.disc), 128);
+            if (button_tonal(ID_DISC_ROW, {dr.x, dr.y + 4, dr.w, 40}, T(L"Choose"), ic::folder)) choose_disc();
+        }
         { // the launcher's too
             static const std::vector<std::wstring> langs = {L"English", L"Italiano", L"Espa\u00F1ol"};
             int v = std::clamp(s.language, 0, 2);
-            if (dropdown(ID_LANGUAGE, row(1, T(L"Language"), T(L"The one of the game and of the launcher"), 200), langs, v)) {
+            if (dropdown(ID_LANGUAGE, row(T(L"Language"), T(L"The one of the game and of the launcher"), 200), langs, v)) {
                 s.language = v;
                 save();
                 use_language();
             }
         }
         // Story Mode's CPU speed (cpu_cycles_per_instruction) and smooth sound are set in the ini only
-        Rc vr = row(2, T(L"Volume"), T(L"Music, voices and effects. 100% is how the game shipped."), 280);
+        Rc vr = row(T(L"Volume"), T(L"Music, voices and effects. 100% is how the game shipped."), 280);
         int vol = s.volume;
         Rc track = {vr.x + 10, vr.y, vr.w - 70, vr.h};
         if (slider(ID_VOLUME, track, vol, 0, 200)) { s.volume = vol; request_frame(); }
@@ -2048,29 +2123,33 @@ static void page_settings() {
             const std::vector<std::wstring> loud = {T(L"Silent"), T(L"Quiet"), T(L"Normal"), T(L"Loud")};
             int v = 0;
             for (int i = 0; i < 4; i++) if (s.launcher_sounds >= kLoud[i]) v = i;
-            if (segmented(ID_LAUNCHER_SOUNDS, row(3, T(L"Launcher sounds"), T(L"A short sound when you move, choose and go back in the launcher"),
+            if (segmented(ID_LAUNCHER_SOUNDS, row(T(L"Launcher sounds"), T(L"A short sound when you move, choose and go back in the launcher"),
                                                   segmented_width(loud)), loud, v)) {
                 s.launcher_sounds = kLoud[v];
                 save();
             }
         }
-        if (toggle(ID_UPDATE_AUTO,
-                   row(4, T(L"Check for updates"), T(L"Has a look on GitHub for a new version when the launcher opens"), 52),
+        if (phone && music_can()) { // a computer has it in the title bar
+            const Rc mr = row(T(L"Launcher music"), T(L"The song of the launcher. It stops while you play"), 196);
+            music_controls({mr.x, mr.y + (mr.h - 36) / 2, mr.w, 36});
+        }
+        if (!phone && toggle(ID_UPDATE_AUTO,
+                   row(T(L"Check for updates"), T(L"Has a look on GitHub for a new version when the launcher opens"), 52),
                    s.check_updates))
             save();
-        if (toggle(ID_DISCORD,
-                   row(5, T(L"Discord status"),
+        if (!phone && toggle(ID_DISCORD,
+                   row(T(L"Discord status"),
                        T(L"Shows your Discord friends what you're playing, from when the launcher opens"), 52),
                    s.discord))
             save();
         if (toggle(ID_ONLINE_CHAT,
-                   row(6, T(L"Chat in battle"),
+                   row(T(L"Chat in battle"),
                        T(L"Online: read what the others write, and answer without leaving the battle"), 52),
                    s.online_chat))
             save();
         const std::wstring read = T(L"Read the last one");
         const float read_width = text_width(read, F_LABEL) + 32;
-        const Rc rr = row(7, T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
+        const Rc rr = row(T(L"Problem reports"), T(L"Tells us when the game crashes, freezes or runs slowly. Never who you are"), read_width + 12 + 52);
         if (button_text(ID_REPORTS_READ, {rr.x, rr.y + 4, read_width, 40}, read)) last_report_open(problem_reports::last(), problem_reports::last_is_sent());
         bool reports = s.problem_reports == REPORTS_YES;
         if (toggle(ID_REPORTS, {rr.r() - 52, rr.y, 52, rr.h}, reports)) {
@@ -2081,40 +2160,48 @@ static void page_settings() {
         break;
     }
     case 3: {
-        std::vector<std::wstring> icons = {T(L"Auto"), L"PlayStation", L"Xbox", T(L"Keyboard")};
+        if (phone) {
+            const std::vector<std::wstring> when = {T(L"Auto"), T(L"Always"), T(L"Never")};
+            static const wchar_t* does[] = {N_(L"Shown until you connect a controller, then out of the way"),
+                                            N_(L"On the screen also with a controller connected"), N_(L"Never on the screen: you need a controller to play")};
+            if (segmented(ID_TOUCH_CONTROLS, row(T(L"On-screen controls"), T(does[s.touch_controls]), segmented_width(when)), when, s.touch_controls)) save();
+        }
+        std::vector<std::wstring> icons = {T(L"Auto"), L"PlayStation", L"Xbox"};
+        if (!phone) icons.push_back(T(L"Keyboard"));
         if (segmented(ID_ICONS,
-                      row(0, T(L"Button prompts"), T(L"Auto goes with whatever you touched last"), segmented_width(icons)),
+                      row(T(L"Button prompts"), T(L"Auto goes with whatever you touched last"), segmented_width(icons)),
                       icons, s.button_icons))
             save();
-        if (toggle(ID_VIBRATION, row(1, T(L"Vibration"), T(L"Rumble in your controller"), 52), s.vibration)) save();
+        if (toggle(ID_VIBRATION, row(T(L"Vibration"), T(L"Rumble in your controller"), 52), s.vibration)) save();
         if (toggle(ID_ANALOG,
-                   row(2, T(L"Analog stick"), T(L"Walk any way you like with the left stick (off: 8 directions)"), 52),
+                   row(T(L"Analog stick"), T(L"Walk any way you like with the left stick (off: 8 directions)"), 52),
                    s.analog_stick))
             save();
-        if (toggle(ID_MOUSE_AIM, row(3, T(L"Mouse aim"), T(L"In a battle your buddy looks where the mouse points, whichever way he walks"), 52),
+        if (!phone && toggle(ID_MOUSE_AIM, row(T(L"Mouse aim"), T(L"In a battle your buddy looks where the mouse points, whichever way he walks"), 52),
                    s.mouse_aim))
             save();
-        if (toggle(ID_AIM_ASSIST, row(4, T(L"Aim assist"), T(L"Your buddy finds a target by himself (off: he fires straight where he looks)"), 52),
+        if (toggle(ID_AIM_ASSIST, row(T(L"Aim assist"), T(L"Your buddy finds a target by himself (off: he fires straight where he looks)"), 52),
                    s.aim_assist))
             save();
-        if (toggle(ID_MOVE_TO_AIM,
-                   row(5, T(L"Move towards aim"), T(L"With mouse aim: up walks to the pointer, left and right sidestep"), 52), s.move_to_aim))
+        if (!phone && toggle(ID_MOVE_TO_AIM,
+                   row(T(L"Move towards aim"), T(L"With mouse aim: up walks to the pointer, left and right sidestep"), 52), s.move_to_aim))
             save();
         std::vector<std::wstring> distances;
         for (int percent = VIEW_NEAREST; percent <= VIEW_FARTHEST; percent += VIEW_STEP) distances.push_back(std::to_wstring(percent) + L"%");
-        const auto distance_row = [&](int id, int n, const wchar_t* name, const wchar_t* about, int& percent) {
+        const auto distance_row = [&](int id, const wchar_t* name, const wchar_t* about, int& percent) {
             int v = (percent - VIEW_NEAREST) / VIEW_STEP;
-            if (!segmented(id, row(n, name, about, segmented_width(distances)), distances, v)) return;
+            if (!segmented(id, row(name, about, segmented_width(distances)), distances, v)) return;
             percent = VIEW_NEAREST + v * VIEW_STEP;
             save();
         };
-        distance_row(ID_VIEW_DISTANCE, 6, T(L"View distance"), T(L"More of the battlefield, smaller. In a battle: Ctrl + wheel"), s.view_distance);
-        distance_row(ID_VIEW_DISTANCE_LARGE, 7, T(L"On large maps"), T(L"The view distance on maps larger than 64 x 64"), s.view_distance_large);
+        distance_row(ID_VIEW_DISTANCE, T(L"View distance"), T(L"More of the battlefield, smaller. In a battle: Ctrl + wheel"), s.view_distance);
+        distance_row(ID_VIEW_DISTANCE_LARGE, T(L"On large maps"), T(L"The view distance on maps larger than 64 x 64"), s.view_distance_large);
         break;
     }
     case 4: tab_buttons(); break;
     case TAB_STORY: tab_story(); break;
     }
+    if (phone) pop_clip();
 }
 
 // a note's height in a list cw wide (the room left of its scroll bar)
@@ -2283,8 +2370,13 @@ static void others_banner(const std::wstring& note, Rc r) {
 
 // the waiting room of the game started in the background: the game sends its state (launcher_link.cpp), the page
 // draws it and sends START and LEAVE back; the launcher hides once the match begins and shows when the game ends
-static int s_room_tab; // the host's board: 0 the battle, 1 the match's rules
+// what the room's board shows. On a computer the chat (offline: who plays and what the crates make) has a board of its own
+// beside it; on a phone it is one more page of this one
+enum RoomTab { ROOM_BATTLE, ROOM_RULES, ROOM_CHAT, ROOM_PLAYERS };
+static int s_room_tab;
+static bool s_chat_unread;       // a line came while the chat was not in sight
 static int s_advice_closed; // the advice on the referee (RoomView::Advice) that the host closed in this room
+static int s_advice_told;   // the one that made the chat's page say it has news: on a phone it is there
 static std::string s_rules_sent; // the "rules ..." line the game has, as s_pick_sent
 static unsigned long long s_rules_at;
 
@@ -2296,8 +2388,9 @@ static void room_ended() {
     s_pick_sent.clear(); // a new room's game hears the choice again (the choice itself stays)
     s_rules_sent.clear();
     s_room = false;
-    s_room_tab = 0;
-    s_advice_closed = RoomView::ADVICE_NONE;
+    s_room_tab = ROOM_BATTLE;
+    s_chat_unread = false;
+    s_advice_closed = s_advice_told = RoomView::ADVICE_NONE;
     s_rv = RoomView();
     room_link_close();
     battles_known(); // an online room's were its host's
@@ -2316,15 +2409,20 @@ static std::string s_pass_sent;
 static void solo_tick();
 static void told_follow(const RoomView& v);
 static void battle_map_follow(const RoomView& v);
+static bool chat_news() {
+    if (!room_chat_new()) return false;
+    s_chat_unread = frame::phone() && s_room_tab != ROOM_CHAT;
+    return true;
+}
 static void room_tick() {
     if (!s_room) return;
     online_tick();
     if (!room_link_poll(s_rv)) {
         if (room_silent()) plat::redraw();
-        if (room_chat_new()) plat::redraw(); // a chat line came on its own
+        if (chat_news()) plat::redraw(); // a chat line came on its own
         return;
     }
-    room_chat_new();
+    chat_news();
     told_follow(s_rv);
     if (s_rv.solo) solo_tick();
     else { // who plays here, for the match server; again now and then, a line may be lost
@@ -2598,7 +2696,7 @@ static void picker_draw() {
     using namespace ui;
     if (!s_picker) return;
     look::scrim();
-    const Rc p = {kNavW + 24, 56, W - kNavW - 48, H - 56 - 24};
+    const Rc p = frame::over();
     look::board(p, 20);
     text(T(L"Choose a map"), {p.x + 28, p.y + 20, p.w - 120, 36}, F_TITLE_LARGE, col::on_surface);
     if (icon_button(ID_PICK_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape) { s_picker = false; request_frame(); return; }
@@ -3212,7 +3310,7 @@ static void set_draw() {
     using namespace ui;
     if (!s_set_open) return;
     look::scrim();
-    const Rc p = {kNavW + 24, 56, W - kNavW - 48, H - 56 - 24};
+    const Rc p = frame::over();
     look::board(p, 20);
     if (s_set_slot >= 0) { set_toy_draw(p); return; }
     text(s_set_edit.file.empty() ? T(L"New set") : T(L"Change the set"), {p.x + 28, p.y + 14, 300, 32}, F_TITLE_LARGE, col::on_surface);
@@ -3281,7 +3379,7 @@ static void toys_draw() {
     using namespace ui;
     if (!s_toys_open || s_set_open) return;
     look::scrim();
-    const Rc p = {kNavW + 24, 56, W - kNavW - 48, H - 56 - 24};
+    const Rc p = frame::over();
     look::board(p, 20);
     text(T(L"Choose the toys"), {p.x + 28, p.y + 16, 300, 32}, F_TITLE_LARGE, col::on_surface);
     if (icon_button(ID_TOYS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !room_battles().have) { s_toys_open = false; request_frame(); return; }
@@ -3394,10 +3492,10 @@ static void stars_draw() {
     const RoomView& v = s_rv;
     const std::vector<StarTeam> teams = star_teams(v);
     const bool pick = room_picks(v) && room_live(v);
-    const float top = 48, bottom = 12;   // the title bar's buttons stay in reach
-    const float all = std::min(168 + 58.0f * teams.size() + 68, H - top - bottom), rh = std::min(58.0f, (all - 138 - 68) / teams.size()), ph = all, pw = std::min(W - kNavW - 48, 780.0f);
+    const float top = frame::phone() ? 12 : 48, bottom = 12;   // the title bar's buttons stay in reach
+    const float all = std::min(168 + 58.0f * teams.size() + 68, H - top - bottom), least = frame::phone() ? 46.0f : 0.0f, rh = std::clamp((all - 138 - 68) / teams.size(), least, 58.0f), ph = all, pw = std::min(W - frame::menu_w() - 48, 780.0f);
     look::scrim();
-    const Rc p = {kNavW + (W - kNavW - pw) / 2, std::max(top, (H - ph) / 2), pw, ph};
+    const Rc p = {frame::menu_w() + (W - frame::menu_w() - pw) / 2, std::max(top, (H - ph) / 2), pw, ph};
     look::board(p, 20);
     text(T(L"Strength stars"), {p.x + 28, p.y + 16, pw - 110, 32}, F_TITLE_LARGE, col::on_surface);
     if (icon_button(ID_STARS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !room_shows() || v.playing) { s_stars_open = false; request_frame(); return; }
@@ -3407,7 +3505,11 @@ static void stars_draw() {
     const float star = std::min(34.0f, rh - 12), sx = p.x + 250, dx = sx + 6 * (34 + 4) + 22;   // many teams: lower rows, smaller stars
     text(T(L"Stars"), {sx, p.y + 114, 200, 18}, F_LABEL_SMALL, col::on_surface_variant);
     text(T(L"Damage its buddies take"), {dx, p.y + 114, p.r() - dx - 20, 18}, F_LABEL_SMALL, col::on_surface_variant);
-    float y = p.y + 138;
+    static float scroll; // on a phone the lines keep a finger's height
+    const Rc lines = {p.x + 12, p.y + 136, pw - 24, ph - 138 - 66};
+    scroll_area(lines, rh * (float)teams.size(), scroll);
+    push_clip(lines);
+    float y = p.y + 138 - scroll;
     for (const StarTeam& t : teams) {
         const Rc row = {p.x + 20, y, pw - 40, rh - 8};
         y += rh;
@@ -3440,6 +3542,7 @@ static void stars_draw() {
         }
         text(std::to_wstring(k_part[show]) + L"%", {row.r() - 56, row.y, 46, row.h}, F_LABEL, col::on_surface, A_RIGHT);
     }
+    pop_clip();
     // the same in shots: a grenade does 20, an Infuntry has 80
     text(T(L"To knock out an Infuntry: 4 grenades with no stars, 8 with one, 14 with two, 27 with five. Every hit takes at least one point."),
          {p.x + 28, p.b() - 62, pw - 56 - (pick ? 280 : 130), 44}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
@@ -3625,18 +3728,21 @@ static bool battle_map(Rc r, int map, const std::wstring& name, const Places& at
         if (pick) icon(ic::chevron, {r.r() - 30, r.y, 20, r.h}, col::on_surface);
     } else {
         const Rc low = {r.x + 2, r.b() - 46, r.w - 4, 44};
+        const bool narrow = r.w < 340; // the name has a line of its own, over the rest
+        const float over = narrow ? 52 : 20;
         if (!map_banner(r, map, 12)) { // not drawn yet: the game makes them the first time
             fill(r, kInk, 12);
             fill(r.inset(2, 2), col::surface_low, 10);
-            icon(ic::map, {r.x, r.y, r.w, r.h - 46}, col::on_surface_variant, F_ICON_LARGE);
+            icon(ic::map, {r.x, r.y, r.w, r.h - 26 - over}, col::on_surface_variant, F_ICON_LARGE);
         }
-        push_clip(low);
-        fill({low.x, low.y - 20, low.w, low.h + 20}, 0xCC0B1230, 10);
+        push_clip({low.x, low.y + 20 - over, low.w, low.h + over - 20});
+        fill({low.x, low.y - over, low.w, low.h + over}, 0xCC0B1230, 10);
         pop_clip();
         const std::wstring who = by.empty() ? L"" : TF(L"{0} picks", {by});
         const float w = low.w - (pick ? 150 : by.empty() ? 28 : std::min(text_width(who, F_LABEL_SMALL), 130.0f) + 40), bw = at.bases ? text_width(bases, F_LABEL) + 22 : 0;
-        const float nw = std::min(text_width(name, F_TITLE_LARGE) + 2, w - bw - 10);
-        text(name, {low.x + 14, low.y, nw, low.h}, F_TITLE_LARGE, 0xFFFFFFFF);
+        const float nw = narrow ? -10 : std::min(text_width(name, F_TITLE_LARGE) + 2, w - bw - 10);
+        if (narrow) text(name, {low.x + 14, low.y - 30, low.w - 24, 34}, F_TITLE, 0xFFFFFFFF);
+        else text(name, {low.x + 14, low.y, nw, low.h}, F_TITLE_LARGE, 0xFFFFFFFF);
         if (at.bases) {
             const Rc b = {low.x + 14 + nw + 10, low.y + 10, bw, 24};
             fill(b, at.too_many() ? 0xFFFFD9D2 : 0x33FFFFFF, 8);
@@ -3735,9 +3841,15 @@ static void battle_section(Rc r, const RoomView& v) {
     const bool low = r.h < 4 * (kTileH + kTileGap) + 104; // little room: lower tiles, closer together
     const float th = low ? 39 : kTileH, gap = low ? 5 : kTileGap, rows = 4 * (th + gap) - gap;
     const float mh = std::min(r.h - rows - gap, r.w * 0.75f);
-    const Rc map = {r.x, r.y, r.w, mh};
+    Rc map = {r.x, r.y, r.w, mh}, tiles = {r.x, map.b() + gap, half, th};   // tiles: the first
+    float pitch = th + gap;
+    if (frame::phone()) { // low and wide: the map at the left, as tall as the tiles beside it
+        pitch = std::min(r.h + kTileGap, 250.0f) / 4;
+        map = {r.x, r.y, std::min((4 * pitch - kTileGap) * 4 / 3, r.w * 0.38f), 4 * pitch - kTileGap};
+        tiles = {map.r() + 12, r.y, (r.r() - map.r() - 12 - kTileGap) / 2, pitch - kTileGap};
+    }
     const auto at = [&](int col, int row, bool wide = false) {
-        return Rc{r.x + (half + kTileGap) * col, map.b() + gap + (th + gap) * row, wide ? r.w : half, th};
+        return Rc{tiles.x + (tiles.w + kTileGap) * col, tiles.y + pitch * row, wide ? 2 * tiles.w + kTileGap : tiles.w, tiles.h};
     };
     const auto wait = [&](const std::wstring& s) {
         fill({r.x, r.y, r.w, r.h}, col::surface_low, 12);
@@ -3902,8 +4014,8 @@ static void chat_section(Rc r, const RoomView& v) {
     if (button_tonal(ID_ONL_SEND, {in.r() + 8, in.y, 44, ih}, L"", ic::send, !s_chat.empty() && chat_live(v))) chat_send();
 }
 
-// Offline, beside the battle: the players on this PC, and what the crates make with the toys picked
-static void solo_section(Rc r, const RoomView& v) {
+// Offline: how many play on this PC. Returns where the line under it is
+static float players_part(Rc r, const RoomView& v) {
     using namespace ui;
     const int most = std::min(1 + v.pads, 4);
     section_head({r.x, r.y, r.w, 24}, ic::players, T(L"Players on this PC"));
@@ -3923,9 +4035,13 @@ static void solo_section(Rc r, const RoomView& v) {
     }
     const std::wstring hint = most == 4 ? T(L"Split screen, one view each.") : most > 1 ? T(L"One more controller, one more player.") : T(L"Plug in a controller to play with a friend.");
     text(hint, {r.x, y, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
-    y += 34;
-    section_head({r.x, y, r.w, 24}, ic::crate, T(L"In the crates"));
-    y += 32;
+    return y;
+}
+// what the crates make with the toys picked
+static void crates_part(Rc r) {
+    using namespace ui;
+    section_head({r.x, r.y, r.w, 24}, ic::crate, T(L"In the crates"));
+    float y = r.y + 32;
     const BattleCatalog& c = room_battles();
     const std::vector<int>& toys = toys_of(toys_picked(), s_pick.map);
     if (!c.have || toys.empty()) return;
@@ -4132,6 +4248,7 @@ static void counts_row(Rc r, const RoomView& v, const Places& at) {
     fill({x, r.y + 4, 2, r.h - 8}, col::outline_variant);
     x += 14;
     for (const Count& c : seat_counts(v, at)) {
+        if (x + 24 + text_width(c.words, F_LABEL_SMALL) > r.r()) break;
         icon(c.glyph, {x, r.y, 20, r.h}, c.ink);
         text(c.words, {x + 24, r.y, 260, r.h}, F_LABEL_SMALL, c.ink);
         x += 24 + text_width(c.words, F_LABEL_SMALL) + 18;
@@ -4145,7 +4262,7 @@ static void seats_board(Rc r, const RoomView& v) {
     const Rc row = {r.x + 12, r.y + 9, r.w - 24, 62};
     look::board(r);
     seats_strip(row, room_seats(v, at), v.solo ? 0xFF12330A : 0xFFFFFFFF);
-    counts_row({row.x + 2, row.b() + 3, row.w - 4, 24}, v, at);
+    if (!frame::phone()) counts_row({row.x + 2, row.b() + 3, row.w - 4, 24}, v, at); // there beside the room's tabs
 }
 
 // the battle and the rules for the room as it is now (someone may just have come), said again whatever was said before
@@ -4295,7 +4412,7 @@ static void kicked_draw() {
 // drive may only be unplugged
 static bool disc_question_shows() { return disc_question_is_open() && !s_dlg && !s_game && !s_room; }
 static void disc_question_ask() {
-    if (g_settings.disc_asked) return;
+    if (g_settings.disc_asked || frame::phone()) return;
     disc_question_open(s_disc.state == 1, s_disc.state == 0 ? L"" : s_disc.title + L": " + s_disc.detail);
 }
 // May what goes wrong be reported? After the question of the CD, and only once
@@ -4376,11 +4493,15 @@ static void room_actions(float right, float y, const RoomView& v) {
     }
 }
 
-static void room_tabs(Rc r) {
+static void room_tabs(Rc r, const std::vector<RoomTab>& shown) {
     using namespace ui;
-    static const struct { const wchar_t* name; wchar_t glyph; } k_tabs[] = {{N_(L"Battle"), ic::battle}, {N_(L"Match rules"), ic::rules}};
-    for (int i = 0; i < 2; i++) {
-        const Rc t = {r.x + i * (r.w / 2 + 3), r.y, r.w / 2 - 3, r.h};
+    static const struct { const wchar_t* name; wchar_t glyph; } k_tabs[] = {
+        {N_(L"Battle"), ic::battle}, {N_(L"Match rules"), ic::rules}, {N_(L"Chat"), ic::chat}, {N_(L"Players"), ic::players}};
+    const float gap = 6, each = (r.w - gap * (float)(shown.size() - 1)) / (float)shown.size();
+    float left = r.x;
+    for (const RoomTab i : shown) {
+        const Rc t = {left, r.y, each, r.h};
+        left += each + gap;
         const bool sel = i == s_room_tab;
         fill(t, sel ? kInk : col::surface_low, 10);
         if (sel) fill(t.inset(2, 2), col::on, 8);
@@ -4390,9 +4511,39 @@ static void room_tabs(Rc r) {
         text(T(k_tabs[i].name), {x + 30, t.y, w, t.h}, F_BUTTON, col::on_surface);
         if (clicked(ID_ROOM_TAB + i, t)) s_room_tab = i;
         if (sel) continue;   // its tiles have the marks
+        if (i == ROOM_CHAT && s_chat_unread) circle(t.r() - 12, t.y + 12, 6, col::error);
+        if (i > ROOM_RULES) continue;
         const int first = i ? TOLD_RADAR : TOLD_MAP, end = i ? TOLD_COUNT : TOLD_RADAR;
         told_mark(t, (Told)(std::max_element(s_told_at + first, s_told_at + end) - s_told_at));
     }
+}
+
+// the chat, and over it, for who is alone in a Quick Match, why nobody comes (players on another version or disc)
+static void room_chat_page(Rc r, const RoomView& v) {
+    if (advice_shown(v)) {
+        const float h = advice_banner(r, v) + 8;
+        r = {r.x, r.y + h, r.w, r.h - h};
+    }
+    const std::wstring note = v.quick && !v.between && v.count <= 1 && (v.stage == 1 || v.stage == 4) ? others_note(online_list()) : L"";
+    if (!note.empty()) {
+        const float h = ui::text_height(note, F_BODY_SMALL, r.w - 60) + 20;
+        others_banner(note, {r.x, r.y, r.w, h});
+        r = {r.x, r.y + h + 8, r.w, r.h - h - 8};
+    }
+    chat_section(r, v);
+}
+// the battle or the rules in r. The page not shown still tells the game its choices
+static void room_battle_page(Rc r, const RoomView& v) {
+    const bool picks = room_picks(v), online = !v.solo;
+    if (online && s_room_tab == ROOM_RULES) rules_section({r.x, r.y + 6, r.w, r.h - 6}, v);
+    else if (s_room_tab == ROOM_BATTLE) {
+        battle_section(r, v);
+        if (online && picks) rules_send();
+        return;
+    } else if (online && picks) rules_send();
+    if (!picks) return;
+    pick_keep(v);
+    pick_send(v);
 }
 
 static void page_room() {
@@ -4407,58 +4558,59 @@ static void page_room() {
     }
     // what the room is; online, what everyone in here runs too: a friend who can't come in compares it with theirs
     look::use_ground();
-    const std::wstring kind = v.solo ? T(L"On this PC, no internet needed") : (v.quick ? T(L"Quick Match") : v.host ? T(L"Your room") : T(L"Waiting room")) + (L"  \u00B7  " + about_line(my_about()));
+    const bool phone = frame::phone();
+    const float ty = phone ? 2.0f : 42.0f, actions = 120 + (picks ? 180 : 0);   // the title's height, and the buttons beside it
+    const std::wstring kind = phone ? L"" : v.solo ? T(L"On this PC, no internet needed") : (v.quick ? T(L"Quick Match") : v.host ? T(L"Your room") : T(L"Waiting room")) + (L"  \u00B7  " + about_line(my_about()));
     text(kind, {cx, 22, W - winsize::kTitleButtons - cx, 20}, F_LABEL, col::on_surface_variant);
     const std::wstring title = v.solo ? T(L"Offline Battle") : room_goes_back(v) ? T(L"Back to the match") : v.quick ? T(L"Quick Match") : !code.empty() ? T(L"Room ") + code : room_no_server(v) ? T(L"Room without a code") : T(L"No code yet");
-    text(title, {cx, 42, cw - 120 - (picks ? 180 : 0), 44}, F_HEADLINE, col::on_surface);
-    text_fit(room_status(v), {cx, 82, cw - 12 - 112 - (picks ? 180 : 0), 24}, F_BODY, bad ? col::error : col::on_surface_variant);
+    text(title, {cx, ty, cw - actions, 44}, F_HEADLINE, col::on_surface);
+    text_fit(room_status(v), {cx, ty + 40, cw - actions - 4, 24}, phone ? F_BODY_SMALL : F_BODY, bad ? col::error : col::on_surface_variant);
     look::use_board();
-    if (!v.solo && !v.quick && !code.empty() && button_tonal(ID_ONL_COPY, {cx + text_width(title, F_HEADLINE) + 16, 47, 122, 36}, T(L"Copy code"), ic::copy) &&
+    if (!v.solo && !v.quick && !code.empty() && button_tonal(ID_ONL_COPY, {cx + text_width(title, F_HEADLINE) + 16, ty + 5, 122, 36}, T(L"Copy code"), ic::copy) &&
         plat::copy_text(v.code)) snack(T(L"Code copied. Send it to your friends."));
-    room_actions(cx + cw, 44, v);
+    room_actions(cx + cw, phone ? 8.0f : 44.0f, v);
     if (room_goes_back(v)) return;
 
-    const Rc strip = {cx, 164, cw, 108};
+    const Rc strip = {cx, phone ? 119.0f : 164.0f, cw, phone ? 84.0f : 108.0f};
     seats_board(strip, v);
-
-    const float gap = 12, side = std::max(284.0f, cw * 0.39f), top = strip.b() + gap, h = std::min(H - kFooterH - 16 - top, 660.0f);
-    const Rc left = {cx, top, cw - side - gap, h}, right = {left.r() + gap, top, side, h};
+    const float gap = phone ? 10 : 12, side = phone ? 0 : std::max(284.0f, cw * 0.39f), top = strip.b() + gap, h = std::min(H - frame::foot_h() - 16 - top, 660.0f);
+    const Rc left = {cx, top, side ? cw - side - gap : cw, h}, right = {left.r() + gap, top, side, h};
     look::board(left);
     const Rc in = {left.x + 16, left.y + 12, left.w - 32, left.h - 12 - 18};
-    const bool tabs = !v.solo;
-    if (tabs) room_tabs({in.x, in.y, in.w, 36});
-    else section_head({in.x, in.y, in.w, 24}, ic::battle, T(L"Battle"));
-    const float down = tabs ? 46.0f : 32.0f;
-    const Rc body = {in.x, in.y + down, in.w, in.h - down};
-    const bool rules = tabs && s_room_tab == 1;
-    if (rules) { // the page not shown still tells the game its choices
-        rules_section({body.x, body.y + 6, body.w, body.h - 6}, v);
-        if (picks) {
-            pick_keep(v);
-            pick_send(v);
+    if (phone) {
+        const std::vector<RoomTab> tabs = v.solo ? std::vector<RoomTab>{ROOM_BATTLE, ROOM_PLAYERS} : std::vector<RoomTab>{ROOM_BATTLE, ROOM_RULES, ROOM_CHAT};
+        if (std::find(tabs.begin(), tabs.end(), s_room_tab) == tabs.end()) s_room_tab = ROOM_BATTLE;
+        if (advice_shown(v) && s_advice_told != v.advice[0]) {
+            s_advice_told = v.advice[0];
+            s_chat_unread = true;
         }
-    } else {
-        battle_section(body, v);
-        if (tabs && picks) rules_send();
+        const Rc row = {in.x, in.y, 150 * (float)tabs.size(), 38};
+        room_tabs(row, tabs);
+        counts_row({row.r() + 18, in.y, in.r() - row.r() - 18, row.h}, v, places(v));
+        const Rc body = {in.x, in.y + 46, in.w, in.h - 46};
+        room_battle_page(body, v);
+        if (s_room_tab == ROOM_CHAT) { room_chat_page(body, v); s_chat_unread = false; }
+        if (s_room_tab == ROOM_PLAYERS) {
+            const float half = (body.w - 28) / 2;
+            players_part({body.x, body.y, half, body.h}, v);
+            crates_part({body.x + half + 28, body.y, half, body.h});
+        }
+        return;
     }
+    if (v.solo) section_head({in.x, in.y, in.w, 24}, ic::battle, T(L"Battle"));
+    else room_tabs({in.x, in.y, in.w, 36}, {ROOM_BATTLE, ROOM_RULES});
+    const float down = v.solo ? 32.0f : 46.0f;
+    room_battle_page({in.x, in.y + down, in.w, in.h - down}, v);
     look::board(right);
     const Rc rin = {right.x + 14, right.y + 12, right.w - 28, right.h - 12 - 18};
-    if (v.solo) { solo_section(rin, v); return; }
-    const bool advice = advice_shown(v);
-    float from = rin.y;
-    if (!advice || rin.h > 340) { // in a low window the advice takes the title's place
-        section_head({rin.x, rin.y, rin.w, 24}, ic::chat, T(L"Chat"));
-        from += 32;
+    if (v.solo) {
+        const float y = players_part(rin, v) + 34;
+        crates_part({rin.x, y, rin.w, rin.b() - y});
+        return;
     }
-    if (advice) from += advice_banner({rin.x, from, rin.w, 0}, v) + 8;
-    // alone in a Quick Match: why nobody comes (players on another version or disc)
-    const std::wstring note = v.quick && !v.between && v.count <= 1 && (v.stage == 1 || v.stage == 4) ? others_note(online_list()) : L"";
-    if (!note.empty()) {
-        const float nh = text_height(note, F_BODY_SMALL, rin.w - 60) + 20;
-        others_banner(note, {rin.x, from, rin.w, nh});
-        from += nh + 8;
-    }
-    chat_section({rin.x, from, rin.w, rin.b() - from}, v);
+    const float head = advice_shown(v) && rin.h <= 340 ? 0.0f : 32.0f; // in a low window the advice takes the title's place
+    if (head > 0) section_head({rin.x, rin.y, rin.w, 24}, ic::chat, T(L"Chat"));
+    room_chat_page({rin.x, rin.y + head, rin.w, rin.h - head}, v);
 }
 
 void app_char(wchar_t c) {   // for the text field typed in (ui.h), which knows what it takes
@@ -4589,10 +4741,12 @@ static void page_online() {
     if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
     const std::wstring cannot = graphics_notice_line();
     page_header(T(L"Online"), cannot.empty() ? T(L"Up to four players over the internet, up to six on custom maps with enough bases.") : cannot.c_str());
+    phone_logo();
 
-    online_ways(cx - 8, cw + 16, 122, ready && server);
+    online_ways(cx - 8, cw + 16, frame::top(), ready && server);
     // the server's listed rooms
-    Rc lc = {cx - 8, 284, cw + 16, H - kFooterH - 284 - 16};
+    const float under = frame::top() + 162;
+    Rc lc = {cx - 8, under, cw + 16, H - frame::foot_h() - under - 16};
     look::board(lc);
     section_head({lc.x + 16, lc.y + 12, 160, 24}, ic::globe, T(L"Open rooms"));
     const Rc show = {lc.x + 184, lc.y + 9, lc.w - 184 - 16, 30};
@@ -5543,23 +5697,19 @@ static void map_remove(const std::wstring file, const std::wstring name) { // co
     maps_scan();
     snack(gone ? TF(L"Removed {0}", {name}) : TF(L"Couldn't remove {0}", {name}));
 }
-static void page_maps() {
+// The ways to make a map, all in the level editor: by hand on the left, and on the right those that make it whole, as its Generate
+// section. The editor is a computer's: a phone plays the maps, and gets them from a file or from the Community
+static bool can_make() { return !frame::phone(); }
+static void maps_make(Rc r, bool can_edit) {
     using namespace ui;
-    page_header(T(L"Maps"), T(L"Make your own maps, and play them alone or online."));
-    const float x = content_x(), w = content_w();
-    if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
-    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
-    const bool can_edit = !s_game && !busy;
-    const bool can_play = !s_game;
-    // the ways to make one, all in the level editor: by hand on the left, and on the right those that make it whole, as its Generate section
-    const Rc make = {x, 122, w, 212};
-    look::board(make);
-    section_head({x + 16, 134, 200, 24}, ic::edit, T(L"Make a map"));
-    text(T(L"In the level editor, which opens in your browser"), {x + 200, 134, w - 216, 24}, F_BODY_SMALL, col::on_surface_variant, A_RIGHT);
+    const float x = r.x, y = r.y, w = r.w;
+    look::board(r);
+    section_head({x + 16, y + 12, 200, 24}, ic::edit, T(L"Make a map"));
+    text(T(L"In the level editor, which opens in your browser"), {x + 200, y + 12, w - 216, 24}, F_BODY_SMALL, col::on_surface_variant, A_RIGHT);
     const float half = (w - 32 - 16) / 2;
-    const auto place = [&](int col, int row) { return Rc{x + 16 + (float)col * (half + 16), 184 + (float)row * 70, half, 62}; };
-    text(T(L"By hand"), {place(0, 0).x + 2, 162, half, 18}, F_LABEL, col::on_surface_variant);
-    text(T(L"Generated for you"), {place(1, 0).x + 2, 162, half, 18}, F_LABEL, col::on_surface_variant);
+    const auto place = [&](int col, int row) { return Rc{x + 16 + (float)col * (half + 16), y + 62 + (float)row * 70, half, 62}; };
+    text(T(L"By hand"), {place(0, 0).x + 2, y + 40, half, 18}, F_LABEL, col::on_surface_variant);
+    text(T(L"Generated for you"), {place(1, 0).x + 2, y + 40, half, 18}, F_LABEL, col::on_surface_variant);
     if (map_card(ID_ED_NEW, place(0, 0), T(L"From a game map"), T(L"Pick one of the game's and change it."), "maps", can_edit)) {
         std::vector<int> maps;
         for (const auto& n : kMapNames) if (n.map <= 45) maps.push_back(n.map);
@@ -5569,8 +5719,22 @@ static void page_maps() {
     if (map_card(ID_ED_EMPTY, place(0, 1), T(L"From scratch"), T(L"Flat ground and four bases."), "empty", can_edit)) ed_new_empty();
     if (map_card(ID_ED_RANDOM, place(1, 0), T(L"Random"), T(L"Calm or crazy, from a seed. No AI, free."), "random", can_edit)) ed_new_random();
     if (map_card(ID_ED_AI, place(1, 1), T(L"With AI"), T(L"In your words. Needs an AI app or a key."), "ai", can_edit)) ed_new_ai();
-    float y = 346; // under the board
-    if (editor_strip({x, y, w, 56})) y += 66;
+}
+static void page_maps() {
+    using namespace ui;
+    page_header(T(L"Maps"), can_make() ? T(L"Make your own maps, and play them alone or online.") : T(L"Your maps, to play alone or online."));
+    phone_logo();
+    const float x = content_x(), w = content_w();
+    if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
+    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
+    const bool can_edit = !s_game && !busy;
+    const bool can_play = !s_game;
+    float y = frame::top();
+    if (can_make()) {
+        maps_make({x, y, w, 212}, can_edit);
+        y += 224;
+        if (editor_strip({x, y, w, 56})) y += 66;
+    }
     look::use_ground();
     const float order_w = maps_order_width();
     std::vector<int> shown[2]; // where each is in s_maps
@@ -5596,18 +5760,19 @@ static void page_maps() {
     if (add_width(add) + 6 + 40 > room) add = T(L"Add a file");
     const float aw = add_width(add);
     if (button_tonal(ID_MAPS_ADD, {x + w - aw, y - 1, aw, 38}, add, ic::add_file)) plat::choose_map();
-    if (aw + 6 + fw <= room ? button_text(ID_MAPS_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)
+    if (frame::phone()) {} // no folders to look into
+    else if (aw + 6 + fw <= room ? button_text(ID_MAPS_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)
                             : icon_button(ID_MAPS_FOLDER, {x + w - aw - 6 - 40, y - 2, 40, 40}, ic::folder)) {
         plat::make_dirs(maps_dir());
         plat::open_folder(maps_dir());
     }
     y += 46;
-    const Rc view = {x, y, w, H - kFooterH - y - 16};
+    const Rc view = {x, y, w, H - frame::foot_h() - y - 16};
     if (list.empty()) {
         const Rc r = {x, y, w, s_maps_show ? 146.0f : 94.0f};
         look::board(r);
         text(s_maps_show ? T(L"Nothing downloaded yet") : T(L"No maps yet"), {r.x, r.y + 18, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
-        text(s_maps_show ? T(L"Maps from the Community, and from the rooms you play in, show here.") : T(L"Make one above, or drop a .tbmap file here."), {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
+        text(s_maps_show ? T(L"Maps from the Community, and from the rooms you play in, show here.") : can_make() ? T(L"Make one above, or drop a .tbmap file here.") : T(L"Add one from a .tbmap file, or get some from the Community."), {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
         if (s_maps_show && button_tonal(ID_MAPS, {r.x + r.w / 2 - 110, r.y + 82, 220, 40}, T(L"See the Community"), ic::globe)) community_go("");
         return;
     }
@@ -5638,7 +5803,7 @@ static void page_maps() {
             if (m.ok) {
                 if (button_tonal(ID_MAPS_ROW + 4 * (int)i + 2, place(104), T(L"Play"), ic::play, can_play)) act = PLAY;
                 if (share && button_text(ID_MAPS_SHARE + (int)i, place(98), T(L"Share"), ic::upload)) act = SHARE;
-                if (button_text(ID_MAPS_ROW + 4 * (int)i + 3, place(open ? 98.0f : 88.0f), open ? T(L"Open") : T(L"Edit"), ic::edit, open || can_edit)) act = EDIT;
+                if (can_make() && button_text(ID_MAPS_ROW + 4 * (int)i + 3, place(open ? 98.0f : 88.0f), open ? T(L"Open") : T(L"Edit"), ic::edit, open || can_edit)) act = EDIT;
             }
         }
         // its pictures: its cover with its map from above in a corner, or the one it has
@@ -5678,7 +5843,7 @@ static void weapons_list(Rc view, bool can_edit) {
         const Rc r = {view.x, view.y, view.w, 94};
         look::board(r);
         text(T(L"No weapons yet"), {r.x, r.y + 18, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
-        text(T(L"Make one in the workshop, or drop a .tbweapons file here."), {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
+        text(can_make() ? T(L"Make one in the workshop, or drop a .tbweapons file here.") : T(L"Add one from a .tbweapons file: they are made in the workshop, on a computer."), {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
         return;
     }
     const float row_h = 88, total = row_h * (float)s_weapon_rows.size();
@@ -5698,7 +5863,7 @@ static void weapons_list(Rc view, bool can_edit) {
             if (button_tonal(ID_WPN_ROW + 4 * (int)i + 3, place(text_width(T(L"Remove for good"), F_BUTTON) + 66), T(L"Remove for good"), ic::remove)) act = REMOVE;
         } else {
             if (icon_button(ID_WPN_ROW + 4 * (int)i + 1, place(40), ic::remove)) act = ASK;
-            if (!m.id.empty() && button_tonal(ID_WPN_ROW + 4 * (int)i, place(text_width(T(L"Edit"), F_BUTTON) + 58), T(L"Edit"), ic::edit, can_edit)) ed_open_weapons(m.id);
+            if (can_make() && !m.id.empty() && button_tonal(ID_WPN_ROW + 4 * (int)i, place(text_width(T(L"Edit"), F_BUTTON) + 58), T(L"Edit"), ic::edit, can_edit)) ed_open_weapons(m.id);
         }
         const float ph = r.h - 20, tx = r.x + 12 + ph + 16, tw = right - tx;
         const Rc pic = {r.x + 12, r.y + 8, ph, ph};
@@ -5784,23 +5949,27 @@ static void sets_list(Rc view) {
 static void page_weapons() {
     using namespace ui;
     pics_tick({});
-    page_header(T(L"Weapons"), T(L"Make your own weapons, and bring them into your battles."));
+    page_header(T(L"Weapons"), can_make() ? T(L"Make your own weapons, and bring them into your battles.") : T(L"Your weapons, and the sets that bring them into your battles."));
+    phone_logo();
     const float x = content_x(), w = content_w();
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING, running = s_ed == ED_RUNNING;
     const bool can_edit = (!s_game && !busy) || running, open_now = running && s_ed_weapons;
-    // the one way to make one: the workshop
-    const Rc make = {x, 122, w, 112};
-    look::board(make);
-    look::art("weapons", {x + 18, 142, 84, 62});
-    text(T(L"The weapon workshop"), {x + 118, 134, w - 400, 24}, F_TITLE, col::on_surface);
-    text(T(L"Start from one of the game's weapons and change its shape, its colours, what it fires and how hard it hits. It opens in your browser."),
-         {x + 118, 160, w - 400, 62}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
-    // while the editor is open the strip below has the way back: one button for one thing
-    const std::wstring open = T(L"Open the workshop");
-    const float ow = text_width(open, F_BUTTON) + 66;
-    if (!open_now && button_filled(ID_WPN_OPEN, {x + w - 16 - ow, 154, ow, 44}, open, ic::edit, can_edit)) ed_open_weapons();
-    float y = 246;
-    if (editor_strip({x, y, w, 56})) y += 66;
+    float y = frame::top();
+    if (can_make()) {
+        // the one way to make one: the workshop
+        const Rc make = {x, y, w, 112};
+        look::board(make);
+        look::art("weapons", {x + 18, y + 20, 84, 62});
+        text(T(L"The weapon workshop"), {x + 118, y + 12, w - 400, 24}, F_TITLE, col::on_surface);
+        text(T(L"Start from one of the game's weapons and change its shape, its colours, what it fires and how hard it hits. It opens in your browser."),
+             {x + 118, y + 38, w - 400, 62}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
+        // while the editor is open the strip below has the way back: one button for one thing
+        const std::wstring open = T(L"Open the workshop");
+        const float ow = text_width(open, F_BUTTON) + 66;
+        if (!open_now && button_filled(ID_WPN_OPEN, {x + w - 16 - ow, y + 32, ow, 44}, open, ic::edit, can_edit)) ed_open_weapons();
+        y += 124;
+        if (editor_strip({x, y, w, 56})) y += 66;
+    }
     look::use_ground();
     const std::vector<std::wstring> tabs = {T(L"Your weapons"), T(L"Your sets")};
     int tab = s_weapons_tab;
@@ -5813,7 +5982,7 @@ static void page_weapons() {
         const std::wstring folder = T(L"Open folder"), add = T(L"Add a file");
         const float aw = text_width(add, F_BUTTON) + 18 + 8 + 40, fw = text_width(folder, F_LABEL) + 18 + 8 + 32;
         if (button_tonal(ID_WPN_ADD, {x + w - aw, y - 1, aw, 38}, add, ic::add_file)) plat::choose_map();
-        if (button_text(ID_WPN_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)) {
+        if (!frame::phone() && button_text(ID_WPN_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)) {
             plat::make_dirs(weapons_dir());
             plat::open_folder(weapons_dir());
         }
@@ -5830,7 +5999,7 @@ static void page_weapons() {
                                                               : T(L"Pick one in Offline Battle or in a room you host, under Toys. Everyone in the room plays with it.");
     text(say, {x, y, w, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     y += text_height(say, F_BODY_SMALL, w) + 10;
-    const Rc view = {x, y, w, H - kFooterH - y - 16};
+    const Rc view = {x, y, w, H - frame::foot_h() - y - 16};
     if (s_weapons_tab == 0) weapons_list(view, can_edit);
     else sets_list(view);
 }
@@ -5838,7 +6007,17 @@ static void page_weapons() {
 static void page_notes() {
     using namespace ui;
     page_header(T(L"Patch notes"), T(L"Everything new or fixed in this port, newest first."));
-    const Rc b = {content_x() - 20, 122, content_w() + 40, H - kFooterH - 122 - 16};
+    if (frame::phone()) { // the project's pages, which a computer's menu has
+        float right = content_x() + content_w();
+        const auto link = [&](int id, const wchar_t* name, const wchar_t* url) {
+            const float w = text_width(name, F_LABEL) + 58;
+            right -= w;
+            if (button_text(id, {right, frame::title_y() + 2, w, 40}, name, ic::external)) plat::open_url(url);
+        };
+        link(ID_DISCORD_LINK, L"Discord", kDiscordUrl);
+        link(ID_SITE_LINK, T(L"Website"), kSiteUrl);
+    }
+    const Rc b = {content_x() - 20, frame::top(), content_w() + 40, H - frame::foot_h() - frame::top() - 16};
     look::board(b);
     notes_list(s_notes, {b.x + 22, b.y + 6, b.w - 34, b.h - 16}, s_notes_scroll, ID_NAV + 30);
 }
@@ -5955,7 +6134,7 @@ static void update_dialog() {
 // ---------------------------------------------------------------- the Community page (community_page.cpp)
 static CommunityApp community_app() {
     CommunityApp a;
-    a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
+    a.page = {content_x(), 0, content_w(), ui::H - frame::foot_h()};
     for (const MapRow& m : s_maps)
         if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + T(L"  \u00B7  based on ") + m.made_from, m.base_map, m.host});
     a.can_play = !s_game;
@@ -5970,7 +6149,8 @@ static CommunityApp community_app() {
     a.play = solo_open;
     a.make = [] { s_page = 4; community_leave(); ui::request_frame(); };
     a.update_game = [] {
-        if (s_update == UPD_AVAILABLE) update_dialog_open();
+        if (frame::phone()) plat::open_url(kSiteUrl);
+        else if (s_update == UPD_AVAILABLE) update_dialog_open();
         else check_updates(); // the menu's foot says how it goes
     };
     a.remove = [](const std::wstring& file, const std::wstring& name) { map_remove(file, name); };
@@ -5978,8 +6158,8 @@ static CommunityApp community_app() {
 }
 static AccountApp account_app() {
     AccountApp a;
-    a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
-    a.header = page_header;
+    a.page = {content_x(), 0, content_w(), ui::H - frame::foot_h()};
+    a.header = [](const wchar_t* title, const wchar_t* sub) { page_header(title, sub); phone_logo(); };
     a.fit = text_fit;
     a.save = save;
     return a;
@@ -6156,10 +6336,12 @@ static void room_shots(const std::wstring& dir, float w, float h) {
         const int ms[] = {advice, on ? 430 : 50, on ? 220 : 390}; // Advice, late without, late with
         std::copy(std::begin(ms), std::end(ms), s_rv.advice);
         g_settings.online_referee = !on;
+        if (frame::phone()) s_room_tab = ROOM_CHAT;
         ui::snapshot(dir + (on ? L"launcher_room_advice_on" : L"launcher_room_advice_off") + tail, draw, 2);
     }
     g_settings.online_referee = referee;
     s_rv.advice[0] = RoomView::ADVICE_NONE;
+    s_room_tab = ROOM_BATTLE;
     s_pick.map = 49;
     s_rv.count = s_rv.slots = 6;
     s_rv.slot[4] = 3;
@@ -6254,10 +6436,16 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) {
         // as a window that fills a screen of that size: with the zoom of the launcher's size (launcher_size), so a 1920x1080
         // TV's picture comes out as on the TV, 1280 x 720 DIPs drawn 1.5 times larger
+        if (frame::phone()) { // a phone's, in its own units: 915x412
+            const float fit = winsize::phone_zoom((float)w - frame::edges().left - frame::edges().right, (float)h);
+            ui::W = (float)w / fit;
+            ui::H = (float)h / fit;
+        } else {
         float zoom = winsize::fit((float)w, (float)h, 0, 0, g_settings.launcher_size).zoom;
         if (g_settings.launcher_size == LAUNCHER_SIZE_AUTO) zoom = winsize::filled_zoom((float)w, (float)h, zoom);
         ui::W = std::max(kWinW, std::floor((float)w / zoom));
         ui::H = std::max(kWinH, std::floor((float)h / zoom));
+        }
     }
     struct S { int page, tab; const wchar_t* name; } list[] = {
         {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"}, {1, TAB_STORY, L"settings_story"},
@@ -6992,9 +7180,8 @@ void app_init(const AppStart& st) {
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
     s_taken_over = earlier_install_take_over(fs_path(st.dir));
-    const bool first = !exists(plat::from_ini_path(s_ini));
     settings_load(s_ini);
-    if (first) g_settings.language = system_language();
+    if (!g_settings.language_chosen) g_settings.language = system_language();
     if (!g_settings.aa_chosen) { // once: the HD look's shapes are all edges
         if (g_settings.anti_aliasing == AA_OFF) g_settings.anti_aliasing = recommended_aa();
         g_settings.aa_chosen = true;
@@ -7031,7 +7218,8 @@ void app_start() {
     problem_reports::look_back(); // before another game writes over what this one left
     if (s_taken_over == EARLIER_COPIED) snack(T(L"Your saves, maps and settings are here too. The version you had stays as it was."));
     if (s_taken_over == EARLIER_FAILED) snack(T(L"Some saves or maps couldn't be copied from the version you had. Free disk space, then open this again."));
-    if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
+    if (frame::phone()) {} // its Discord takes no status from other apps
+    else if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
         s_since = plat::now_seconds();
         discord_ipc_start(s_since);
         discord_follow();
@@ -7057,7 +7245,7 @@ void app_start() {
         cleanup_tick();
     } else {
         update_cleanup(s_dir); // what an interrupted install left
-        if (g_settings.check_updates || s_update_auto) check_updates(true);
+        if (!frame::phone() && (g_settings.check_updates || s_update_auto)) check_updates(true); // an app is updated by installing the new one
     }
 }
 
@@ -7142,6 +7330,14 @@ bool app_key_nav(int key) {
     ui::pad_in_use(false);
     ui::move(moves[key]);
     plat::redraw();
+    return true;
+}
+
+bool app_back() {
+    if (ui::typing() && !ui::keyboard_open()) ui::type_in(0); // the phone's own keyboard goes with it
+    else if (ui::popup_open() || ui::dialog_open() || ui::keyboard_open() || (s_page == 6 && community_map_is_open())) ui::move(ui::MV_BACK);
+    else if (s_page != 3) go_page(3);
+    else return false;
     return true;
 }
 

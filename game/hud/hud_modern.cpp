@@ -145,8 +145,9 @@ const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot) {
         hd_menu_button(p, u, hot);
         show(o, p);
     }
-    o.x = px0 + (int)std::lround(34 * u);
-    o.y = py0 + (int)vh - (int)std::lround((34 + hud_view_rows() * 88 + 14) * u) - p.h;
+    const ScreenEdges edges = screen_edges();
+    o.x = std::max(px0, edges.left) + (int)std::lround(34 * u);
+    o.y = std::min(py0 + (int)vh, wh - edges.bottom) - (int)std::lround((34 + hud_view_rows() * 88 + 14) * u) - p.h;
     return &o;
 }
 
