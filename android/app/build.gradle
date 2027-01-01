@@ -27,7 +27,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 4
-        versionName = "prova-4"
+        versionName = "prova-5"
         ndk { abiFilters property("abi") }
         externalNativeBuild.cmake {
             // Release in the debug package too: that one is for its log, not for a slow game
