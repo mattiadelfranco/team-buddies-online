@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **An order leaves the ORDERS panel when it is done.** The row of *Attack the base* stayed after the base was destroyed, for seconds or
+  for as long as that Buddy went on fighting nearby, and so did *Defend the base* with your own base gone, the row of an enemy who had
+  died, of a tree that had fallen and of a crate already on the pad. What waited behind it in the queue now begins at once, and that
+  Buddy is free again for the next order. A Buddy who is dying can no longer be pointed at for an order.
+
 ## 0.20.0-beta4 - 2026-12-31
 
 ### Added
