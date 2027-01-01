@@ -63,6 +63,7 @@ Word word_for(u32 me, ThingKind kind, u32 thing) {
     const u32 mine = unit::team(me);
     switch (kind) {
     case KIND_UNIT:
+        if (unit::state_flags(thing) & unit::GONE) return W_NONE;   // it dies: it lies there for some seconds more
         if (teams::unit_is_enemy(mine, thing)) return W_ATTACK;
         return teams::has_unit(mine, thing) || teams::unit_is_ally(mine, thing) ? W_FOLLOW : W_NONE;
     case KIND_VEHICLE:
