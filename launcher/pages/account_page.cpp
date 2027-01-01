@@ -1,6 +1,7 @@
 // account_page.cpp - see account_page.h.
 #include "account_page.h"
 #include "launcher/services/community.h"
+#include "launcher/ui/frame.h"
 #include "launcher/ui/look.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
@@ -139,8 +140,8 @@ void account_draw(const AccountApp& a) {
     const float x = a.page.x, w = a.page.w;
     a.header(T(L"Account"), v.signed_in ? T(L"One account for playing online and for the maps you share.") : T(L"Play with a name that is only yours."));
     if (v.signed_in) {
-        nickname_card(a, {x, 122, w, 162}, v);
-        const Rc c = {x, 296, w, 96};
+        nickname_card(a, {x, frame::top(), w, 162}, v);
+        const Rc c = {x, frame::top() + 174, w, 96};
         look::board(c);
         text(L"Discord", {c.x + 24, c.y + 14, 300, 26}, F_HEAD, col::on_surface);
         const bool idle = v.job == community::NONE;
@@ -150,7 +151,7 @@ void account_draw(const AccountApp& a) {
         if (button_tonal(ID_ACC_OUT, {c.r() - 24 - dw - ow, c.y + 36, ow, 40}, T(L"Sign out"), 0, idle)) { s_read = false; community::sign_out(); }
         return;
     }
-    const Rc c = {x, 122, w, 178};
+    const Rc c = {x, frame::top(), w, 178};
     look::board(c);
     text(v.signing_in ? T(L"Go on in your browser") : T(L"Sign in with your Discord account"), {c.x + 24, c.y + 20, c.w - 48, 28}, F_TITLE_LARGE, col::on_surface);
     text(v.signing_in ? T(L"Discord asks whether Team Buddies Online may know your name and email. When it's done, come back here.")
@@ -158,7 +159,7 @@ void account_draw(const AccountApp& a) {
                         L"private, and you can delete the account whenever you want."),
          {c.x + 24, c.y + 54, c.w - 48, 50}, F_BODY, col::on_surface_variant, A_LEFT, true);
     sign_button({c.x + 24, c.b() - 60, v.signing_in ? 110.0f : 210.0f, 40}, true, v);
-    const Rc g = {x, 312, w, 146};
+    const Rc g = {x, frame::top() + 190, w, 146};
     look::board(g);
     text(T(L"Guest name"), {g.x + 24, g.y + 14, 300, 26}, F_HEAD, col::on_surface);
     name_box(a, {g.x + 24, g.y + 48, 260, 44});
@@ -174,12 +175,12 @@ void account_ask(const AccountApp& a) {
     const float x = a.page.x, w = a.page.w;
     if (v.signed_in) { // no nickname yet
         a.header(T(L"Online"), T(L"One last thing before you play."));
-        nickname_card(a, {x, 122, w, 162}, v);
+        nickname_card(a, {x, frame::top(), w, 162}, v);
         return;
     }
     a.header(T(L"Online"), T(L"Who's playing? You're asked only once: you can change it later from your name, down on the left."));
     const float gap = 16, cw = (w - gap) / 2, h = 316;
-    const Rc l = {x, 138, cw, h}, r = {x + cw + gap, 138, cw, h};
+    const Rc l = {x, frame::top() + 16, cw, h}, r = {x + cw + gap, frame::top() + 16, cw, h};
     look::board(l);
     look::board(r);
     look::buddy(0, {l.x + 16, l.y + 8, 68, 80});

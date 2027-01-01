@@ -51,6 +51,7 @@ struct BattleOptions {
 BattleOptions battle_options_kept(BattleOptions options);
 
 enum LauncherSize { LAUNCHER_SIZE_AUTO = 0, LAUNCHER_SIZE_NORMAL, LAUNCHER_SIZE_LARGE, LAUNCHER_SIZE_LARGER }; // launcher/ui/window_size.h
+enum TouchControls { TOUCH_AUTO, TOUCH_ALWAYS, TOUCH_NEVER }; // automatic: gone while a real controller is connected
 enum MapsOrder { MAPS_BY_CREATION, MAPS_BY_CHANGE, MAPS_BY_PLAY, MAPS_BY_NAME }; // the latest first; the last by name
 
 struct Settings {
@@ -100,6 +101,7 @@ struct Settings {
     bool battle_chosen = false; // `battle` is this player's: false until the game has looked for the story's save, whose options
                                // it takes over once (game/app/story_options.h); not in the ini until then
     bool analog_stick = true;  // the pad is a DualShock in analog mode: the left stick steers in any direction
+    int touch_controls = TOUCH_AUTO; // a phone: when the controller drawn on the screen is there
     bool mouse_aim = false;    // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
     bool aim_assist = true;    // the buddy finds a target by himself, as in the original; false: he fires where he looks
     bool move_to_aim = false;  // with mouse_aim: up walks to the pointer, left and right sidestep; false: the screen's ways

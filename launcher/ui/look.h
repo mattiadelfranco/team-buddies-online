@@ -12,7 +12,7 @@ void use_ground();           // col:: for what is written on the page's ground
 void use_night();            // for the menu and the disc's bar, dark blue
 void use_board();            // for a board
 
-// the menu and the ground beside it, joined at the menu's chosen item (tab)
+// the menu and the ground beside it, joined at the menu's chosen item (tab); bar_h: of the bar at the foot, 0 none
 void land(Rc tab, float menu_w, float bar_h);
 
 void board(Rc r, float radius = 14);            // a cream board; its colours are in use from here on

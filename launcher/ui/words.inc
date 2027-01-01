@@ -1,6 +1,7 @@
 // words.inc - the launcher's words: English (as it is in the code), Italian, Spanish (words.h). A leading or trailing space counts: it
 // is a piece of a sentence. W: words in the launcher's code. SAID: sentences that reach it in English from the game (netplay.cpp,
 // tbmatch_proto.h), keys.h, the disc, tbmap.cpp or recipe.cpp; one that is not here shows as it comes.
+// PHONE: words of the code that a phone (frame.h) says in another way: the code's English, then what is said in the three languages.
 // clang-format off
 
 // account_page.cpp
@@ -1418,3 +1419,43 @@ W(L"Beside the other weapons", L"Rispetto alle altre armi", L"Comparado con las 
 W(L"Beside the other Buddies", L"Rispetto agli altri Buddy", L"Comparado con los demás Buddies")
 W(L"Point at one to see what it is like.", L"Passa su un oggetto per vedere com'è.", L"Señala uno para ver cómo es.")
 W(L"One of your weapons: the level editor has its numbers.", L"Una delle tue armi: i suoi numeri sono nel Level Editor.", L"Una de tus armas: sus números están en el editor de niveles.")
+
+// a phone's own
+W(L"Offline", L"Offline", L"Sin conexión")
+W(L"Players", L"Giocatori", L"Jugadores")
+W(L"Launcher music", L"Musica del launcher", L"Música del launcher")
+W(L"The song of the launcher. It stops while you play", L"La canzone del launcher. Si ferma mentre giochi", L"La canción del launcher. Se para mientras juegas")
+W(L"Your maps, to play alone or online.", L"Le tue mappe, da giocare da solo o online.", L"Tus mapas, para jugar solo o en línea.")
+W(L"Add one from a .tbmap file, or get some from the Community.", L"Aggiungine una da un file .tbmap, o prendine dalla Community.", L"Añade uno de un archivo .tbmap, o consigue más en la Comunidad.")
+W(L"Your weapons, and the sets that bring them into your battles.", L"Le tue armi, e i set che le portano nelle battaglie.", L"Tus armas, y los sets que las llevan a tus batallas.")
+W(L"Add one from a .tbweapons file: they are made in the workshop, on a computer.", L"Aggiungine una da un file .tbweapons: si creano nell'officina, su un computer.", L"Añade una de un archivo .tbweapons: se crean en el taller, en un ordenador.")
+W(L"On-screen controls", L"Controller sullo schermo", L"Mando en pantalla")
+W(L"Always", L"Sempre", L"Siempre")
+W(L"Never", L"Mai", L"Nunca")
+W(L"Shown until you connect a controller, then out of the way", L"Si vede finché non colleghi un controller, poi sparisce", L"Se ve hasta que conectas un mando, luego desaparece")
+W(L"On the screen also with a controller connected", L"Resta sullo schermo anche con un controller collegato", L"Sigue en la pantalla también con un mando conectado")
+W(L"Never on the screen: you need a controller to play", L"Mai sullo schermo: per giocare serve un controller", L"Nunca en la pantalla: para jugar necesitas un mando")
+PHONE(L"Who's playing? You're asked only once: you can change it later from your name, down on the left.", L"Who's playing? You're asked only once: you can change it later in Account.", L"Chi gioca? Te lo chiediamo una volta sola: puoi cambiarlo più tardi in Account.", L"¿Quién juega? Solo se pregunta una vez: luego puedes cambiarlo en Cuenta.")
+PHONE(L"Battles can't start on this PC: its graphics can't draw them.", L"Battles can't start on this device: its graphics can't draw them.", L"Questo dispositivo non può disegnare le battaglie.", L"Este dispositivo no puede dibujar las batallas.")
+PHONE(L"Battles need Vulkan, and it doesn't start on this PC.", L"Battles need Vulkan, and it doesn't start on this device.", L"Alle battaglie serve Vulkan, che su questo dispositivo non parte.", L"Las batallas necesitan Vulkan, que no arranca en este dispositivo.")
+PHONE(L"More of the battlefield, smaller. In a battle: Ctrl + wheel", L"More of the battlefield, smaller", L"Più campo, più piccolo", L"Más campo, más pequeño")
+PHONE(L"Keyboard", L"Touch", L"Tocco", L"Táctil")
+PHONE(L"Keys, pad 1", L"Touch, pad 1", L"Tocco, pad 1", L"Táctil, m. 1")
+PHONE(L"Friends on this PC, computer teams, or both. No internet needed.", L"Friends on this device, computer teams, or both. No internet needed.", L"Amici su questo dispositivo, squadre del computer, o entrambi. Senza internet.", L"Amigos en este dispositivo, equipos del ordenador, o ambos. Sin internet.")
+PHONE(L"Players on this PC", L"Players on this device", L"Giocatori su questo dispositivo", L"Jugadores en este dispositivo")
+PHONE(L"Higher is sharper, and heavier to run (F2/F3 in game)", L"Higher is sharper, and heavier to run", L"Più è alta, più è nitida e pesante", L"Más alta, más nítida y más pesada")
+PHONE(L"Just enough to fill the window: {0}x (F2/F3 in game)", L"Just enough to fill the screen: {0}x", L"Quanto basta per riempire lo schermo: {0}x", L"Lo justo para llenar la pantalla: {0}x")
+PHONE(L"Just enough to fill your screen: {0}x (F2/F3 in game)", L"Just enough to fill your screen: {0}x", L"Quanto basta per riempire lo schermo: {0}x", L"Lo justo para llenar la pantalla: {0}x")
+PHONE(L"Window · ", L"Screen · ", L"Schermo · ", L"Pantalla · ")
+PHONE(L"Takes the jaggies off edges (F1 in game)", L"Takes the jaggies off edges", L"Toglie le scalette dai bordi", L"Quita los dientes de sierra")
+PHONE(L"V-Sync caps it at your monitor's {0} Hz", L"V-Sync caps it at your screen's {0} Hz", L"V-Sync la limita ai {0} Hz del tuo schermo", L"V-Sync la limita a los {0} Hz de tu pantalla")
+PHONE(L"Adds in-between frames, the game itself runs no faster (F10)", L"Adds in-between frames, the game itself runs no faster", L"Aggiunge fotogrammi intermedi, il gioco non va più veloce", L"Añade fotogramas intermedios, el juego no va más rápido")
+PHONE(L"The original shape (F6 cycles in game)", L"The original shape", L"La forma originale", L"La forma original")
+PHONE(L"Fills the window, whatever its shape", L"Fills the screen, whatever its shape", L"Riempie lo schermo, qualunque forma abbia", L"Llena la pantalla, sea cual sea su forma")
+PHONE(L"How the picture gets blown up to fit the window (F5)", L"How the picture gets blown up to fit the screen", L"Come l'immagine viene ingrandita per lo schermo", L"Cómo se amplía la imagen para llenar la pantalla")
+PHONE(L"A wider 3D view (F4). The HUD stays in the corners; things can pop in at the edges.", L"A wider 3D view. The HUD stays in the corners; things can pop in at the edges.", L"Vista 3D più larga. L'HUD resta negli angoli; ai bordi qualcosa può comparire di colpo.", L"Vista 3D más ancha. El HUD sigue en las esquinas; en los bordes algo puede aparecer de golpe.")
+PHONE(L"Waits for your monitor, so the picture never tears", L"Waits for your screen, so the picture never tears", L"Aspetta lo schermo, così l'immagine non si spezza mai", L"Espera a la pantalla, así la imagen nunca se corta")
+PHONE(L"Frames per second in the top left, next to the game's own rate (Shift+F10)", L"Frames per second in the top left, next to the game's own rate", L"Fotogrammi al secondo in alto a sinistra, accanto a quelli del gioco", L"Fotogramas por segundo arriba a la izquierda, junto a los del juego")
+PHONE(L"Not on this computer", L"Not on this device", L"Non è su questo dispositivo", L"No está en este dispositivo")
+PHONE(L"It goes away from this computer. You can get it again from the Community.", L"It goes away from this device. You can get it again from the Community.", L"Sparisce da questo dispositivo. Puoi scaricarla di nuovo dalla Community.", L"Desaparece de este dispositivo. Puedes volver a bajarlo de la Comunidad.")
+PHONE(L"{0} isn't on this computer", L"{0} isn't on this device", L"{0} non è su questo dispositivo", L"{0} no está en este dispositivo")

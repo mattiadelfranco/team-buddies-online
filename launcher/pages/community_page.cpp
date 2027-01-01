@@ -2,6 +2,7 @@
 #include "community_page.h"
 #include "launcher/services/community.h"
 #include "launcher/services/map_needs.h"
+#include "launcher/ui/frame.h"
 #include "launcher/ui/look.h"
 #include "launcher/ui/plat.h"
 #include "shared/tbmap.h"
@@ -176,7 +177,7 @@ float graphics_chip(float right, float mid, bool hd) {
 void explore(const CommunityApp& a, const View& v) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w, bottom = a.page.b();
-    float y = 122;
+    float y = frame::top();
     if (const int waiting = community::waiting_for_update()) { // the player's own: they are updated in Share yours
         const std::wstring says = waiting == 1 ? T(L"One of your maps can't be downloaded with 0.20 until you update it.")
                                                : TF(L"{0} of your maps can't be downloaded with 0.20 until you update them.", {std::to_wstring(waiting)});
@@ -254,19 +255,20 @@ void explore(const CommunityApp& a, const View& v) {
 void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w;
-    if (button_text(ID_CM_BACK, {x - 16, 32, 200, 36}, T(L"Back to the maps"), ic::back) || in.escape) { s_open.clear(); request_frame(); return; }
+    const float high = frame::title_y() + 48; // the picture's top
+    if (button_text(ID_CM_BACK, {x - 16, frame::title_y() - 4, 200, 36}, T(L"Back to the maps"), ic::back) || in.escape) { s_open.clear(); request_frame(); return; }
     const CommunityMap* here = local(a, e.key);
     const float pw = 320, ph = 240, tx = x + pw + 28, tw = w - pw - 28;
-    fill({x - 3, 81, pw + 6, ph + 6}, kInk, 11);
+    fill({x - 3, high - 3, pw + 6, ph + 6}, kInk, 11);
     look::use_board();
-    picture(a, {x, 84, pw, ph}, e.base, here ? e.key : "", e.name);
+    picture(a, {x, high, pw, ph}, e.base, here ? e.key : "", e.name);
     if (!here && e.base >= 0) { // its own is made when it is put together
-        const Rc c = {x + 8, 84 + ph - 34, pw - 16, 26};
+        const Rc c = {x + 8, high + ph - 34, pw - 16, 26};
         fill(c, col::surface, 8);
         a.fit(T(L"The game's map it is based on"), {c.x + 10, c.y + 4, c.w - 20, 18}, F_LABEL_SMALL, col::on_surface);
     }
     look::use_ground();
-    float y = 80;
+    float y = high - 4;
     const float nh = std::min(text_height(e.name, F_HEADLINE, tw), 88.0f);
     a.fit(e.name, {tx, y, tw, nh}, F_HEADLINE, col::on_surface);
     y += nh + 2;
@@ -287,7 +289,7 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     fact(ic::download, size);
     if (e.barred == community::BY_AUTHOR) fact(ic::info, T(L"Only for 0.19, for now"));
     else if (!e.needs.empty()) fact(ic::info, TF(L"Works from version {0}", {e.barred ? map_needs::in_words(e.needs) : map_needs::release_in_words(e.needs)}));
-    y = std::max(y + 14, 284.0f);
+    y = std::max(y + 14, high + 200);
     const float bw = act_button(a, v, e, ID_CM_GET, {tx, y, tw, 40}, true);
     const bool getting = v.job == community::GETTING && v.job_key == e.key;
     if (button_text(ID_CM_REPORT, {getting ? tx : bw ? tx + bw + 8 : tx - 16, y, 90, 40}, T(L"Report"))) {
@@ -296,7 +298,7 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
         s_about = e.id;
         s_about_name = e.name;
     }
-    y = std::max(y + 40 + 20, 344.0f);
+    y = std::max(y + 40 + 20, high + 260);
     if (e.barred && !here) { note({x, y, w, 44}, barred_note(e)); y += 56; }
     else if (here && community::got(e.key).empty() && !here->host) {
         note({x, y, w, 44}, T(L"You have a map of your own with this id. Play starts yours."));
@@ -313,7 +315,7 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
 // the maps got from here, on this computer: played, updated when the list has a newer one, removed
 void downloaded(const CommunityApp& a, const View& v) {
     using namespace ui;
-    const float x = a.page.x, w = a.page.w, y = 122;
+    const float x = a.page.x, w = a.page.w, y = frame::top();
     std::vector<const CommunityMap*> rows;
     for (const CommunityMap& m : a.maps) if (!community::got(m.id).empty()) rows.push_back(&m);
     if (rows.empty()) {
@@ -351,7 +353,7 @@ void downloaded(const CommunityApp& a, const View& v) {
 void my_maps(const CommunityApp& a, const View& v) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w;
-    float y = 122;
+    float y = frame::top();
     if (!v.signed_in || (v.mine.empty() && !v.mine_loading)) { // how it goes, until one was sent
         static const struct { wchar_t glyph; const wchar_t *title, *sub; } k_steps[] = {{ic::edit, N_(L"1. Make it"), N_(L"In Maps, or bring a file.")},
             {ic::upload, N_(L"2. Send it"), N_(L"From this page.")}, {ic::check, N_(L"3. It's checked"), N_(L"Then everyone can get it.")}};
@@ -518,7 +520,7 @@ void community_draw(const CommunityApp& a) {
     a.header(T(L"Community"), s_tab == 2 ? T(L"Send the maps you made to everyone.") : s_tab ? T(L"The maps you got from here.") : T(L"Maps other players made, all checked."));
     const std::vector<std::wstring> tabs = {T(L"Get maps"), T(L"Downloaded"), T(L"Share yours")};
     const float tw = segmented_width(tabs);
-    if (segmented(ID_CM_TAB, {a.page.r() - tw, 72, tw, 40}, tabs, s_tab)) {
+    if (segmented(ID_CM_TAB, {a.page.r() - tw, frame::tabs_y(), tw, 40}, tabs, s_tab)) {
         if (s_tab == 2) community::refresh_mine();
         else community::list(s_asked);
         request_frame();
