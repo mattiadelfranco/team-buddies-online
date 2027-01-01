@@ -49,8 +49,8 @@ def main():
     battle_types = (LAUNCHER.parent / "shared/tbmap.h").read_text(encoding="utf-8").split("BATTLE_TYPES[] = {")[1].split("};")[0]
     for title in re.findall(r'\{"([^"]+)"', battle_types):  # said() shows them
         used.setdefault(title, "../shared/tbmap.h")
-    names = re.findall(r'"([^"]+)"', (GAME / "battle/items/toy_names.h").read_text(encoding="utf-8").split("NAMES[] = {")[1])
-    for name in names:  # said() shows them, as online.cpp take_names writes them
+    names = re.findall(r'"([^"]*)"', (GAME / "battle/items/toy_names.h").read_text(encoding="utf-8").split("NAMES[] = {")[1])
+    for name in filter(None, names):  # said() shows them, as online.cpp take_names writes them
         used.setdefault(re.sub(r"(?<=[^ ])[A-Z]", lambda capital: capital[0].lower(), name), "../game/battle/items/toy_names.h")
     bad += [f"{where}: no translation in words.inc: {english}" for english, where in used.items() if english not in rows]
     bad += [f"words.inc:{n}: no longer in the code: {english}" for english, (n, kind) in rows.items()

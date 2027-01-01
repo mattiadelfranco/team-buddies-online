@@ -43,7 +43,8 @@ const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;             // weap
 const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
 
 const u32 VEHICLE_COUNT = 64, GUN_COUNT = 2 * VEHICLE_COUNT;   // guns: the weapons of units and vehicles
-const u32 SHOT_COUNT = 256;                                    // whatever flies or lies to explode
+const u32 MINE_COUNT = 12 * 50;                                // land mines: twelve teams with what each may have (numbers_weapons.txt)
+const u32 SHOT_COUNT = 256 + MINE_COUNT;                       // whatever flies, and the mines, which leave the others their places
 const u32 EFFECT_COUNT = 512;                                  // smoke, sparks, flashes
 const u32 MIND_COUNT = 3840;                                   // what the units' minds have in hand: goals
 

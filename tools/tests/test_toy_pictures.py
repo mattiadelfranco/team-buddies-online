@@ -20,8 +20,8 @@ class ToyPictures(unittest.TestCase):
         cls.rows = len(rows)
         cls.drawn = set(re.findall(r'^    \{"(\w+)", \{', source, re.M))
         cls.heads = set(re.findall(r'!strcmp\(kind, "(@\w+)"\)', source)) | {"@infantry"} | HEADS
-        toys = (ROOT / "values/toys.txt").read_text(encoding="utf-8")
-        cls.kinds = {int(toy): (int(kind), int(number)) for toy, kind, number in re.findall(r"^\[(\d+)\].*\nkind (\d+)\nnumber (\d+)", toys, re.M)}
+        toys = (ROOT / "values/toys.txt").read_text(encoding="utf-8")   # a power-up of number 255 is none: a weapon set's new toy has that number
+        cls.kinds = {int(toy): (int(kind), int(number)) for toy, kind, number in re.findall(r"^\[(\d+)\].*\nkind (\d+)\nnumber (\d+)", toys, re.M) if (kind, number) != ("0", "255")}
 
     def test_each_toy_has_one_that_is_drawn(self):
         self.assertEqual(sorted(self.pictures), sorted(self.kinds))

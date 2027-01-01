@@ -903,3 +903,30 @@ picture -1
 kind 1
 number 83
 picture 62
+
+# 180 to 183 are how the weapon sets of the players call the new toys they bring (docs/TBWEAPONS_FORMAT.md): nothing of ours has these numbers
+
+[180]
+kind 0
+number 255
+picture -1
+
+[181]
+kind 0
+number 255
+picture -1
+
+[182]
+kind 0
+number 255
+picture -1
+
+[183]
+kind 0
+number 255
+picture -1
+
+[184]   # LAND MINES, ours: the disc has none
+kind 2
+number 89
+picture 50

@@ -3,3 +3,8 @@ TBNUMBERS 1
 
 sparks_from_boss 0 0 -64
 sparks_to_boss 0 0 64
+
+mine_size 100
+mine_tread 300
+mine_arming 25
+mines_of_team 50

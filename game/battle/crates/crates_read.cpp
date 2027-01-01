@@ -137,6 +137,12 @@ Box box_of_order(u32 order) {
     return big_pad_sides(order, box.wide, box.high, box.deep) ? box : box_of(crate_numbers().sides_of_item[order]);
 }
 
+std::vector<u32> all_zones() {
+    std::vector<u32> all;
+    for (u32 i = 0; i < mem_read16(ZONE_COUNT); i++) all.push_back(mem_read32(ZONE_LIST) + i * zone::SIZE);
+    return all;
+}
+
 // Port change inside: maps larger than the game's (map_sub16).
 u32 nearest_zone(u32 found_place, u32 from_place) {
     const u32 count = mem_read16(ZONE_COUNT);

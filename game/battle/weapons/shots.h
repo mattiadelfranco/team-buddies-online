@@ -12,6 +12,7 @@
 #include "game/battle/memory/things.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "shot_routines.h"
+#include <vector>
 
 namespace shots {
 
@@ -61,6 +62,9 @@ void write_direction(const Vector& v, u32 to);
 // All that is picked by a shot's number goes by this.
 inline u32 known_as(u32 type, ShotAspect aspect) { return weapon_set_shot_known_as(shot_type::number(type) & 0xFFFF, aspect); }
 
+// The land mines, the one weapon that is not the disc's: its number, and that of what it throws
+constexpr u32 LAND_MINES = 89, LAND_MINE = 82;
+
 constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
 
 inline u32 kind_of_thing(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
@@ -96,11 +100,12 @@ inline bool frees_place(u32 flags) { return (flags & FREE_ITS_PLACE) != 0; }
 // what the game itself passes to end a thing for good: that bit, and one that no shot looks at
 constexpr u32 END_FOR_GOOD = 3;
 
-// ---- how a shot begins and ends (shots_life.cpp, where the four kinds that share the list are told: a shot, a blow, a blast
-// that is an explosion, a puddle)
+// ---- how a shot begins and ends (shots_life.cpp, where the five kinds that share the list are told: a shot, a blow, a blast
+// that is an explosion, a puddle, a mine)
 u32 take_place();                                       // a place in the list for a new one, not made yet; 0: all are in use
 void give_back_place(u32 the_shot);
 u32 make_and_launch(CPU* c, u32 type, u32 shooter);     // a weapon's new shot, still without a place and a direction. 0: no type, or no place
+std::vector<u32> all_of_kind(u32 kind);                 // the shots there are of that shot_type::kind
 void step_every_shot(CPU* c);                           // once for every step of the rules; one that says it is over ends
 // Each makes its kind in a place of the list. -> the same. battle_knows: others may watch it
 u32 make(CPU* c, u32 the_shot, bool battle_knows);
@@ -137,6 +142,8 @@ bool stay_on_map(CPU* c, u32 the_shot);                 // false: its next step 
 void seek(CPU* c, u32 the_shot);                        // a step of one that seeks
 void leave_fire(CPU* c, u32 the_shot);                  // what a ball of fire leaves behind in a step: a flame, or smoke
 
+u32 team_of(CPU* c, u32 who_fired);                     // of a unit, or of who shoots from a vehicle; 0 none (shots_life.cpp)
+
 // ---- what it seeks, and the ground (shots_target.cpp). A thing, 0: none
 u32 choose_prey(CPU* c, u32 the_shot);                  // and the shot is to hear when that ends
 u32 find_prey(CPU* c, u32 the_shot);                    // the best one in its sector and those around it
@@ -146,6 +153,7 @@ void meet_ground(CPU* c, u32 the_shot);                 // what the ground does 
 // ---- its step, its end, and the rays (shots_step.cpp, shots_fire.cpp, shots_ray.cpp). A step says whether it goes on
 bool step(CPU* c, u32 the_shot);
 void leave_weapon(CPU* c, u32 the_shot, s32 aside);     // it was made and launched, and leaves what its owner holds. aside: an angle
+void explode(CPU* c, u32 the_shot);                     // its end, with all that belongs to it: what it bursts into, crater, sound, explosion
 void burst(CPU* c, u32 the_shot);                       // the end of one that bursts into others
 bool step_ray(CPU* c, u32 ray);                         // it leaps to the nearest thing it can strike
 void strike_at_once(CPU* c, u32 beam);                  // as it leaves the weapon
@@ -162,5 +170,9 @@ bool third_blow_touches(CPU* c, u32 blow, bool hit_them);   // that touches anyt
 void step_blast(CPU* c, u32 blast);                     // its only one
 void blast_touches(CPU* c, u32 blast, bool hit_them);   // an explosion or a puddle
 bool step_puddle(CPU* c, u32 puddle);
+
+// ---- a mine (shots_mine.cpp)
+bool step_mine(CPU* c, u32 mine);
+bool is_armed(u32 mine);                                // whoever treads on it now sets it off
 
 }

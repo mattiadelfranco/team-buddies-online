@@ -127,7 +127,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "cpus") g_quick.cpus = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "limit") g_quick.limit = atoi(v.c_str());
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
-            else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 92) : -1;   // 89 to 92: a weapon set's new ones
+            else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 93) : -1;   // 89 to 92: a weapon set's new ones; 93: the land mines
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
             else if (key == "stars") tbmap::stars_from_text(v, g_quick.stars);
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;

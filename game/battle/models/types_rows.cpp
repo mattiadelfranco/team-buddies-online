@@ -255,7 +255,7 @@ void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
     t::looks.set(type, (s16)r::looks(row));
     t::half_60.set(type, (u16)r::half_60(row));
     t::palettes_on.set(type, (s32)r::word_76(row));
-    const bool ends_on_touch = kind != t::FUSED && kind != t::FUSED_TOO;
+    const bool ends_on_touch = kind != t::FUSED && kind != t::FUSED_TOO && kind != t::MINE;
     const u32 smoke = is_in(SHOTS_WITH_SMOKE, weapon_set_shot_known_as(number, ShotAspect::TRAIL)) ? t::LEAVES_SMOKE : 0;
     t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | smoke);
     t::voice.set(type, (u16)sounds::voice_of_shot(type));

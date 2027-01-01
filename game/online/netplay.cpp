@@ -413,6 +413,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 181: a player says how far the match server is from it (Ready.rtt_server), for the host's advice on the referee
 //     the battles do not wait for the others' pads without the match server's referee either (Start.how, direct_fixed_point); an
 //     input packet begins at what the others lack of it (InputPkt.have). A player whose battle differs gets another one's (Realign)
+//     a new weapon, land mines, 600 more places in the list of the shots, and the computer's ways of using them
 const u16 PROTO = 181; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
