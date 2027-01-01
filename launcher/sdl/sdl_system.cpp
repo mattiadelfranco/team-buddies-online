@@ -1,5 +1,6 @@
 // sdl_system.cpp - see sdl_system.h: what plat.h asks for that SDL and POSIX answer alike on every one of these systems.
 #include "sdl_system.h"
+#include "launcher/ui/frame.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/ui.h"
 #include "launcher/ui/words.h"
@@ -186,14 +187,25 @@ int monitor_hz() {
 void open_url(const std::wstring& url) { SDL_OpenURL(to_utf8(url).c_str()); }
 bool copy_text(const std::string& utf8) { return SDL_SetClipboardText(utf8.c_str()); }
 void text_input(bool on) {
-    if (!window || on == SDL_TextInputActive(window)) return;
-    if (on) { // where: a phone's own keyboard comes up, and must not cover it
-        const Rc r = ui::typing_at();
-        const SDL_Rect at = {(int)(r.x / s_to_dips), (int)(r.y / s_to_dips), (int)(r.w / s_to_dips), (int)(r.h / s_to_dips)};
-        SDL_SetTextInputArea(window, &at, 0);
-        SDL_StartTextInput(window);
+    static bool asked; // since then the text goes to a field
+    if (!window) return;
+    const bool active = SDL_TextInputActive(window);
+    if (on && asked && !active && frame::phone()) { // the player put the phone's keyboard away: the field is left as well
+        asked = false;
+        ui::type_in(0);
+        redraw();
+        return;
     }
-    else SDL_StopTextInput(window);
+    asked = on;
+    if (on == active) return;
+    if (!on) {
+        SDL_StopTextInput(window);
+        return;
+    }
+    const Rc r = ui::typing_at(); // a phone's own keyboard comes up, and must not cover it
+    const SDL_Rect at = {(int)(r.x / s_to_dips), (int)(r.y / s_to_dips), (int)(r.w / s_to_dips), (int)(r.h / s_to_dips)};
+    SDL_SetTextInputArea(window, &at, 0);
+    SDL_StartTextInput(window);
 }
 
 static void SDLCALL dialog_done(void*, const char* const* files, int) {

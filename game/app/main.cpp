@@ -47,8 +47,9 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #ifdef __ANDROID__
 // the app's own folder, where android/'s GameFiles.java has put what comes with the game: the program is a library in the package
 static std::string exe_dir() {
+    if (!SDL_GetAndroidJNIEnv()) return "./"; // no Activity and no Java: the launcher starts that one in the folder (headless.cpp)
     const char* const own = SDL_GetAndroidInternalStoragePath();
-    return own ? std::string(own) + "/" : "./"; // none without an Activity: the launcher starts that one in the folder (headless.cpp)
+    return own ? std::string(own) + "/" : "./";
 }
 #else
 static std::string exe_dir() {

@@ -7242,7 +7242,8 @@ bool app_key_nav(int key) {
 }
 
 bool app_back() {
-    if (ui::popup_open() || ui::dialog_open() || ui::keyboard_open() || (s_page == 6 && community_map_is_open())) ui::move(ui::MV_BACK);
+    if (ui::typing() && !ui::keyboard_open()) ui::type_in(0); // the phone's own keyboard goes with it
+    else if (ui::popup_open() || ui::dialog_open() || ui::keyboard_open() || (s_page == 6 && community_map_is_open())) ui::move(ui::MV_BACK);
     else if (s_page != 3) go_page(3);
     else return false;
     return true;
