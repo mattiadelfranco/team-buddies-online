@@ -7,6 +7,7 @@
 #include "shared/settings.h"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace {
 using community::View;
@@ -112,6 +113,39 @@ float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c)
     return w + 20;
 }
 
+namespace {
+// How the others will see the guest whose name is in the box. Nothing while the box is empty: a name that nobody typed
+// reads as somebody who is already in
+void guest_preview(float x, float y, float w) {
+    using namespace ui;
+    const std::string name = settings_nickname(s_text);
+    if (name.empty()) return;
+    const float said = text_width(T(L"The others see you as"), F_BODY_SMALL) + 4;
+    text(T(L"The others see you as"), {x, y, said, 20}, F_BODY_SMALL, col::on_surface_variant);
+    player_name(name, false, {x + said, y, std::max(0.0f, w - said), 20}, F_LABEL, col::on_surface);
+}
+
+// One thing that a way of playing gives, in its card of the question: a dot and its words, on as many lines as they take
+const float POINT_INDENT = 18, POINT_GAP = 8;
+
+float point_height(const wchar_t* words, float w) { return ui::text_height(words, F_BODY, w - POINT_INDENT) + POINT_GAP; }
+
+float points_height(std::initializer_list<const wchar_t*> all, float w) {
+    float h = 0;
+    for (const wchar_t* words : all) h += point_height(words, w);
+    return h;
+}
+
+void points(std::initializer_list<const wchar_t*> all, float x, float y, float w) {
+    using namespace ui;
+    for (const wchar_t* words : all) {
+        circle(x + 5, y + 11, 3, col::on_surface_variant);
+        text(words, {x + POINT_INDENT, y, w - POINT_INDENT, point_height(words, w)}, F_BODY, col::on_surface_variant, A_LEFT, true);
+        y += point_height(words, w);
+    }
+}
+} // namespace
+
 bool account_card(Rc r, bool selected) {
     using namespace ui;
     const View v = community::view();
@@ -163,8 +197,7 @@ void account_draw(const AccountApp& a) {
     text(T(L"Guest name"), {g.x + 24, g.y + 14, 300, 26}, F_HEAD, col::on_surface);
     name_box(a, {g.x + 24, g.y + 48, 260, 44});
     if (button_tonal(ID_ACC_GUEST, {g.x + 296, g.y + 50, 90, 40}, T(L"Save"), 0, name_ok() && (!g_settings.guest || settings_nickname(s_text) != g_settings.nickname))) save_guest(a);
-    text(T(L"The others see you as"), {g.x + 24, g.y + 104, 150, 20}, F_BODY_SMALL, col::on_surface_variant);
-    player_name(settings_nickname(s_text).empty() ? "Name" : settings_nickname(s_text), false, {g.x + 28 + text_width(T(L"The others see you as"), F_BODY_SMALL), g.y + 104, 400, 20}, F_LABEL, col::on_surface);
+    guest_preview(g.x + 24, g.y + 104, g.w - 48);
 }
 
 void account_ask(const AccountApp& a) {
@@ -177,26 +210,31 @@ void account_ask(const AccountApp& a) {
         nickname_card(a, {x, 122, w, 162}, v);
         return;
     }
-    a.header(T(L"Online"), T(L"Who's playing? You're asked only once: you can change it later from your name, down on the left."));
-    const float gap = 16, cw = (w - gap) / 2, h = 316;
+    // Nobody is in yet, and the page says so. Each card is a way to play: what it gives, then the one thing to do for it
+    a.header(T(L"Online"), T(L"You're not signed in yet. Choose how to play: you can change it later from your name, down on the left."));
+    const auto with_account = {T(L"A nickname that is yours alone"), T(L"A tick by your name shows the others it's really you"), T(L"You can share your maps")};
+    const auto as_guest = {T(L"No account: type a name and play"), T(L"The others see [GUEST] before your name"), T(L"Sharing maps needs an account")};
+    const float gap = 16, cw = (w - gap) / 2, inner = cw - 48;
+    const float head = 92, button = 44, below = 20;                  // the Buddy and the title; the card's button; under it
+    const float name_rows = 12 + 44 + 8 + 20 + 12;                   // the guest's box for the name and how the others see it
+    const float said = v.signing_in ? 56 : points_height(with_account, inner);
+    const float h = head + std::max(said + 12.0f, points_height(as_guest, inner) + name_rows) + button + below;
     const Rc l = {x, 138, cw, h}, r = {x + cw + gap, 138, cw, h};
     look::board(l);
     look::board(r);
     look::buddy(0, {l.x + 16, l.y + 8, 68, 80});
     look::buddy(1, {r.x + 16, r.y + 8, 68, 80});
-    text(v.signing_in ? T(L"Go on in your browser") : T(L"Registered player"), {l.x + 92, l.y + 34, l.w - 110, 30}, F_TITLE_LARGE, col::on_surface);
-    text(T(L"Guest"), {r.x + 92, r.y + 34, r.w - 110, 30}, F_TITLE_LARGE, col::on_surface);
-    const float ty = l.y + 92;
-    text(v.signing_in ? T(L"When Discord is done, come back here to pick your nickname.")
-                      : T(L"Your nickname is yours alone, and a tick next to it tells the others that it's really you. You can share your maps too."),
-         {l.x + 24, ty, l.w - 48, 76}, F_BODY, col::on_surface_variant, A_LEFT, true);
-    text(T(L"Pick a name and play, without an account. The others see [GUEST] before it."), {r.x + 24, ty, r.w - 48, 50}, F_BODY, col::on_surface_variant, A_LEFT, true);
-    player_name("Mattia", true, {l.x + 24, l.b() - 98, 200, 22}, F_TITLE, col::on_surface);
-    sign_button({l.x + 24, l.b() - 64, l.w - 48, 44}, true, v);
-    name_box(a, {r.x + 24, r.b() - 148, r.w - 48, 44});
-    const std::string n = settings_nickname(s_text);
-    player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::on_surface_variant : col::on_surface);
-    if (button_tonal(ID_ACC_GUEST, {r.x + 24, r.b() - 64, r.w - 48, 44}, T(L"Play as a guest"), 0, name_ok())) save_guest(a);
+    text(v.signing_in ? T(L"Go on in your browser") : T(L"With an account"), {l.x + 92, l.y + 34, l.w - 110, 30}, F_TITLE_LARGE, col::on_surface);
+    text(T(L"As a guest"), {r.x + 92, r.y + 34, r.w - 110, 30}, F_TITLE_LARGE, col::on_surface);
+    const float ty = l.y + head, by = l.b() - below - button;
+    if (v.signing_in) text(T(L"When Discord is done, come back here to pick your nickname."), {l.x + 24, ty, inner, said}, F_BODY, col::on_surface_variant, A_LEFT, true);
+    else points(with_account, l.x + 24, ty, inner);
+    points(as_guest, r.x + 24, ty, inner);
+    sign_button({l.x + 24, by, inner, button}, true, v);
+    name_box(a, {r.x + 24, by - 84, inner, 44});
+    if (name_ok()) guest_preview(r.x + 24, by - 32, inner);
+    else text(T(L"Type at least 3 characters"), {r.x + 24, by - 32, inner, 20}, F_BODY_SMALL, col::on_surface_variant); // why the button is off
+    if (button_tonal(ID_ACC_GUEST, {r.x + 24, by, inner, button}, T(L"Play as a guest"), 0, name_ok())) save_guest(a);
 }
 
 bool account_modal() { return s_delete; }
