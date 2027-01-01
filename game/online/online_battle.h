@@ -6,9 +6,10 @@
 // whole console is kept as the battle begins: it is put back at the end, with the battle's own memory as the last step
 // left it. From there on all machines are the same again, to the last byte, and go through the menus in lockstep.
 //
-// The match server counts in frames, two for each step. A step is played with the pads of its second frame.
+// The match server and the players' packets count in frames, two for each step. A step is played with the pads of its
+// second frame.
 //
-// Who asks the server and waits for it is netplay.cpp.
+// Who hears the server, or the other players, and waits for them is netplay.cpp.
 #pragma once
 #include "battle_replay.h"
 #include "rollback.h"
@@ -28,10 +29,18 @@ public:
     // what each does by itself; then the battle stands again where it stood
     void with_settled_battle(const std::function<void()>& use);
 
-    void decided(u32 frame, const StepPads& pads);      // the server's word on a frame; those of a step's first do not count
+    // The word on a frame's pads: the server's, on everyone's, or that of the players in `who` (bits), each on its own. Those of
+    // a step's first frame do not count.
+    void decided(u32 frame, const StepPads& pads) { if (is_last_of_step(frame)) rollback_.decided(step_of(frame), pads); }
+    void known(u32 frame, u8 who, const StepPads& pads) { if (is_last_of_step(frame)) rollback_.known(step_of(frame), who, pads); }
     void settle();                                      // plays again what went another way than was guessed
-    bool must_wait() const;                             // for the server, before the next step can be played
+    bool must_wait() const;                             // for the others' pads, before the next step can be played
     void play(const RollbackPad& own);                  // the next turn (match_turn.h) is to be played with these
+
+    // Another player's match takes this one's place, and is played on to where this one stood, unseen: around all of it
+    void remember_sounds() { replay_.remember_sounds(); }
+    void put_sounds_right() { replay_.put_sounds_right(); }
+    void play_unseen(const RollbackPad& own);           // the next turn, at once
 
     u32 next_frame() const { return frame_of(rollback_.next()); }
     u32 settled_frame() const { return frame_of(rollback_.settled()); }
@@ -46,6 +55,7 @@ private:
 
     u32 frame_of(u32 step) const { return first_frame_ + (step - first_step_) * FRAMES_A_STEP; }
     u32 step_of(u32 frame) const { return first_step_ + (frame - first_frame_) / FRAMES_A_STEP; }
+    bool is_last_of_step(u32 frame) const { return (frame - first_frame_) % FRAMES_A_STEP == FRAMES_A_STEP - 1; }
     void put_console_back();
 
     bool on_ = false;
