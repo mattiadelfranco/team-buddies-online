@@ -219,6 +219,15 @@ stopped as `TeamBuddiesEU.exe+0x1A2B3C`, and only those files tell which routine
 The package also holds the launcher a second time as `TeamBuddies`, once the USA disc's game: the launchers up to 0.17.0
 refuse an update without a program of that name.
 
+### Programs signed for Windows
+
+Windows names the publisher of a program only when it has an Authenticode signature. `tools/package_win.sh` and
+`tools/package_app_win.sh` put it on our programs through `tools/sign_windows.sh`, which works on Linux and macOS with
+[Jsign](https://ebourg.github.io/jsign) and Azure Artifact Signing when `SIGN_ENDPOINT` and `SIGN_PROFILE` are set; without them
+the package is made unsigned, with a warning. The account, the profile and the secrets are never in the repository. SDL, clang and lld are not
+ours and stay as their makers gave them; the game that Story Mode makes on the player's PC cannot be signed. SmartScreen may still warn about
+a signed program until enough people have downloaded programs of the same publisher.
+
 ### Signed updates
 
 The Windows launcher installs a newer release by itself (`launcher/windows/update.cpp`) only when the release's

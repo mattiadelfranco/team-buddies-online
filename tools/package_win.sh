@@ -2,7 +2,8 @@
 # package_win.sh - the portable Windows release zip for GitHub, made on Linux or macOS from the build folder of
 # tools/build_clangcl.sh, as package_linux.sh makes the Linux archive: an explicit list of files, so settings, logs, saves and
 # anything from the disc never end up in it; dist/SHA256SUMS.txt gets its line.
-#   tools/package_win.sh <version> <source url>     (OUT = the build folder, default build-clangcl; DIST = dist/)
+#   tools/package_win.sh <version> <source url>     (OUT = the build folder, default build-clangcl; DIST = dist/;
+#                                                     signed for Windows with the variables of tools/sign_windows.sh)
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${OUT:-$ROOT/build-clangcl}
@@ -32,14 +33,17 @@ grep -Eq "^## $VERSION( |\$)" "$ROOT/CHANGELOG.md" || echo "warning: CHANGELOG.m
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 D=$STAGE/$NAME
-mkdir -p "$D/licenses"
-for g in $GAMES; do cp "$OUT/$g" "$D/"; done
+mkdir -p "$D/licenses" "$STAGE/programs"
+# our programs, signed for Windows before anything copies or hashes them (the build folder's stay as they are)
+for f in $GAMES TeamBuddiesLauncher.exe make_game.exe convert_disc.exe; do cp "$OUT/$f" "$STAGE/programs/"; done
+sh "$ROOT/tools/sign_windows.sh" "$STAGE/programs/"*.exe
+for g in $GAMES; do cp "$STAGE/programs/$g" "$D/"; done
 # the launchers up to 0.17.0 install only a package with a program of this name, once the USA disc's game: now the launcher
-cp "$OUT/TeamBuddiesLauncher.exe" "$D/TeamBuddies.exe"
-cp "$OUT/TeamBuddiesLauncher.exe" "$OUT/SDL3.dll" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
+cp "$STAGE/programs/TeamBuddiesLauncher.exe" "$D/TeamBuddies.exe"
+cp "$STAGE/programs/TeamBuddiesLauncher.exe" "$OUT/SDL3.dll" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README.txt" | tr -d '\r' | awk '{printf "%s\r\n", $0}' > "$D/README.txt"
-sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+sh "$ROOT/tools/package_maker.sh" "$D" "$STAGE/programs"
 # the HD look's own pictures and drawings (the setting hd_graphics; the repository's hd/), all made by this project. In
 # maker/ like the TeamBuddies copy above is the launcher: the launchers up to 0.17.0 install no package with a folder
 # hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
