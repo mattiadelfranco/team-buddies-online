@@ -52,6 +52,11 @@ void audio_output_open();                 // a hidden run has none
 bool shot_due();                      // a screenshot of the frame being presented is wanted (F12, TB_SHOT_*)
 void shot_save(const u8* rgba, int w, int h, int pitch); // RGBA rows, to screenshots/ (or TB_SHOT_DIR)
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh); // size inside the window (aspect)
+// How much of each side of the window a phone's rounded corners and its camera cover, in pixels (none on a PC): the picture goes under
+// them, what is read or pressed does not. The platform tells it, from any thread; TB_EDGES="left,top,right,bottom" in its place (test harness)
+struct ScreenEdges { int left = 0, top = 0, right = 0, bottom = 0; };
+void screen_edges_are(const ScreenEdges& edges);
+ScreenEdges screen_edges();
 void update_widescreen_factor(int ww, int wh);
 void update_screen_scale(int ww, int wh);     // resolution_scale = screen: every frame, with the window's size
 void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch);

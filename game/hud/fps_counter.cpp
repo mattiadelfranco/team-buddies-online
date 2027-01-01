@@ -111,7 +111,9 @@ const FpsOverlay* fps_overlay(int window_w, int window_h) {
     if (s_vram_mb >= 0) more(" VRAM %dMB", std::min(s_vram_mb, 999999), 0);
     const float unit = chip_unit(window_h);
     chip.set(std::vector<std::string>(1, b), std::vector<u32>(1, WHITE), unit);
-    chip.overlay.x = chip.overlay.y = (int)std::lround(MARGIN * unit);
+    const ScreenEdges edges = screen_edges();
+    chip.overlay.x = edges.left + (int)std::lround(MARGIN * unit);
+    chip.overlay.y = edges.top + (int)std::lround(MARGIN * unit);
     // with 3 or 4 views: the first player's buddies are in that corner, and the timer is not at the top
     if (hud_views_count() > 2) chip.overlay.x = std::max(chip.overlay.x, (window_w - chip.overlay.w) / 2);
     return &chip.overlay;
@@ -139,7 +141,8 @@ const FpsOverlay* ping_overlay(int window_w, int window_h) {
     static Chip chip;
     const float unit = chip_unit(window_h);
     chip.set(lines, colors, unit);
-    chip.overlay.y = (int)std::lround(MARGIN * unit);
-    chip.overlay.x = window_w - chip.overlay.w - chip.overlay.y;
+    const ScreenEdges edges = screen_edges();
+    chip.overlay.y = edges.top + (int)std::lround(MARGIN * unit);
+    chip.overlay.x = window_w - edges.right - chip.overlay.w - (int)std::lround(MARGIN * unit);
     return &chip.overlay;
 }
