@@ -40,6 +40,10 @@ How the build works: `docs/BUILDING.md`.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
   (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases, with the folder they install in (`install.h`) and how versions compare (`version.h`).
+- **Phones**: the same launcher, laid out by `launcher/ui/frame.h` (`frame::phone()`), with its `main` in `launcher/phone/` and what each system does its
+  own way in a folder there (`launcher/phone/android/`); `launcher/sdl/sdl_system.h` is what computers and phones share. Words that differ there: `PHONE`
+  lines of `words.inc`. `android/` is the Android app, launcher and battle each in a process of its own; `game/platform/sdl/battle_activity.h` is the
+  battle's side of it. A phone plays online only with PCs of its own version: its package is built from that version's tag.
 - `server/` — `tbmatch`, matchmaking and relay for online play; `tbmatch_proto.h` is its protocol.
 - `tools/` — scripts: checks, shaders, packaging and signing releases, disc tools.
 

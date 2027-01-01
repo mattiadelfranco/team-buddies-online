@@ -83,6 +83,11 @@ SPIR-V for Vulkan (`game/renderer/shaders/shaders_spirv.inc`), with DXC (SPIR-V 
 Direct3D 12 (`game/renderer/shaders/shaders_d3d12.inc`). The outputs are committed, so building needs no shader compiler; the
 Windows builds stop when the Direct3D 12 ones were not made from the HLSL at hand.
 
+## Android
+`ANDROID_HOME=<SDK> SDL3_SOURCE=<sources of SDL3> ./build_android.sh` makes one APK with the launcher and the battles. To play online
+with the PCs of a release, build from its tag with only the phone's commits on top: the rooms compare the version, `PROTO` and the
+texts, and `--online-ids` of the two builds must print the same.
+
 ## Layout
 
 | Folder | What it is |
@@ -153,6 +158,7 @@ PNG there, without a window (the folder must exist; `SDL_VIDEODRIVER=dummy` wher
 screen is also checked: from where the selection starts, the arrows must reach everything the screen lets you press (`ui::unreachable`,
 `launcher/ui/ui.cpp`). A screen that fails is a line `unreachable: <png>: N of M` with the places, and the run ends with status 1.
 `tools/check.sh` only compiles, so it cannot run this: run it after a change to a page of the launcher.
+With `TB_LAUNCHER_PHONE=1` and `TB_LAUNCHER_SHOTS_SIZE=923x411` the screens are those of a phone (640x360 is the smallest).
 
 ## Release package
 
