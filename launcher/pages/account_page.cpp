@@ -98,6 +98,9 @@ void account_keep(const AccountApp& a) {
     a.save();
 }
 
+// The name shown where nobody has written one yet.
+static std::string example_name() { return plat::to_utf8(T(L"Name")); }
+
 float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c) {
     using namespace ui;
     const std::wstring n = plat::from_utf8(name);
@@ -165,7 +168,7 @@ void account_draw(const AccountApp& a) {
     name_box(a, {g.x + 24, g.y + 48, 260, 44});
     if (button_tonal(ID_ACC_GUEST, {g.x + 296, g.y + 50, 90, 40}, T(L"Save"), 0, name_ok() && (!g_settings.guest || settings_nickname(s_text) != g_settings.nickname))) save_guest(a);
     text(T(L"The others see you as"), {g.x + 24, g.y + 104, 150, 20}, F_BODY_SMALL, col::on_surface_variant);
-    player_name(settings_nickname(s_text).empty() ? "Name" : settings_nickname(s_text), false, {g.x + 28 + text_width(T(L"The others see you as"), F_BODY_SMALL), g.y + 104, 400, 20}, F_LABEL, col::on_surface);
+    player_name(settings_nickname(s_text).empty() ? example_name() : settings_nickname(s_text), false, {g.x + 28 + text_width(T(L"The others see you as"), F_BODY_SMALL), g.y + 104, 400, 20}, F_LABEL, col::on_surface);
 }
 
 void account_ask(const AccountApp& a) {
@@ -192,11 +195,11 @@ void account_ask(const AccountApp& a) {
                       : T(L"Your nickname is yours alone, and a tick next to it tells the others that it's really you. You can share your maps too."),
          {l.x + 24, ty, l.w - 48, 76}, F_BODY, col::on_surface_variant, A_LEFT, true);
     text(T(L"Pick a name and play, without an account. The others see [GUEST] before it."), {r.x + 24, ty, r.w - 48, 50}, F_BODY, col::on_surface_variant, A_LEFT, true);
-    player_name("Mattia", true, {l.x + 24, l.b() - 98, 200, 22}, F_TITLE, col::on_surface);
+    player_name(example_name(), true, {l.x + 24, l.b() - 98, 200, 22}, F_TITLE, col::on_surface);
     sign_button({l.x + 24, l.b() - 64, l.w - 48, 44}, true, v);
     name_box(a, {r.x + 24, r.b() - 148, r.w - 48, 44});
     const std::string n = settings_nickname(s_text);
-    player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::on_surface_variant : col::on_surface);
+    player_name(n.empty() ? example_name() : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::on_surface_variant : col::on_surface);
     if (button_tonal(ID_ACC_GUEST, {r.x + 24, r.b() - 64, r.w - 48, 44}, T(L"Play as a guest"), 0, name_ok())) save_guest(a);
 }
 
