@@ -98,6 +98,14 @@ void rebound(u32 the_shot) {
     set_flag(shot::body_flags, the_shot, shot::FALLS);
 }
 
+// A mine that touched something goes back from it and straight down: it is not to hang on the side of a tree
+void drop_beside(u32 mine) {
+    for (const u32 axis : {0u, 2u}) shot::place.set(mine, axis, shot::last_place(mine, axis));
+    place_body(mine);
+    set(shot::velocity, mine, {0, std::max<s32>(shot::velocity(mine, 1), 0), 0});
+    set_flag(shot::body_flags, mine, shot::FALLS);
+}
+
 // ---- its end
 // Who fired it learns where it ended, and when: the computer aims its next shot by it
 void tell_shooter(CPU* c, u32 the_shot) {
@@ -164,7 +172,9 @@ void make_explosion(CPU* c, u32 the_shot, u32 reach) {
     }
 }
 
-void end_with_all(CPU* c, u32 the_shot) {
+}
+
+void explode(CPU* c, u32 the_shot) {
     burst(c, the_shot);
     tell_shooter(c, the_shot);
     show_end(c, the_shot);
@@ -178,8 +188,6 @@ void end_with_all(CPU* c, u32 the_shot) {
         make_explosion(c, the_shot, reach);
     }
     if (shot_type::kind(shot::type(the_shot)) == shot_type::FUSED) clear_flag(shot::state, the_shot, shot::GOING);
-}
-
 }
 
 // A step of a shot.
@@ -222,10 +230,13 @@ bool step(CPU* c, u32 the_shot) {
     if (known_as(type, ShotAspect::BEHAVIOUR) == ARMAGEDDON) over = true;
     physics::change_sector(c, the_shot);
     if (over) {
-        end_with_all(c, the_shot);
+        explode(c, the_shot);
         return false;
     }
-    if (has_hit) rebound(the_shot);
+    if (has_hit) {
+        if (kind == shot_type::MINE) drop_beside(the_shot);
+        else rebound(the_shot);
+    }
     return true;
 }
 

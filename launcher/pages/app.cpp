@@ -797,6 +797,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_ORDERS, ID_BT_BUDDIES, // the host's battle and rules
+    ID_ADVICE_TAKE, ID_ADVICE_CLOSE, // the advice on the referee
     ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_MAPS_ORDER, ID_PICK_ORDER, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_RANDOM, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
@@ -2374,6 +2375,8 @@ static void others_banner(const std::wstring& note, Rc r) {
 enum RoomTab { ROOM_BATTLE, ROOM_RULES, ROOM_CHAT, ROOM_PLAYERS };
 static int s_room_tab;
 static bool s_chat_unread;       // a line came while the chat was not in sight
+static int s_advice_closed; // the advice on the referee (RoomView::Advice) that the host closed in this room
+static int s_advice_told;   // the one that made the chat's page say it has news: on a phone it is there
 static std::string s_rules_sent; // the "rules ..." line the game has, as s_pick_sent
 static unsigned long long s_rules_at;
 
@@ -2387,6 +2390,7 @@ static void room_ended() {
     s_room = false;
     s_room_tab = ROOM_BATTLE;
     s_chat_unread = false;
+    s_advice_closed = s_advice_told = RoomView::ADVICE_NONE;
     s_rv = RoomView();
     room_link_close();
     battles_known(); // an online room's were its host's
@@ -4417,6 +4421,36 @@ static void disc_question() {
     problem_question_ask();
 }
 
+// What the host's game found when it measured the room: the match runs better with the referee, or without. The host decides;
+// closed, it does not come back in this room unless the players who come and go turn it into its opposite
+static bool advice_shown(const RoomView& v) {
+    const int now = g_settings.online_referee ? RoomView::ADVICE_ON : RoomView::ADVICE_OFF;
+    return v.host && !v.solo && v.stage == 4 && v.advice[0] != RoomView::ADVICE_NONE && v.advice[0] != now && v.advice[0] != s_advice_closed;
+}
+// In r, over the chat, as high as its words need -> how high
+static float advice_banner(Rc r, const RoomView& v) {
+    using namespace ui;
+    const bool on = v.advice[0] == RoomView::ADVICE_ON;
+    const auto about = [](int ms) { return std::to_wstring((ms + 5) / 10 * 10); };
+    const std::wstring title = on ? T(L"Turn the referee on?") : T(L"Turn the referee off?");
+    const std::wstring why = on ? TF(L"You'd see your rivals {0} ms sooner, and who loses the connection can come back.", {about(v.advice[1] - v.advice[2])})
+                                : TF(L"You'd see your rivals {0} ms sooner. But who loses the connection can't come back.", {about(v.advice[2] - v.advice[1])});
+    const float w = r.w - 24, words = text_height(why, F_BODY_SMALL, w);
+    r.h = 36 + words + 8 + 36 + 10;
+    fill(r, col::tertiary_container, 10);
+    icon(ic::referee, {r.x + 10, r.y + 6, 24, 26}, col::on_tertiary_container, F_ICON_LARGE);
+    text(title, {r.x + 40, r.y + 6, r.w - 40 - 40, 26}, F_BUTTON, col::on_tertiary_container);
+    text(why, {r.x + 12, r.y + 36, w, words + 1}, F_BODY_SMALL, col::on_tertiary_container, A_LEFT, true);
+    if (button_filled(ID_ADVICE_TAKE, {r.x + 12, r.b() - 46, w, 36}, on ? T(L"Turn it on") : T(L"Turn it off"))) {
+        g_settings.online_referee = on;
+        save();
+        rules_send(true);
+        snack(on ? T(L"Server referee on.") : T(L"Server referee off. You can change it in Match rules."));
+    }
+    if (icon_button(ID_ADVICE_CLOSE, {r.r() - 36, r.y + 4, 30, 30}, ic::close)) s_advice_closed = v.advice[0];
+    return r.h;
+}
+
 // Leave and, for who picks the battle, the way on; they end at right. y: the way on's top, 48 high
 static void room_actions(float right, float y, const RoomView& v) {
     using namespace ui;
@@ -4468,6 +4502,10 @@ static void room_tabs(Rc r, const std::vector<RoomTab>& shown) {
 
 // the chat, and over it, for who is alone in a Quick Match, why nobody comes (players on another version or disc)
 static void room_chat_page(Rc r, const RoomView& v) {
+    if (advice_shown(v)) {
+        const float h = advice_banner(r, v) + 8;
+        r = {r.x, r.y + h, r.w, r.h - h};
+    }
     const std::wstring note = v.quick && !v.between && v.count <= 1 && (v.stage == 1 || v.stage == 4) ? others_note(online_list()) : L"";
     if (!note.empty()) {
         const float h = ui::text_height(note, F_BODY_SMALL, r.w - 60) + 20;
@@ -4524,6 +4562,10 @@ static void page_room() {
     if (phone) {
         const std::vector<RoomTab> tabs = v.solo ? std::vector<RoomTab>{ROOM_BATTLE, ROOM_PLAYERS} : std::vector<RoomTab>{ROOM_BATTLE, ROOM_RULES, ROOM_CHAT};
         if (std::find(tabs.begin(), tabs.end(), s_room_tab) == tabs.end()) s_room_tab = ROOM_BATTLE;
+        if (advice_shown(v) && s_advice_told != v.advice[0]) {
+            s_advice_told = v.advice[0];
+            s_chat_unread = true;
+        }
         const Rc row = {in.x, in.y, 150 * (float)tabs.size(), 38};
         room_tabs(row, tabs);
         counts_row({row.r() + 18, in.y, in.r() - row.r() - 18, row.h}, v, places(v));
@@ -4548,8 +4590,9 @@ static void page_room() {
         crates_part({rin.x, y, rin.w, rin.b() - y});
         return;
     }
-    section_head({rin.x, rin.y, rin.w, 24}, ic::chat, T(L"Chat"));
-    room_chat_page({rin.x, rin.y + 32, rin.w, rin.h - 32}, v);
+    const float head = advice_shown(v) && rin.h <= 340 ? 0.0f : 32.0f; // in a low window the advice takes the title's place
+    if (head > 0) section_head({rin.x, rin.y, rin.w, 24}, ic::chat, T(L"Chat"));
+    room_chat_page({rin.x, rin.y + head, rin.w, rin.h - head}, v);
 }
 
 void app_char(wchar_t c) {   // for the text field typed in (ui.h), which knows what it takes
@@ -6252,6 +6295,18 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     s_room_tab = 1;
     ui::snapshot(dir + L"launcher_room_host_rules" + tail, draw, 2);
     s_room_tab = 0;
+    const bool referee = g_settings.online_referee;
+    for (const int advice : {RoomView::ADVICE_OFF, RoomView::ADVICE_ON}) {
+        const bool on = advice == RoomView::ADVICE_ON;
+        const int ms[] = {advice, on ? 430 : 50, on ? 220 : 390}; // Advice, late without, late with
+        std::copy(std::begin(ms), std::end(ms), s_rv.advice);
+        g_settings.online_referee = !on;
+        if (frame::phone()) s_room_tab = ROOM_CHAT;
+        ui::snapshot(dir + (on ? L"launcher_room_advice_on" : L"launcher_room_advice_off") + tail, draw, 2);
+    }
+    g_settings.online_referee = referee;
+    s_rv.advice[0] = RoomView::ADVICE_NONE;
+    s_room_tab = ROOM_BATTLE;
     s_pick.map = 49;
     s_rv.count = s_rv.slots = 6;
     s_rv.slot[4] = 3;

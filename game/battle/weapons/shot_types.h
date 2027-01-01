@@ -25,6 +25,7 @@ const Shot& type_of_shot(u32 one);
 extern const Shot& SHOT;
 extern const Shot& BLAST;
 extern const Shot& PUDDLE;
+extern const Shot& MINE;
 const Shot& blow_of(BlowSort sort);
 
 const std::vector<const Thing*>& types();

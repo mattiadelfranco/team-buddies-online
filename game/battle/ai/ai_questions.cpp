@@ -6,6 +6,7 @@
 // A distance is always the distance on the ground, squared: that spares the game a root.
 // What a field means was read from who writes it. Where that is not clear its name says only where it is ("half_304").
 #include "ai.h"
+#include "ai_mines.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/crates/special_crates.h"
@@ -234,6 +235,10 @@ Answer weapon_value(const Asker& me) {
     const u32 at_hand = weapon_at_hand(me.unit());
     return at_hand ? weapon_type::value(weapon::type(at_hand)) : 0;
 }
+
+// Ours, for land mines (ai_mines.h)
+Answer mine_to_lay(const Asker& me) { return mines::has_time_to_lay(me.c, me.unit()); }
+Answer danger_with_mines(const Asker& me) { return mines::danger_for(me.c, me.unit()); }
 
 // GAME 800CB9C4
 Answer weapon_best_distance(const Asker& me) {
@@ -895,6 +900,8 @@ constexpr Question k_questions[] = {
     {109, team_builders_percent},
     {110, pointer_order_waits},
     {111, has_loaded_its_crate},
+    {112, mine_to_lay},
+    {113, danger_with_mines},
 };
 
 // A place for each number: this is asked thousands of times a second
@@ -905,7 +912,7 @@ public:
     }
     const Question* find(u32 number) const { return number < std::size(by_number) ? by_number[number] : nullptr; }
 private:
-    const Question* by_number[112] = {};
+    const Question* by_number[114] = {};
 };
 const QuestionFinder g_questions;
 

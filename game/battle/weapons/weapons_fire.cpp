@@ -114,7 +114,7 @@ void throw_at_target(u32 the_weapon, u32 the_shot) {
 
 // those that are thrown and come down on their target
 bool is_thrown(u32 number) {
-    constexpr u32 THROWN[] = {2, 5, 51, 54, 58, 59, 62, 63, 67, 68, 71, 72, 75, 76};
+    constexpr u32 THROWN[] = {2, 5, 51, 54, 58, 59, 62, 63, 67, 68, 71, 72, 75, 76, LAND_MINES};
     return std::find(std::begin(THROWN), std::end(THROWN), number) != std::end(THROWN);
 }
 

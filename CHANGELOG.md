@@ -6,13 +6,31 @@
 - **TB Online, the app for Android phones**, the first: the same launcher laid out for a phone, and the battles, offline and online with the
   PCs of this version. A controller is drawn on the screen while no real one is connected (Settings can keep it always or never there). Android 8
   or newer, with Vulkan. It has no Story Mode, Level Editor or updates of its own.
+- **Without the server's referee your own buddy moves at once too**, however far the others are, and you see them sooner: with 300 ms
+  between two players, everyone's moves used to wait about 180 ms. The game guesses what the others do and puts it right when their moves
+  arrive, as it did with the referee only. Online: every player needs this version.
+- **Without the referee a match no longer ends when a player's game falls out of step in a battle**: that game gets the battle from
+  another player and goes on, while the others keep playing. The match that most players have is the good one; with two players, or as
+  many on each side, the host's.
+- **The room says when the referee is worth turning off, or on**: the launcher measures how far the players are from each other and from the
+  match server, and tells the host above the chat when the other choice would clearly play better, with how much would be gained. One
+  button does it, the X closes the advice for that room. It is measured again when somebody comes or goes. Online: every player needs
+  this version.
 - **One red crate of your own set can build anything**, a tank too: it could be a weapon only. In Bomb Ball and Capture, where the Buddies
   begin with the weapon of that crate, they have the map's own if you put something else there. Online: every player needs this version.
+- **Land mines**, a new weapon: a Buddy throws one a short way, it lies there, and it goes off when an enemy walks or drives over it. Your own
+  side can walk over it, but keep away when it blows: the explosion hurts whoever is near. A rim in the colour of its team says whose it is,
+  and its red light blinks once it is ready, a second after it lands. It waits until the battle ends; a team can have 50 of them, and with one
+  more its oldest goes up in smoke. The computer's Buddies lay them in advance, on the ways to their base, where these are narrow and where
+  crates fall, and in front of an enemy that comes near, then get away. Choose *Land Mines* for a crate of a set of your own, on the *Weapons*
+  page: the game's own crates stay as they are. Online: every player needs this version.
 
 ### Changed
 - The launcher's sounds of moving, choosing and going back are the three first chosen for it, in place of the notes of beta 3.
 
 ### Fixed
+- **With a ping of about 300 ms or more, your own moves no longer come late with the referee on.** The game took the time it spends
+  putting the others' moves right for a wait, and never got far enough ahead of the match server for your moves to be there in time.
 - **The game no longer stops when a pile of your set builds the Frozen Scientist.** He is only in the story's missions and no crate can give him:
   the choice of a set's toys no longer shows him, and a set or a level that has him gives a plain Buddy. Online: every player needs this version.
 - **The longbow, the snowball, the pistol and the paint gun can be seen**, in a Buddy's hands and as they fly: arrows, snowballs and balls of

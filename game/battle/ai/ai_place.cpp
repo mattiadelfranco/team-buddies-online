@@ -1,6 +1,7 @@
 // ai_place.cpp - the goal with which a mind picks the place its next orders take it to (sort 45, ai.h), by the number of the
 // order: a zone of the level, a stop of its round, or one of the places the level lists. Over with its first bit.
 #include "ai.h"
+#include "ai_mines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/memory/team_table.h"
 #include "game/battle/crates/crates.h"
@@ -18,7 +19,8 @@ constexpr u32 ANY_TEAM = ~0u;
 
 enum PlaceOrder : u32 {
     ANOTHERS_ZONE = 2, LEADERS_ZONE = 5, LISTED_AT_60 = 121, LISTED_AT_56 = 135, HEALTH = 148, OWN_GOAL = 184, NEAREST_GROUND = 416,
-    PLACE_OF_THE_LEVEL = 492, NOWHERE = 615, ANOTHERS_GOAL = 626, STOP_NEAR = 637, STOP_NEXT = 638, STOP_FIRST = 647
+    PLACE_OF_THE_LEVEL = 492, NOWHERE = 615, ANOTHERS_GOAL = 626, STOP_NEAR = 637, STOP_NEXT = 638, STOP_FIRST = 647,
+    TO_LAY_A_MINE = 675, AWAY_FROM_ENEMY = 677      // ours
 };
 
 // ------------------------------------------------------------------ the places a level lists
@@ -161,6 +163,8 @@ bool take_place(const Job& job) {
     case STOP_NEAR: take_stop(job, unit_nearest_stop); return true;
     case STOP_NEXT: take_stop(job, unit_next_stop); return true;
     case STOP_FIRST: take_stop(job, unit_first_stop); return true;
+    case TO_LAY_A_MINE: return mines::take_place_to_lay(job);
+    case AWAY_FROM_ENEMY: return mines::take_place_away_from_enemy(job);
     case NOWHERE: default: return true;
     }
 }

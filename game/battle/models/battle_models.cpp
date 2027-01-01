@@ -268,11 +268,11 @@ void read_vehicles(CPU* c) {
 
 // The rows, with no model in them yet, and the binoculars
 void begin_rows() {
-    constexpr u16 UNIT_TYPES = 62, SHOT_LOOKS = 82, HELD = 3;
+    constexpr u16 UNIT_TYPES = 62, HELD = 3;
     mem_write16(HELD_COUNT, 0);
     figures::make_row(model_kind::UNIT, UNIT_TYPES);
     figures::make_row(model_kind::WEAPON, types::WEAPONS);
-    figures::make_row(model_kind::SHOT, SHOT_LOOKS);
+    figures::make_row(model_kind::SHOT, types::SHOTS);
     figures::make_row(model_kind::VEHICLE, (u16)vehicle_count());
     figures::make_row(model_kind::HELD_IN_MOVES, HELD);
     figures::fill_row(model_kind::HELD_IN_MOVES, (s16)mem_read16(HELD_COUNT), "TOY_BINOS");

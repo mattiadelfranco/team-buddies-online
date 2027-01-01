@@ -1,12 +1,14 @@
-"""What the disc has no shape of: the paint gun, and what the longbow, the snowball, the paint gun and the mine machine shoot (scene_shots.cpp).
-The numbers of their shapes are ours: models/weapons.txt has that of the gun, with what it measures."""
+"""What the disc has no shape of: the paint gun, what the longbow, the snowball, the paint gun and the mine machine shoot (scene_shots.cpp), and
+the land mine, in the hand and on the ground. The numbers of their shapes are ours: models/weapons.txt has those of what is held, with what it
+measures."""
 import math
 
-from shapes.palette import (ARROW_WOOD, BRIGHT_RED, BRIGHT_YELLOW, DARK, GUN_BLUE, PAINT_GREEN, PAINT_PINK, PAINT_PINK_LIGHT, SNOWBALL, SNOWBALL_SHADE,
-                            SNOWBALL_SHINE, SOFT_BLACK, STEEL, flat)
+from shapes.palette import (ARROW_WOOD, BRIGHT_RED, BRIGHT_YELLOW, DARK, GUN_BLUE, MINE_LAMP_OFF, MINE_LAMP_ON, MINE_SHELL, PAINT_GREEN, PAINT_PINK,
+                            PAINT_PINK_LIGHT, SNOWBALL, SNOWBALL_SHADE, SNOWBALL_SHINE, SOFT_BLACK, STEEL, TEAM, flat)
 from shapes.solid import MIDDLE, block, part, rod, slab, turned_on
 
 ARROW, THROWN_SNOW, PAINT, PAINT_GUN, MINE = 0xA0B00001, 0xA0B00002, 0xA0B00003, 0xA0B00004, 0xA0B00005
+LAND_MINE, HELD_LAND_MINE, LIT_LAND_MINE = 0xA0B00006, 0xA0B00007, 0xA0B00008
 
 
 def ball(look, r, at=MIDDLE):
@@ -52,6 +54,33 @@ def mine():
     return {"mine": part(MINE, MIDDLE, [slab(PAINT_GREEN, "y", star, -13, 13, 5, 3), *tips, turned_on(BRIGHT_YELLOW, "y", MIDDLE, [(-22, 12), (22, 12)], 6)])}
 
 
+def land_mine_pieces(lamp, size=1.0):
+    """Flat, with its top along z: dark, with a rim of its team's colour, yellow studs around it, a lamp on top"""
+    def turned(look, line, r, sides=18):
+        return turned_on(look, "z", MIDDLE, [(z * size, wide * size) for z, wide in line], r * size, sides)
+
+    studs = [turned_on(BRIGHT_YELLOW, "z", (62 * size * math.cos(a), 62 * size * math.sin(a), 0), [(24 * size, 11 * size), (43 * size, 8 * size)], 3 * size, 6)
+             for a in (k * math.pi / 3 for k in range(6))]
+    return [turned(TEAM, [(-4, 92), (14, 92), (28, 76)], 5), turned(MINE_SHELL, [(20, 74), (31, 74), (35, 40)], 3), *studs,
+            turned(STEEL, [(30, 32), (42, 30)], 4), turned(lamp, [(38, 19), (52, 17), (60, 8)], 5)]
+
+
+ON_GROUND = 1.35                                       # larger than in the hand, to be seen from far
+
+
+def land_mine():
+    return {"land mine": part(LAND_MINE, MIDDLE, land_mine_pieces(MINE_LAMP_OFF, ON_GROUND)), "lit": part(LIT_LAND_MINE, MIDDLE, land_mine_pieces(MINE_LAMP_ON, ON_GROUND))}
+
+
+def held_land_mine():
+    """In the palm, where a grenade would be"""
+    return {"land mine": part(HELD_LAND_MINE, FROM_PALM, land_mine_pieces(MINE_LAMP_OFF, 0.8), turn=IN_PALM)}
+
+
+# How the land mine lies in the palm: what is up for it is out of the hand
+IN_PALM = ((1, 0, 0), (0, 0, -1), (0, 1, 0))
+FROM_PALM = (-42, 27, -70)                              # the mesh's middle, from the mine's
+
 # How it lies in the hand, as the laser does: across the first two axes of its mesh, upside down in the third
 AIMED = ((0.841, 0, 0.541), (0.541, 0, -0.841), (0, -1, 0))
 BREECH = (-41.7, -110, -105.3)                          # the mesh's middle, from the end of the barrel in the gun's body
@@ -67,4 +96,4 @@ def paint_gun():
     return {"paint gun": part(PAINT_GUN, BREECH, pieces, turn=AIMED)}
 
 
-MODELS = {"arrow": arrow, "thrown snow": thrown_snow, "paint shot": paint_shot, "paint gun": paint_gun, "mine": mine}
+MODELS = {"arrow": arrow, "thrown snow": thrown_snow, "paint shot": paint_shot, "paint gun": paint_gun, "mine": mine, "land mine": land_mine, "held land mine": held_land_mine}

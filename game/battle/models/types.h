@@ -19,7 +19,7 @@ namespace types {
 const u32 VEHICLE_TABLE = ra(0x8011A3C0u);         // the disc's; those of the vehicles a set adds are elsewhere (vehicle_slot)
 const u32 WEAPON_TABLE = ra(0x8011A528u);
 const u32 SHOT_TABLE = ra(0x8011A698u);
-constexpr u32 WEAPONS = 89, SHOTS = 83;
+constexpr u32 WEAPONS = 90, SHOTS = 83;             // the disc's 89 and 82, and the land mines after them
 
 inline u32 vehicle_slot_of(u32 number) { return vehicle_slot(VEHICLE_TABLE + 4 * number, VEHICLE_TABLE); }
 inline u32 vehicle_type_of(u32 number) { return mem_read32(vehicle_slot_of(number)); }

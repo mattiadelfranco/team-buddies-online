@@ -254,7 +254,8 @@ Only a toy that is a weapon or a vehicle in the game can be changed, to another 
 
 `"crates"` in `weapons.json` says what each pile of crates builds, and `"name"` what the launcher calls the whole: six pairs or twelve,
 in this order: 1 crate, 2 side by side, 2 stacked, 4 in a square, 4 as a wall, 8 in a cube. The first of a pair is from red
-crates alone, the second with a mega crate among them: a toy, 0 to 183, or -1 for what the battle would build anyway.
+crates alone, the second with a mega crate among them: a toy, 0 to 183, or 184, the
+port's own land mines, or -1 for what the battle would build anyway.
 The six pairs after those are for the piles that only a level's pads of 3 x 3 squares hold (`pad_size`, [TBMAP_FORMAT.md](TBMAP_FORMAT.md)):
 3 side by side, 3 x 1 two high, 3 x 2, 3 x 2 two high, 3 x 3, 3 x 3 two high; on other maps they are not used. The game
 starts its teams with what the red piles 1, 3 and 5 build. The third and the fifth must be Buddies. The first can be anything (from

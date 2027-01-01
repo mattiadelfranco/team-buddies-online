@@ -35,7 +35,7 @@ u32 number_of(u32 the_shot) { return shot_type::number(shot::type(the_shot)) & 0
 // Whether the shots of a weapon leave level, however the weapon is held: grenades, bombs and the like
 bool leaves_level(u32 weapon_number) {
     switch (weapon_set_thrown_as(weapon_number)) {
-    case 2: case 5: case 51: case 54: case 58: case 59: case 62: case 63: case 67: case 68: case 71: case 72: case 75: case 76:
+    case 2: case 5: case 51: case 54: case 58: case 59: case 62: case 63: case 67: case 68: case 71: case 72: case 75: case 76: case LAND_MINES:
         return true;
     default:
         return false;

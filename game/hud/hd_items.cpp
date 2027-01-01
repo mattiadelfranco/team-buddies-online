@@ -69,6 +69,7 @@ const Picture k_pics[] = {
     {"ankh", {{INK, BLUE, "M50 4C70 4 74 24 58 42H88V58H58V96H42V58H12V42H42C26 24 30 4 50 4Z M50 17C42 17 44 28 50 36C56 28 58 17 50 17Z"}}},
     {"lasereyes", {{INK, 0xF07AA0, "M42 50H58L68 97H32Z"}, {INK, WHITE, "M4 40C24 8 76 8 96 40C76 72 24 72 4 40Z"}, {INK, RED, "M34 40A16 16 0 1 1 66 40A16 16 0 1 1 34 40Z"}, {FILL, BLACK, "M43 40A7 7 0 1 1 57 40A7 7 0 1 1 43 40Z"}}},
     // thrown
+    {"landmine", {{INK, DARK, "M4 66C4 50 24 42 50 42C76 42 96 50 96 66C96 82 76 90 50 90C24 90 4 82 4 66Z"}, {FILL, BLUE, "M8 70C16 82 34 86 50 86C66 86 84 82 92 70C88 74 70 79 50 79C30 79 12 74 8 70Z"}, {INK, GOLD, "M16 56L20 38H32L34 52Z M84 56L80 38H68L66 52Z"}, {INK, STEEL, "M30 60C30 50 70 50 70 60C70 70 30 70 30 60Z"}, {INK, RED, "M38 58V38A12 14 0 0 1 62 38V58Z"}, {LINE, 0xFF9A76, "M45 50V38"}}},
     {"mine", {{INK, GREEN, "M10 10L50 30L90 10L70 50L90 90L50 70L10 90L30 50Z"}, {FILL, YELLOW, "M14.5 14.5L36 25L25 36Z M85.5 14.5L75 36L64 25Z M85.5 85.5L64 75L75 64Z M14.5 85.5L25 64L36 75Z M41 50A9 9 0 1 1 59 50A9 9 0 1 1 41 50Z"}}},
     {"grenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, ORANGE, "M34 22H66L88 52L70 90H30L12 52Z"}, {INK, GREEN, "M12 54H88L70 90H30Z"}, {LINE, 0xFFD08A, "M36 31L25 46"}}},
     {"firegrenade", {{INK, 0xE8EAD8, "M38 6H62V24H38Z"}, {INK, RED, "M34 22H66L88 52L70 90H30L12 52Z"}, {INK, ORANGE, "M50 28C58 42 70 48 70 62C70 86 30 86 30 62C30 48 42 42 50 28Z"}, {FILL, YELLOW, "M50 48C56 57 61 61 61 67C61 78 39 78 39 67C39 61 44 57 50 48Z"}}},
@@ -189,7 +190,7 @@ const Toy k_toys[] = {
     {60, "orbgun", false}, {61, "bigbarrel", false}, {82, "lasereyes", false}, {91, "ankh", false}, {112, "uzi", true},
     {113, "grenade", true}, {114, "bazooka", true}, {115, "shotgun", true}, {116, "clockbomb", true}, {117, "gatling", true},
     {118, "redrocket", false}, {119, "redrocket", true}, {120, "firegrenade", false}, {121, "firegrenade", true},
-    {122, "flamegun", true}, {123, "firering", true}, {124, "clustergrenade", false}, {125, "clustergrenade", true},
+    {122, "flamegun", true}, {123, "firering", true}, {184, "landmine", false}, {124, "clustergrenade", false}, {125, "clustergrenade", true},
     {126, "redfourpack", false}, {127, "redfourpack", true}, {128, "icegun", true}, {129, "icegrenade", false},
     {130, "icegrenade", true}, {131, "orbgun", true}, {132, "lightning", true}, {133, "scatter", false}, {134, "scatter", true},
     {135, "fourpack", true}, {136, "rocket", true}, {137, "boltgrenade", false}, {138, "boltgrenade", true},

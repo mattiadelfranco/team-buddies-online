@@ -73,12 +73,13 @@ Hit hit_of(const Record& weapon) {
 
 Facts facts_of_weapon(u32 number) {
     constexpr s32 STEPS = 25 * 60, NO_END = -1;      // of a minute
-    constexpr s32 THROWN = 3;                        // a shot's kind: with a fuse
+    constexpr s32 THROWN = 3, MINE = 8;              // shot kinds
     const Record weapon("weapons", number), shot("shots", (u32)weapon[weapon_row::shot_number]);
     const Hit hit = hit_of(weapon);
     const s32 burst = std::max(1, weapon[weapon_row::burst]);
     const s32 steps = std::max(1, burst * weapon[weapon_row::between_shots] + weapon[weapon_row::between_bursts]);
-    const bool is_thrown = kind_of_shot((u32)weapon[weapon_row::shot_number]) == THROWN;   // it ends by its fuse, wherever it is
+    const s32 kind = kind_of_shot((u32)weapon[weapon_row::shot_number]);
+    const bool is_thrown = kind == THROWN || kind == MINE;   // what it ends by is no range: a fuse, or who treads on it
     const s32 range = is_thrown ? 0 : shot[shot_row::range], a_shot = weapon[weapon_row::ammo_a_shot];
     return {hit.signs, {hit.damage, burst * STEPS / steps, range ? range : weapon[weapon_row::reach]}, a_shot ? weapon[weapon_row::ammunition] / a_shot : NO_END};
 }

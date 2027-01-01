@@ -133,6 +133,63 @@ static Result battle(const std::vector<Line>& lines, int ticks, int lead, int ch
     return result;
 }
 
+// Without a server: each machine sends its pads to every other, and each player's pads are certain as soon as they come. A machine
+// that is `slow` plays no step in that many of a hundred ticks. The steps every player's pads were in for are the settled ones.
+static Result direct_battle(const std::vector<Line>& lines, int ticks, int changes_percent, int slow = 0) {
+    std::mt19937 random(7);
+    const int players = (int)lines.size();
+    std::vector<std::unique_ptr<Machine>> machines;
+    std::vector<std::multimap<int, std::pair<int, std::map<uint32_t, RollbackPad>>>> mail(players);
+    std::vector<RollbackPad> held(players);
+    for (int k = 0; k < players; k++) {
+        machines.push_back(std::make_unique<Machine>());
+        machines.back()->rollback.start(0, players, k);
+    }
+    const uint32_t reach = 2 * ROLLBACK_MOST_STEPS + 4;
+    for (int now = 0; now < ticks; now++)
+        for (int k = 0; k < players; k++) {
+            Machine& m = *machines[k];
+            for (auto it = mail[k].begin(); it != mail[k].end() && it->first <= now; it = mail[k].erase(it))
+                for (const auto& input : it->second.second) {
+                    StepPads pads;
+                    pads.pad[it->second.first] = input.second;
+                    m.rollback.known(input.first, (uint8_t)(1 << it->second.first), pads);
+                }
+            m.rollback.settle(m.game);
+            const uint32_t next = m.rollback.next();
+            if (k == 1 && (int)(random() % 100) < slow) {}
+            else if (m.rollback.must_wait()) m.waited++;
+            else {
+                held[k] = next_pad(held[k], random, changes_percent);
+                m.sent[next] = held[k];
+                StepPads own;
+                own.pad[k] = held[k];
+                m.rollback.known(next, (uint8_t)(1 << k), own);
+                m.game.rules(next, m.rollback.play(m.game, held[k]));
+            }
+            const std::map<uint32_t, RollbackPad> packet(m.sent.lower_bound(next < reach ? 0 : next - reach), m.sent.end());
+            for (int to = 0; to < players; to++) {
+                const int way = std::max(lines[k].delay, lines[to].delay) + (lines[k].jitter ? (int)(random() % (lines[k].jitter + 1)) : 0);
+                if (to != k && (int)(random() % 100) >= lines[k].loss_percent) mail[to].emplace(now + way, std::make_pair(k, packet));
+            }
+        }
+    Result result;
+    for (auto& m : machines) result.settled = std::min(result.settled, m->rollback.settled());
+    MadeUpGame right;
+    for (uint32_t s = 0; s < result.settled; s++) {
+        StepPads pads;
+        for (int k = 0; k < players; k++) pads.pad[k] = machines[k]->sent[s];
+        right.rules(s, pads);
+    }
+    for (auto& m : machines) {
+        for (uint32_t s = 0; s < result.settled; s++) result.same &= m->game.after[s] == right.after[s];
+        result.kept_enough &= !m->game.asked_for_what_is_not_kept;
+        result.counts.push_back(m->rollback.counts());
+        result.waited.push_back(m->waited);
+    }
+    return result;
+}
+
 static void check(const std::string& name, const Result& result, uint32_t settled) {
     is(result.same, name + ": every settled step is the same on every machine");
     is(result.kept_enough, name + ": it puts back only what is still kept");
@@ -178,7 +235,23 @@ static void test_the_limit() {                  // the server says nothing: the 
     is((rollback.settle(game), rollback.counts().corrections) == 1, "a word on a settled step changes nothing");
 }
 
+// The pads of the near player are used though the far one's are not here yet
+static void test_each_on_its_own() {
+    MadeUpGame game;
+    Rollback rollback;
+    rollback.start(0, 3, 0);
+    for (int step = 0; step < 4; step++) game.rules(rollback.next(), rollback.play(game, RollbackPad()));
+    StepPads near;
+    near.pad[1].buttons = 5;
+    rollback.known(2, 1 << 1, near);
+    rollback.settle(game);
+    is(rollback.counts().replayed == 2 && rollback.settled() == 0, "one player's pad is put right though the step is not settled");
+    const StepPads next = rollback.play(game, RollbackPad());
+    is(next.pad[1].buttons == 5 && next.pad[2].buttons == 0, "and the guess goes on from it, for that player alone");
+}
+
 int main() {
+    test_each_on_its_own();
     test_nothing_to_guess();
     test_the_limit();
     check("no distance", battle({{0, 0, 0}, {0, 0, 0}}, 2000, 1, 20), 1990);
@@ -187,6 +260,10 @@ int main() {
     check("lost packets", battle({{1, 2, 15}, {2, 2, 15}, {1, 0, 5}, {2, 1, 5}, {1, 1, 0}, {2, 2, 10}}, 4000, 4, 20), 3950);
     check("inputs that come too late", battle({{3, 2, 5}, {3, 0, 0}}, 2000, 1, 30), 1950);
     check("a player leaves", battle({{1, 1, 5}, {2, 1, 5}, {1, 0, 0}}, 2000, 3, 20, 700), 1950);
+    check("direct, near", direct_battle({{1, 0, 0}, {1, 0, 0}}, 2000, 20), 1990);
+    check("direct, 200 ms each way", direct_battle({{5, 0, 0}, {5, 0, 0}}, 2000, 20), 1980);
+    check("direct, six players, lost packets", direct_battle({{1, 2, 15}, {4, 2, 15}, {1, 0, 5}, {2, 1, 5}, {1, 1, 0}, {6, 2, 10}}, 4000, 20), 3900);
+    check("direct, a slow machine", direct_battle({{2, 1, 5}, {2, 1, 5}, {2, 0, 0}}, 3000, 20, 20), 2300);
     printf("%d wrong\n", s_bad);
     return s_bad != 0;
 }
