@@ -16,19 +16,24 @@
         android:theme="@style/Program"
         android:appCategory="game"
         android:allowBackup="false">
-        <!-- configChanges: SDL handles all of these itself; without them a controller that connects would start the game again -->
         <activity
-            android:name=".LauncherActivity"
+            android:name=".OpenActivity"
             android:exported="true"
             android:alwaysRetainTaskState="true"
-            android:windowSoftInputMode="adjustPan"
-            android:screenOrientation="userLandscape"
-            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density|touchscreen|colorMode">
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- configChanges: SDL handles all of these itself; without them a controller that connects would start the game again -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="false"
+            android:alwaysRetainTaskState="true"
+            android:windowSoftInputMode="adjustPan"
+            android:screenOrientation="userLandscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density|touchscreen|colorMode" />
         <activity
             android:name=".BattleActivity"
             android:exported="false"

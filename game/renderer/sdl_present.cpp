@@ -222,6 +222,18 @@ static void apply_present_mode() {
         plog("display: present mode not set (%s)\n", SDL_GetError());
 }
 
+#ifdef __ANDROID__
+// Android takes the window's surface away with the screen and gives another when the game comes back, which SDL does not take up by itself
+static void take_new_surface() {
+    SDL_Window* const w = sdl_window();
+    SDL_ReleaseWindowFromGPUDevice(s_gpu, w);
+    const bool taken = SDL_ClaimWindowForGPUDevice(s_gpu, w);
+    plog("gpu: back on the screen, %s\n", taken ? "a new surface" : SDL_GetError());
+    s_vsync = -1;
+    apply_present_mode();
+}
+#endif
+
 void sdl_present_shutdown() {
     if (!s_gpu) return;
     sdl_submit(true);
@@ -496,6 +508,7 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
     // minimised or fully covered: the acquire could wait for a frame nobody takes, and online the others with it
 #ifdef __ANDROID__
     const bool unseen = !battle_activity::seen(); // and there is no surface to draw on
+    if (s_claimed && !unseen && battle_activity::came_back()) take_new_surface();
 #else
     const bool unseen = s_claimed && (SDL_GetWindowFlags(sdl_window()) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED));
 #endif

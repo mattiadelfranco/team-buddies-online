@@ -7,7 +7,7 @@
 #include <jni.h>
 
 namespace battle_activity {
-static std::atomic<bool> s_seen{true};
+static std::atomic<bool> s_seen{true}, s_came_back;
 
 // a method of BattleActivity; none in a run without an Activity (headless.cpp)
 template <class... Args> static void call(const char* method, const char* signature, Args... args) {
@@ -22,11 +22,12 @@ template <class... Args> static void call(const char* method, const char* signat
 
 static bool SDLCALL watch(void*, SDL_Event* e) {
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) s_seen = false;
-    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) s_seen = true;
+    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) s_seen = s_came_back = true;
     return true;
 }
 void start() { SDL_AddEventWatch(watch, nullptr); }
 bool seen() { return s_seen; }
+bool came_back() { return s_came_back.exchange(false); }
 
 void to_front() {
     call("inFront", "(Z)V", (jboolean) true);
