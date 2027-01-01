@@ -12,11 +12,13 @@
 // table; keyed hashing for client-chosen keys; malformed input dropped silently; single-threaded.
 // State is memory only, except the 32-byte key in TBMATCH_KEY_FILE (cookies survive a restart).
 // Logs carry counts only, never addresses, tickets or keys. The last rooms and who was in them are kept in memory for the
-// project's panel (HISTORY), which alone can ask for them; so are the battles they played (BATTLE, BATTLES).
+// project's panel (HISTORY), which alone can ask for them; so are the battles they played (BATTLE, BATTLES), and how many
+// players each country had in a month (PLACES), which no name, room or address goes with.
 //
 // Build (Linux): g++ -std=c++17 -O2 -Wall -Wextra -static -o tbmatch tbmatch.cpp
 // Run:           TBMATCH_KEY_FILE=/data/tbmatch.key tbmatch [--port 7847]
 // Health:        tbmatch --health [--port 7847]      (exit 0 = a local PING got its PONG)
+#include "countries.h"
 #include "pass.h"
 #include "tbmatch_proto.h"
 
@@ -177,6 +179,8 @@ struct Member {
     bool seq_init = false;
     uint32_t seq_hi = 0;
     uint64_t seq_win = 0;
+    uint64_t ping_sum = 0; // ms, of all the times its game told the referee its ping
+    uint32_t ping_times = 0;
 };
 
 // Who the host put out of a room (KICK), and how it is known again if it comes back
@@ -515,6 +519,41 @@ BattleSeen battle_clean(BattleSeen b) { // what goes on to the panel is an id's 
     return b;
 }
 
+// ---- from which countries they played (PLACES, PLACES_PAGE)
+struct Place {
+    uint64_t change = 0; // as Hist's, in g_place_order
+    HistoryPlace p = {};
+};
+countries::List g_countries;
+std::unordered_map<uint32_t, Place> g_places; // by month and country
+std::map<uint64_t, uint32_t> g_place_order;   // change -> key in g_places
+uint64_t g_place_change = 0;
+
+uint32_t month_now() {
+    const time_t now = time(nullptr);
+    struct tm utc;
+    gmtime_r(&now, &utc);
+    return (uint32_t)((utc.tm_year + 1900) * 100 + utc.tm_mon + 1);
+}
+// A player's match is over. Its address says the country here, and goes no further.
+void place_played(const Member& m) {
+    const countries::Code country = g_countries.of(ntohl(m.pub.ip));
+    const uint32_t month = month_now();
+    const uint32_t key = month << 10 | (uint32_t)(country.letter[0] & 31) << 5 | (uint32_t)(country.letter[1] & 31);
+    Place& place = g_places[key];
+    place.p.month = month;
+    memcpy(place.p.country, country.letter, sizeof place.p.country);
+    place.p.players++;
+    if (m.ping_times) {
+        const uint32_t ping = (uint32_t)(m.ping_sum / m.ping_times);
+        place.p.pings[ping <= PING_NEAR_MS ? 0 : ping <= PING_MIDDLE_MS ? 1 : 2]++;
+        place.p.ping_sum += ping;
+    }
+    g_place_order.erase(place.change);
+    place.change = ++g_place_change;
+    g_place_order[place.change] = key;
+}
+
 // The maps server's requests alone have this MAC. A copied one is no use from elsewhere: it gets a cookie.
 bool from_panel(const uint8_t* buf, HistoryReq& q, const Endpoint& from, uint64_t t) {
     memcpy(&q, buf, sizeof q);
@@ -549,23 +588,32 @@ void send_page(const HistoryPage& page, uint8_t* out, size_t n, const Endpoint& 
     send_raw(out, n + HISTORY_MAC, from);
 }
 
-void on_battles(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+// The answer to BATTLES and to PLACES: the records that changed, all of one size. record(key) is the one of a key in `order`.
+template <class Record>
+void send_changed(const uint8_t* buf, uint8_t type, const std::map<uint64_t, uint32_t>& order, Record record, const Endpoint& from, uint64_t t) {
     HistoryReq q;
     if (!from_panel(buf, q, from, t)) return;
     uint8_t out[MAX_DATAGRAM];
-    HistoryPage page = page_for(q, T_BATTLES_PAGE);
+    HistoryPage page = page_for(q, type);
     size_t n = sizeof page;
-    for (auto it = g_battle_order.upper_bound(page.upto); it != g_battle_order.end(); ++it) {
-        if (n + sizeof(HistoryBattle) + HISTORY_MAC > sizeof out) {
+    for (auto it = order.upper_bound(page.upto); it != order.end(); ++it) {
+        const auto r = record(it->second);
+        if (n + sizeof r + HISTORY_MAC > sizeof out) {
             page.more = 1;
             break;
         }
-        memcpy(out + n, &g_battles[it->second].b, sizeof(HistoryBattle));
-        n += sizeof(HistoryBattle);
+        memcpy(out + n, &r, sizeof r);
+        n += sizeof r;
         page.upto = it->first;
         page.count++;
     }
     send_page(page, out, n, from);
+}
+void on_battles(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+    send_changed(buf, T_BATTLES_PAGE, g_battle_order, [](uint32_t n) { return g_battles[n].b; }, from, t);
+}
+void on_places(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+    send_changed(buf, T_PLACES_PAGE, g_place_order, [](uint32_t key) { return g_places[key].p; }, from, t);
 }
 
 void on_history(const uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -607,7 +655,10 @@ void delete_room(uint32_t id, uint8_t end, uint64_t t) {
     if (it == g_rooms.end()) return;
     hist_close(it->second, end, t);
     for (Member& m : it->second.m)
-        if (m.used) forget_member(m);
+        if (m.used) {
+            if (it->second.state == ROOM_STARTED) place_played(m);
+            forget_member(m);
+        }
     g_codes.erase(code_key(it->second.code));
     g_rooms.erase(it);
 }
@@ -629,6 +680,7 @@ void remove_member(RoomS& r, int s, uint64_t t, bool tell_removed) {
     ref_left(r, s);
     if (tell_removed) send_error(m.ticket, ERR_NOT_MEMBER, m.pub);
     hist_gone(r, s, tell_removed ? GONE_SILENT : GONE_LEFT, t);
+    if (r.state == ROOM_STARTED) place_played(m);
     forget_member(m);
     uint32_t id = r.id;
     if (r.state == ROOM_LOBBY && s == 0) {
@@ -1816,6 +1868,10 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
         p.echo = in.clock;
         p.echo_at = now;
         p.rtt = in.rtt;
+        if (f.running && !p.loading && in.rtt != 0xFFFF) {
+            r.m[slot].ping_sum += in.rtt;
+            r.m[slot].ping_times++;
+        }
         if (!p.lost && in.hash_frame - p.hash_frame < 0x80000000u) {
             const bool fresh = in.hash_frame != p.hash_frame;
             p.hash_frame = in.hash_frame;
@@ -2055,6 +2111,9 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
     case T_BATTLES:
         if (n == sizeof(HistoryReq)) return on_battles(buf, from, t);
         break;
+    case T_PLACES:
+        if (n == sizeof(HistoryReq)) return on_places(buf, from, t);
+        break;
     case T_KICK:
         if (n == sizeof(KickReq)) return on_kick(buf, from, t);
         break;
@@ -2211,6 +2270,13 @@ void load_pass_key() {
     log_line(g_have_pass_key ? "registered players: known by their pass" : "registered players: no key (TBMATCH_PASS_KEY_FILE), everyone is a guest");
 }
 
+// The list of countries.h in TBMATCH_COUNTRIES_FILE. Without it players count all the same, of a country not known.
+void load_countries() {
+    const char* path = getenv("TBMATCH_COUNTRIES_FILE");
+    if (path && *path && g_countries.load(path)) log_line("countries: %zu ranges of addresses", g_countries.size());
+    else log_line("countries: no list (TBMATCH_COUNTRIES_FILE), where players are is not known");
+}
+
 // bind: the local address to listen on (network order). On a host with several addresses, bind the one the
 // games use: with INADDR_ANY the kernel answers from the route's primary address, and games (and their NATs)
 // drop replies that come from another address than the one they sent to.
@@ -2287,7 +2353,8 @@ int main(int argc, char** argv) {
         else {
             fprintf(stderr, "usage: tbmatch [--port N] [--bind IPv4] [--health]\n"
                             "env: TBMATCH_KEY_FILE (32-byte key, created 0600 if missing), TBMATCH_PASS_KEY_FILE\n"
-                            "     (64 hex digits shared with the maps server), TBMATCH_PORT, TBMATCH_BIND\n");
+                            "     (64 hex digits shared with the maps server), TBMATCH_COUNTRIES_FILE (countries.h),\n"
+                            "     TBMATCH_PORT, TBMATCH_BIND\n");
             return 2;
         }
     }
@@ -2320,6 +2387,7 @@ int main(int argc, char** argv) {
     uint8_t master[32];
     if (!load_key(master)) return 1;
     load_pass_key();
+    load_countries();
     if (!random_bytes(&g_hist_boot, sizeof g_hist_boot)) return 1;
     memcpy(g_kcookie, master, 16);
     memcpy(g_khash, master + 16, 16);
