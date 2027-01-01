@@ -26,8 +26,8 @@ android {
         applicationId = "it.tbonline.battles"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "prova-2"
+        versionCode = 3
+        versionName = "prova-3"
         ndk { abiFilters property("abi") }
         externalNativeBuild.cmake {
             // Release in the debug package too: that one is for its log, not for a slow game
